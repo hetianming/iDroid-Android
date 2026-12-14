@@ -21,6 +21,8 @@
 
     <!-- 首页语义色（深色）。名字与 values/colors.xml 一一对应。 -->
     <color name="home_blue">#FF0A84FF</color>
+    <!-- 夜间实心按钮：比强调蓝更暗、更低饱和，避免深色背景上大色块刺眼。 -->
+    <color name="home_fill_blue">#FF1E5FCC</color>
     <color name="home_green">#FF30D058</color>
     <color name="home_orange">#FFFF9F0A</color>
     <color name="home_label">#FFFFFFFF</color>

@@ -23,6 +23,8 @@
 
     <!-- 首页语义色（亮色）。HomeActivity 运行时按 uiMode 取同一批名字，深色见 values-night。 -->
     <color name="home_blue">#FF007AFF</color>
+    <!-- 实心主按钮（启动 iOS）专用蓝：日间同强调色，夜间收敛，避免大面积刺眼。 -->
+    <color name="home_fill_blue">#FF007AFF</color>
     <color name="home_green">#FF34C759</color>
     <color name="home_orange">#FFFF9F0A</color>
     <color name="home_label">#FF1C1C1E</color>

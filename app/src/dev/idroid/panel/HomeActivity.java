@@ -61,13 +61,14 @@ public final class HomeActivity extends Activity {
     private static final int PICK_IPA = 1001;
 
     // iOS 语义色：按当前 uiMode 从资源取，跟随系统浅色/深色自动切换。
-    private int BLUE, GREEN, ORANGE, GRAY_BG, CARD, LABEL, SECONDARY, SEPARATOR;
+    private int BLUE, FILL_BLUE, GREEN, ORANGE, GRAY_BG, CARD, LABEL, SECONDARY, SEPARATOR;
     private int PRESSED, CHEVRON, LOG_BG, WARN_FG, WARN_BG, WARN_BORDER, BTN_PRESSED;
     private boolean night;
 
     /** 读取当前 UI 模式下的语义色（values / values-night 两套资源）。 */
     private void palette() {
         BLUE = getColor(R.color.home_blue);
+        FILL_BLUE = getColor(R.color.home_fill_blue);
         GREEN = getColor(R.color.home_green);
         ORANGE = getColor(R.color.home_orange);
         GRAY_BG = getColor(R.color.bg);
@@ -143,6 +144,8 @@ public final class HomeActivity extends Activity {
 
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_apple_logo);
+        // LOGO 跟随主题文字色：日间深灰、夜间白色，避免深色背景上看不清。
+        icon.setColorFilter(LABEL);
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(58), dp(58));
         iconLp.gravity = Gravity.CENTER_HORIZONTAL;
         iconLp.bottomMargin = dp(4);
@@ -203,7 +206,7 @@ public final class HomeActivity extends Activity {
         root.addView(flex);
 
         // 底部主按钮（安装 / 启动 iOS 固件）
-        startButton = iosButton("安装 iOS 固件", BLUE, true);
+        startButton = iosButton("安装 iOS 固件", FILL_BLUE, true);
         startButton.setOnClickListener(v -> enterIos());
         LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(-1, dp(52));
         startButton.setLayoutParams(startLp);
