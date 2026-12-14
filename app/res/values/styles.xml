@@ -25,9 +25,9 @@
         <item name="android:textColor">@color/text_secondary</item>
     </style>
 
-    <!-- Every dialog the app shows, in the app's own dark card rather than the device's
-         default (which follows the system and is light on a light-themed phone). -->
-    <style name="Idroid.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+    <!-- Every dialog the app shows, in the app's own card rather than the device's
+         default. 浅色主题下改用 Light 版本，按钮/列表文字与浅色卡片匹配。 -->
+    <style name="Idroid.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_bg</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorControlActivated">@color/accent</item>

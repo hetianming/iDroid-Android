@@ -173,7 +173,7 @@
 
 
     <!-- 设置（SettingsActivity），长按 App 图标进入。 -->
-    <string name="settings_title">设置</string>
+    <string name="settings_title">iDroid设置</string>
     <string name="settings_version">版本 %1$s</string>
     <string name="settings_update">检查更新</string>
     <string name="settings_beta">接收测试版</string>

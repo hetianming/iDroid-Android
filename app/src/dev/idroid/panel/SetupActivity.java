@@ -72,11 +72,20 @@ public final class SetupActivity extends Activity {
         AMBER = ui.warn;
         RED = ui.error;
         CARD = ui.card;
+        // 与主界面一致的沉浸式状态栏：透明 + 毛玻璃延伸到状态栏底下，深色图标。
+        if (Build.VERSION.SDK_INT >= 23) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(ui.bg);
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ui.bg);
+        // 与主界面一致的毛玻璃背景。
+        root.setBackground(Backdrop.make(this, ui.bg));
         int pad = dp(24);
-        root.setPadding(pad, dp(32), pad, dp(16));
+        // 沉浸式下内容会顶到状态栏区域，顶部 padding 含状态栏高度。
+        root.setPadding(pad, dp(52), pad, dp(16));
 
         stepLabel = text(root, "", 13, GREY);
         title = text(root, "", 28, WHITE);
@@ -566,8 +575,10 @@ public final class SetupActivity extends Activity {
         if (!DownloadService.running() && !FirmwareDownload.downloaded(this)
                 && FirmwareDownload.have(this) == 0 && Setup.storageOkLocal(this)) {
             button(body, getString(R.string.local_open), v -> {
-                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // 用应用内建文件管理器（根目录 /sdcard），只列出 IPSW。
+                Intent pick = new Intent(this, FileBrowserActivity.class);
+                pick.putExtra(FileBrowserActivity.EXTRA_FILTER, "ipsw");
+                pick.putExtra(FileBrowserActivity.EXTRA_TITLE, getString(R.string.local_open));
                 startActivityForResult(pick, 42);
             });
             text(body, getString(R.string.local_hint), 14, GREY);
@@ -647,13 +658,17 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 42 && result == RESULT_OK && data != null && data.getData() != null
-                && !DownloadService.running() && !Kernel.hasFirmware(this)
-                && !FirmwareDownload.downloaded(this) && FirmwareDownload.have(this) == 0
-                && Setup.storageOkLocal(this)) {
-            DownloadService.startLocal(this, data.getData());
-            main.postDelayed(this::render, 100);
-        }
+        if (request != 42 || result != RESULT_OK || data == null) return;
+        // 应用内建文件管理器返回绝对路径；旧的系统选择器则返回 content Uri。
+        Uri local = null;
+        String path = data.getStringExtra(FileBrowserActivity.EXTRA_PATH);
+        if (path != null) local = Uri.fromFile(new java.io.File(path));
+        else if (data.getData() != null) local = data.getData();
+        if (local == null || DownloadService.running() || Kernel.hasFirmware(this)
+                || FirmwareDownload.downloaded(this) || FirmwareDownload.have(this) != 0
+                || !Setup.storageOkLocal(this)) return;
+        DownloadService.startLocal(this, local);
+        main.postDelayed(this::render, 100);
     }
 
     private void updateProgress() {

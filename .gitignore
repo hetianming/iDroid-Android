@@ -2,3 +2,9 @@ build/
 *.apk.idsig
 gradle.properties
 keystore/
+# 签名密钥与本地私有配置绝不入库
+*.keystore
+*.jks
+local.properties
+# 构建产物 APK 不入库（基底 releases/iDroid-v0.8beta-custom1.apk 已跟踪，保留供重建）
+releases/iDroid-v0.8-release.apk

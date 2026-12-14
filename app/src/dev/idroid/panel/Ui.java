@@ -11,6 +11,8 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -294,13 +296,41 @@ final class Ui {
 
     // ---- buttons (the guide's own) ----
 
+    /**
+     * 统一的 iOS 圆角按钮底色：用自定义 drawable 取代原生 Material Button 的默认背景
+     * （原生只有 2dp 圆角，看起来是直角）。normal 为常态色，pressed 为按压色。
+     */
+    private void buttonBackground(Button b, int normal, int pressed) {
+        if (Build.VERSION.SDK_INT >= 21) b.setStateListAnimator(null);
+        // 关键：清掉 tint，否则覆盖自定义背景、又变回原生直角。
+        b.setBackgroundTintList(null);
+        float r = dp(10);
+        GradientDrawable n = new GradientDrawable();
+        n.setCornerRadius(r);
+        n.setColor(normal);
+        GradientDrawable p = new GradientDrawable();
+        p.setCornerRadius(r);
+        p.setColor(pressed);
+        StateListDrawable sld = new StateListDrawable();
+        sld.addState(new int[]{android.R.attr.state_pressed}, p);
+        sld.addState(new int[]{}, n);
+        b.setBackground(sld);
+    }
+
+    /** 把颜色压暗一点，用作实心按钮的按压态。 */
+    private int darker(int color) {
+        return Color.rgb(Math.round(Color.red(color) * 0.86f),
+                Math.round(Color.green(color) * 0.86f),
+                Math.round(Color.blue(color) * 0.86f));
+    }
+
     /** A secondary button: the card's colour, the accent's words. */
     Button button(LinearLayout parent, String label, View.OnClickListener click) {
         Button b = new Button(a);
         b.setText(words(label));
         b.setAllCaps(false);
         b.setOnClickListener(click);
-        b.setBackgroundTintList(ColorStateList.valueOf(card));
+        buttonBackground(b, card, 0xFFE5E5EA);
         b.setTextColor(accent);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -310,18 +340,18 @@ final class Ui {
         return b;
     }
 
-    /** The guide's forward button: filled with the accent. */
+    /** The guide's forward button: filled with the accent. iOS 蓝底配白字。 */
     void primary(Button b) {
         b.setAllCaps(false);
-        b.setBackgroundTintList(ColorStateList.valueOf(accent));
-        b.setTextColor(Color.BLACK);
+        buttonBackground(b, accent, darker(accent));
+        b.setTextColor(Color.WHITE);
         b.setMinWidth(dp(120));
     }
 
     /** The guide's back button: flat, in the secondary grey. */
     void flat(Button b) {
         b.setAllCaps(false);
-        b.setBackgroundTintList(ColorStateList.valueOf(bg));
+        buttonBackground(b, bg, 0xFFE5E5EA);
         b.setTextColor(textSecondary);
     }
 
@@ -357,7 +387,8 @@ final class Ui {
     }
 
     private Drawable ripple() {
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null,
+        // 浅色主题：深灰半透明按压高亮，mask 用深色 textPrimary 仍为不透明，效果正常。
+        return new RippleDrawable(ColorStateList.valueOf(0x1A1C1C1E), null,
                 new ColorDrawable(textPrimary));
     }
 

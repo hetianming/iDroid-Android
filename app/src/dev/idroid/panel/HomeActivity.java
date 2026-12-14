@@ -32,6 +32,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.EditText;
@@ -63,12 +64,10 @@ public final class HomeActivity extends Activity {
     private static final int GRAY_BG = 0xFFF2F2F7, CARD = 0xFFFFFFFF;
     private static final int LABEL = 0xFF1C1C1E, SECONDARY = 0xFF8E8E93, SEPARATOR = 0xFFE5E5EA;
 
-    // Refreshed in onResume: a system left running in the background changes both the card and
-    // the main button ("进入 iOS桌面" instead of "启动 iOS系统").
+    // Refreshed in onResume: firmware version row + main button label.
     private Button startButton;
-    private View startSpacer;  // the gap right under the start button, hidden with it
-    private TextView statusTitle, statusDetail;
-    private LinearLayout statusBody;
+    private TextView firmwareValue;   // 「iOS固件版本」行右侧：版本号 / 系统未安装
+    private TextView updateHint;      // 「检查更新」行右侧：有新版本
 
     // IPA download/install progress dialog (created on demand from installFromUrl).
     private AlertDialog progressDialog;
@@ -105,28 +104,24 @@ public final class HomeActivity extends Activity {
 
         // 高模糊毛玻璃背景：柔和的多色光晕，整页铺满。
         Drawable backdrop = blurredBackdrop();
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(backdrop);
+
+        // 一屏布局：不使用 ScrollView，所有内容在一屏内完整显示。
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(22);
-        root.setPadding(pad, dp(58), pad, dp(36));
+        root.setBackground(backdrop);
+        int pad = dp(20);
+        root.setPadding(pad, dp(58), pad, dp(24));
 
-        // 红框区域：logo / 标题 / 版本号包进一张半透明玻璃卡片。
+        // 顶部品牌区：Apple Logo / iDroid / 版本（参考图风格：无卡片，直接叠在毛玻璃上）
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
-        header.setBackground(glassCard());
-        int hp = dp(18);
-        header.setPadding(hp, dp(22), hp, dp(20));
-        LinearLayout.LayoutParams headerLp = new LinearLayout.LayoutParams(-1, -2);
-        headerLp.bottomMargin = dp(18);
-        header.setLayoutParams(headerLp);
+        header.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
 
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_apple_logo);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(58), dp(58));
         iconLp.gravity = Gravity.CENTER_HORIZONTAL;
-        iconLp.bottomMargin = dp(12);
+        iconLp.bottomMargin = dp(4);
         icon.setLayoutParams(iconLp);
         header.addView(icon);
 
@@ -139,102 +134,150 @@ public final class HomeActivity extends Activity {
         header.addView(title);
 
         TextView sub = new TextView(this);
-        // Make the build unmistakable at a glance: every version's APK is the same size,
-        // so the on-home version badge is the reliable way to tell latest from a stale build.
+        // Every build's APK is the same size, so the on-home version badge is the reliable way
+        // to tell the latest from a stale build.
         sub.setText("版本 " + versionName());
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        sub.setTextColor(BLUE);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        sub.setTextColor(SECONDARY);
         sub.setTypeface(Typeface.DEFAULT_BOLD);
         sub.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(-1, -2);
-        sub.setLayoutParams(subLp);
+        sub.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         header.addView(sub);
         root.addView(header);
+        spacer(root, dp(28));
 
-        root.addView(statusCard());
-        spacer(root, dp(12));
+        // 第一组卡片：手势引导 / 检查更新 / iOS固件版本
+        LinearLayout card1 = card();
+        addRow(card1, R.drawable.ic_gesture_help, 0xFF32ADE6, Color.WHITE,
+                "手势引导", null, true, v -> showGestureHelp());
+        divider(card1);
+        updateHint = addRow(card1, R.drawable.ic_row_refresh, BLUE, Color.WHITE,
+                "检查更新", null, true, v -> {
+                    AppUpdater.clearSkip(this);
+                    checkForUpdate(true);
+                });
+        divider(card1);
+        firmwareValue = addRow(card1, R.drawable.ic_row_firmware, GREEN, Color.WHITE,
+                "iOS固件版本", "系统未安装", false, null);
+        root.addView(card1);
 
-        // 「手势引导」入口：右对齐的浅绿小胶囊，放在启动按钮上方，点击弹出手势说明。
-        // 淡薄荷绿底 + 深绿字 + 淡绿描边，跟安装按钮的绿色和背景的青绿光晕呼应。
-        TextView help = new TextView(this);
-        help.setText("手势引导  ›");
-        help.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        help.setTextColor(0xFF1E7B45);
-        help.setTypeface(Typeface.DEFAULT_BOLD);
-        help.setGravity(Gravity.CENTER);
-        int hpad = dp(14), vpad = dp(7);
-        help.setPadding(hpad, vpad, hpad, vpad);
-        help.setBackground(round(0xFFE4F5EA, dp(10), 0xFFB6E2C6, dp(1)));
-        help.setOnClickListener(v -> showGestureHelp());
-        LinearLayout.LayoutParams helpLp = new LinearLayout.LayoutParams(-2, -2);
-        helpLp.gravity = Gravity.RIGHT;
-        helpLp.bottomMargin = dp(10);
-        help.setLayoutParams(helpLp);
-        root.addView(help);
+        // 第二组卡片：安装软件（本地 IPA） / 从链接安装 IPA / 设置
+        LinearLayout card2 = card();
+        addRow(card2, R.drawable.ic_row_download, GREEN, Color.WHITE,
+                "安装软件（本地 IPA）", null, true, v -> pickIpa());
+        divider(card2);
+        addRow(card2, R.drawable.ic_row_link, BLUE, Color.WHITE,
+                "从链接安装 IPA", null, true, v -> installFromUrl());
+        divider(card2);
+        addRow(card2, R.drawable.ic_row_settings, 0xFF8E8E93, Color.WHITE,
+                "iDroid设置", null, true, v -> startActivity(new Intent(this, SettingsActivity.class)));
+        root.addView(card2);
 
-        // Custom: "检查更新" entry — light-blue pill, mirrors the gesture help chip. Tapping it
-        // clears any skip flag and checks GitHub for a newer custom build (toast if up to date).
-        TextView checkUpdate = new TextView(this);
-        checkUpdate.setText("检查更新  ›");
-        checkUpdate.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        checkUpdate.setTextColor(BLUE);
-        checkUpdate.setTypeface(Typeface.DEFAULT_BOLD);
-        checkUpdate.setGravity(Gravity.CENTER);
-        checkUpdate.setPadding(hpad, vpad, hpad, vpad);
-        checkUpdate.setBackground(round(0xFFE5F0FF, dp(10), 0xFFB6D4FF, dp(1)));
-        checkUpdate.setOnClickListener(v -> {
-            AppUpdater.clearSkip(this);
-            checkForUpdate(true);
-        });
-        LinearLayout.LayoutParams cuLp = new LinearLayout.LayoutParams(-2, -2);
-        cuLp.gravity = Gravity.RIGHT;
-        cuLp.bottomMargin = dp(10);
-        checkUpdate.setLayoutParams(cuLp);
-        root.addView(checkUpdate);
+        // 弹性空白：把主按钮压到屏幕底部，与上方卡片之间自适应留白。
+        View flex = new View(this);
+        flex.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        root.addView(flex);
 
-        startButton = iosButton("启动 iOS系统", BLUE, true);
+        // 底部主按钮（安装 / 启动 iOS 固件）
+        startButton = iosButton("安装 iOS 固件", BLUE, true);
         startButton.setOnClickListener(v -> enterIos());
+        LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(-1, dp(52));
+        startButton.setLayoutParams(startLp);
         root.addView(startButton);
-        startSpacer = new View(this);
-        startSpacer.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(12)));
-        root.addView(startSpacer);
 
-        Button install = iosButton("安装软件（本地 IPA）", GREEN, true);
-        install.setOnClickListener(v -> pickIpa());
-        root.addView(install);
-        spacer(root, dp(12));
+        setContentView(root);
 
-        Button url = iosButton("从链接安装 IPA", CARD, false);
-        url.setOnClickListener(v -> installFromUrl());
-        root.addView(url);
-        spacer(root, dp(12));
-
-        Button settings = iosButton("设置", CARD, false);
-        settings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-        root.addView(settings);
-
-        TextView hint = new TextView(this);
-        hint.setText("IPA 会先加入安装队列，启动 iOS系统后自动安装。\n仅支持解密后的 IPA（App Store 加密包无法运行）。");
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        hint.setTextColor(SECONDARY);
-        hint.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
-        hintLp.topMargin = dp(22);
-        hint.setLayoutParams(hintLp);
-        root.addView(hint);
-
-        scroll.addView(root);
-
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackground(backdrop);
-        frame.addView(scroll);
-        setContentView(frame);
+        // 首次启动用 root 静默授予 /sdcard 访问权限，用户无感；失败则等真正选文件时再引导。
+        StoragePermission.ensureSilent(this);
 
         // Auto-check once per app start (silent unless a newer build exists).
         if (!updateCheckedThisProcess) {
             updateCheckedThisProcess = true;
-            scroll.postDelayed(() -> checkForUpdate(false), 1200L);
+            root.postDelayed(() -> checkForUpdate(false), 1200L);
         }
+    }
+
+    /** iOS 设置风格的一行：彩色圆角图标 + 标题 + 右侧值 + 可选箭头；返回值文本以便动态更新。 */
+    private TextView addRow(LinearLayout card, int iconRes, int iconBg, int iconTint,
+                            String label, String value, boolean arrow, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        // 行背景默认透明，避免白色方块盖住分组卡片的圆角；按下时显示浅灰高亮。
+        StateListDrawable rowBg = new StateListDrawable();
+        rowBg.addState(new int[]{android.R.attr.state_pressed}, round(0xFFE5E5EA, 0, 0, 0));
+        rowBg.addState(new int[]{}, round(Color.TRANSPARENT, 0, 0, 0));
+        row.setBackground(rowBg);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
+        if (click != null) row.setOnClickListener(click);
+
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(iconTint);
+        iv.setPadding(dp(5), dp(5), dp(5), dp(5));
+        iv.setBackground(round(iconBg, dp(7), 0, 0));
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+        row.addView(iv);
+
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        t.setTextColor(LABEL);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setSingleLine(true);
+        LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, -2, 1f);
+        tLp.leftMargin = dp(12);
+        t.setLayoutParams(tLp);
+        row.addView(t);
+
+        TextView v = new TextView(this);
+        v.setText(value == null ? "" : value);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        v.setTextColor(SECONDARY);
+        v.setSingleLine(true);
+        v.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+        row.addView(v);
+
+        if (arrow) {
+            TextView a = new TextView(this);
+            a.setText("›");
+            a.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
+            a.setTextColor(0xFFC7C7CC);
+            a.setPadding(dp(8), 0, 0, 0);
+            a.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
+            row.addView(a);
+        }
+        card.addView(row);
+        return v;
+    }
+
+    /** 白色圆角分组卡片。 */
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(round(CARD, dp(14), SEPARATOR, dp(1)));
+        // 不设内边距：行铺满卡片，避免在圆角边缘露出白色细条。
+        c.setPadding(0, 0, 0, 0);
+        // 把子视图（尤其是方形按压高亮）裁进卡片的圆角轮廓，避免灰色方块盖住 R 角。
+        if (Build.VERSION.SDK_INT >= 21) {
+            c.setClipToOutline(true);
+            c.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(12);
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    /** 列表行之间的分割线（左侧留白对齐文字）。 */
+    private void divider(LinearLayout card) {
+        View d = new View(this);
+        d.setBackgroundColor(SEPARATOR);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 1);
+        lp.leftMargin = dp(54);
+        d.setLayoutParams(lp);
+        card.addView(d);
     }
 
     /** 右上角入口：弹出当前版本的手势说明小窗。 */
@@ -303,31 +346,6 @@ public final class HomeActivity extends Activity {
         }
     }
 
-    private View statusCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(round(CARD, dp(14), SEPARATOR, dp(1)));
-        int p = dp(16);
-        card.setPadding(p, p, p, p);
-        statusTitle = new TextView(this);
-        statusTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
-        statusTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(statusTitle);
-        statusDetail = new TextView(this);
-        statusDetail.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        statusDetail.setTextColor(SECONDARY);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = dp(6);
-        statusDetail.setLayoutParams(lp);
-        card.addView(statusDetail);
-
-        // 未安装系统时的安装入口：直接在引导里下载 / 安装固件。
-        statusBody = new LinearLayout(this);
-        statusBody.setOrientation(LinearLayout.VERTICAL);
-        card.addView(statusBody);
-        return card;
-    }
-
     /** Bring the guest to the front, or run the first-time guide. MainActivity's Kernel.boot
      *  already detects a system left running in the background and reconnects to it, so there
      *  is no need to probe here (and a probe on this UI thread would be a network-on-main). */
@@ -369,69 +387,34 @@ public final class HomeActivity extends Activity {
         updateReceiverRegistered = false;
     }
 
-    /** A short label for whichever guest is currently selected, used in the status card. */
-    private String deviceLabel() {
-        Device d = Device.current(this);
-        if (d == Device.PAD) return "iPad mini · iPadOS 27.2.1";
-        if (d == Device.MAC) return "MacBook Air · macOS 27.2.1";
-        if (d == Device.WATCH) return "Apple Watch · watchOS 27.2";
-        return "iPhone 14 · iOS 27.2.1";
-    }
-
-    /** Reflect whether iOS is up (perhaps in the background) each time the home screen shows. */
+    /** 每次回到首页时刷新「iOS固件版本」行与主按钮文案。 */
     private void refresh() {
-        if (startButton == null || statusTitle == null) return;
+        if (startButton == null || firmwareValue == null) return;
         boolean fw = Kernel.hasFirmware(this);
-        showInstallOsButton(!fw);
-        // No firmware yet: only the install entry makes sense - hide the start button (and its
-        // gap). Once installed, it shows again, as "进入 iOS桌面" if a guest is already up.
-        int startVis = fw ? View.VISIBLE : View.GONE;
-        startButton.setVisibility(startVis);
-        if (startSpacer != null) startSpacer.setVisibility(startVis);
+        Device d = Device.current(this);
+        if (fw) {
+            // 已安装固件：右侧显示系统名 + 版本（例如 iOS 27.2.1）。
+            firmwareValue.setText(d.system + " " + d.version);
+            firmwareValue.setTextColor(SECONDARY);
+        } else {
+            firmwareValue.setText("系统未安装");
+            firmwareValue.setTextColor(ORANGE);
+        }
         if (!fw) {
-            statusTitle.setText("尚未安装系统");
-            statusTitle.setTextColor(ORANGE);
-            statusDetail.setText("还没有安装 iOS 系统，点下方按钮下载固件并完成安装。");
-            startButton.setText("启动 iOS系统");
+            startButton.setText("安装 iOS 固件");
             return;
         }
-        // Kernel.running() probes the panel over a Socket. That must never run on the UI thread:
-        // ColorOS's StrictMode (developer option) throws NetworkOnMainThreadException and the
-        // app crashes on launch. Probe off-thread, then touch the views back on the UI thread.
+        // Kernel.running() 走 socket 探测，不能在主线程做，放到线程里再回 UI 更新。
         new Thread(() -> {
             final boolean running = Kernel.running(getApplicationContext());
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed() || statusTitle == null) return;
+                if (isFinishing() || isDestroyed() || startButton == null) return;
                 boolean isPhone = Device.current(getApplicationContext()) == Device.PHONE;
-                if (running) {
-                    statusTitle.setText(isPhone ? "iOS 正在后台运行" : "系统正在后台运行");
-                    statusTitle.setTextColor(BLUE);
-                    statusDetail.setText(deviceLabel() + (isPhone
-                            ? "\n点“进入 iOS桌面”回到刚才的界面" : "\n点“进入桌面”回到刚才的界面"));
-                    startButton.setText(isPhone ? "进入 iOS桌面" : "进入桌面");
-                } else {
-                    statusTitle.setText(isPhone ? "iOS 已就绪" : "系统已就绪");
-                    statusTitle.setTextColor(GREEN);
-                    statusDetail.setText(deviceLabel() + (isPhone
-                            ? "\n点击“启动 iOS系统”进入桌面" : "\n点击“启动系统”进入桌面"));
-                    startButton.setText(isPhone ? "启动 iOS系统" : "启动系统");
-                }
+                startButton.setText(running
+                        ? (isPhone ? "▶  进入 iOS桌面" : "▶  进入桌面")
+                        : (isPhone ? "▶  启动 iOS系统" : "▶  启动系统"));
             });
         }, "home-probe").start();
-    }
-
-    private void showInstallOsButton(boolean show) {
-        if (statusBody == null) return;
-        int want = show ? 1 : 0;
-        if (statusBody.getChildCount() == want) return;
-        statusBody.removeAllViews();
-        if (!show) return;
-        Button installOs = iosButton("安装 iOS 系统", ORANGE, true);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-1, dp(46));
-        blp.topMargin = dp(14);
-        installOs.setLayoutParams(blp);
-        installOs.setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
-        statusBody.addView(installOs);
     }
 
     private void pickIpa() {
@@ -633,6 +616,10 @@ public final class HomeActivity extends Activity {
     private void checkForUpdate(final boolean manual) {
         AppUpdater.check(this, (state, info, message) -> {
             if (isFinishing() || isDestroyed()) return;
+            if (updateHint != null) {
+                if (state == AppUpdater.STATE_AVAILABLE) updateHint.setText("有新版本");
+                else if (state == AppUpdater.STATE_NO_UPDATE) updateHint.setText("");
+            }
             if (state == AppUpdater.STATE_AVAILABLE && info != null) {
                 showUpdateDialog(info);
             } else if (manual) {
@@ -644,90 +631,111 @@ public final class HomeActivity extends Activity {
 
     /** 发现新版本时的玻璃风格卡片：顶部提示需 ROOT 静默安装 + 版本/日志/大小 + 三按钮。 */
     private void showUpdateDialog(final AppUpdater.UpdateInfo info) {
+        final AlertDialog[] dlg = new AlertDialog[1];
+
+        // iOS 原生弹窗风格：标题/版本居中，按钮纵向堆叠带分隔线（文字按钮，无大色块）。
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(glassCard());
-        int p = dp(20);
-        box.setPadding(p, p, p, dp(12));
 
-        // 顶部提示：root 静默安装说明（本更新用 ROOT 执行 pm install，不触碰系统界面/锁屏）。
-        TextView rootNote = new TextView(this);
-        rootNote.setText("⚠ 安装新版本需要 ROOT 权限（静默安装，不修改系统界面/锁屏）。\n请确保已授予本应用 ROOT，否则安装会失败。");
-        rootNote.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        rootNote.setTextColor(0xFFB45309);
-        rootNote.setBackground(round(0xFFFFF3E0, dp(8), 0xFFFFCC80, dp(1)));
-        rootNote.setPadding(dp(10), dp(8), dp(10), dp(8));
-        rootNote.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        box.addView(rootNote);
+        LinearLayout inner = new LinearLayout(this);
+        inner.setOrientation(LinearLayout.VERTICAL);
+        int p = dp(16);
+        inner.setPadding(p, dp(18), p, 0);
 
         TextView title = new TextView(this);
         title.setText("发现新版本 " + info.tag);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         title.setTextColor(LABEL);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setPadding(0, dp(14), 0, 0);
-        box.addView(title);
+        title.setGravity(Gravity.CENTER);
+        inner.addView(title);
 
         String sizeText = info.size > 0
                 ? String.format(Locale.getDefault(), "%.1f MB", info.size / 1024f / 1024f) : "";
         TextView meta = new TextView(this);
         meta.setText("当前 " + versionName() + " → " + info.versionName
                 + (sizeText.isEmpty() ? "" : "  ·  " + sizeText));
-        meta.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        meta.setTextColor(BLUE);
-        meta.setPadding(0, dp(4), 0, 0);
-        box.addView(meta);
+        meta.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        meta.setTextColor(SECONDARY);
+        meta.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams metaLp = new LinearLayout.LayoutParams(-1, -2);
+        metaLp.topMargin = dp(4);
+        meta.setLayoutParams(metaLp);
+        inner.addView(meta);
 
-        TextView logTitle = new TextView(this);
-        logTitle.setText("更新内容");
-        logTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        logTitle.setTextColor(LABEL);
-        logTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        logTitle.setPadding(0, dp(12), 0, dp(4));
-        box.addView(logTitle);
+        // ROOT 提示缩为小字脚注。
+        TextView rootNote = new TextView(this);
+        rootNote.setText("⚠ 安装新版本需要 ROOT 权限（静默安装，不修改系统界面/锁屏）。请确保已授予本应用 ROOT，否则安装会失败。");
+        rootNote.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
+        rootNote.setTextColor(0xFFB45309);
+        rootNote.setBackground(round(0xFFFFF8EA, dp(6), 0xFFFFE0A3, dp(1)));
+        rootNote.setPadding(dp(8), dp(6), dp(8), dp(6));
+        rootNote.setLineSpacing(0, 1.3f);
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
+        noteLp.topMargin = dp(12);
+        rootNote.setLayoutParams(noteLp);
+        inner.addView(rootNote);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackground(round(0xFFF2F2F7, dp(8), 0xFFE5E5EA, dp(1)));
-        scroll.setPadding(dp(10), dp(8), dp(10), dp(8));
+        scroll.setPadding(dp(9), dp(7), dp(9), dp(7));
         TextView log = new TextView(this);
         String body = info.body == null ? "" : info.body.trim();
         log.setText(body.isEmpty() ? "· 修复若干问题，提升稳定性" : body);
-        log.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        log.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         log.setTextColor(LABEL);
-        log.setLineSpacing(0, 1.15f);
+        log.setLineSpacing(0, 1.4f);
         scroll.addView(log, new FrameLayout.LayoutParams(-1, -2));
-        box.addView(scroll, new LinearLayout.LayoutParams(-1, dp(180)));
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(-1, dp(100));
+        scrollLp.topMargin = dp(10);
+        inner.addView(scroll, scrollLp);
+        box.addView(inner);
 
-        final AlertDialog[] dlg = new AlertDialog[1];
-
+        // 三个按钮纵向堆叠：每个按钮上方一条 1px 分隔线，蓝色文字。
         LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setPadding(0, dp(16), 0, 0);
-        Button install = actionButton("立即更新", true);
-        Button skip = actionButton("跳过此版本", false);
-        install.setOnClickListener(v -> {
-            if (dlg[0] != null) dlg[0].dismiss();
-            showUpdateProgressDialog(info);
-            UpdateService.start(this, info);
-        });
-        skip.setOnClickListener(v -> {
-            AppUpdater.skipThisVersion(this, info.tag);
-            if (dlg[0] != null) dlg[0].dismiss();
-            toast("已跳过 " + info.tag + "，下次有新版本会再提示");
-        });
-        actions.addView(install, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        actions.addView(skip, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        box.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        actions.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams actsLp = new LinearLayout.LayoutParams(-1, -2);
+        actsLp.topMargin = dp(14);
+        actions.setLayoutParams(actsLp);
 
-        Button later = actionButton("稍后", false);
-        later.setOnClickListener(v -> { if (dlg[0] != null) dlg[0].dismiss(); });
-        box.addView(later, new LinearLayout.LayoutParams(-1, dp(42)));
+        String[] labels = {"立即更新", "跳过此版本", "稍后"};
+        View.OnClickListener[] clicks = new View.OnClickListener[]{
+            v -> {
+                if (dlg[0] != null) dlg[0].dismiss();
+                showUpdateProgressDialog(info);
+                UpdateService.start(this, info);
+            },
+            v -> {
+                AppUpdater.skipThisVersion(this, info.tag);
+                if (dlg[0] != null) dlg[0].dismiss();
+                toast("已跳过 " + info.tag + "，下次有新版本会再提示");
+            },
+            v -> { if (dlg[0] != null) dlg[0].dismiss(); }
+        };
+        for (int i = 0; i < labels.length; ++i) {
+            View sep = new View(this);
+            sep.setBackgroundColor(SEPARATOR);
+            actions.addView(sep, new LinearLayout.LayoutParams(-1, 1));
+            TextView b = new TextView(this);
+            b.setText(labels[i]);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            b.setTextColor(BLUE);
+            b.setTypeface(i == 0 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            b.setGravity(Gravity.CENTER);
+            b.setClickable(true);
+            b.setOnClickListener(clicks[i]);
+            actions.addView(b, new LinearLayout.LayoutParams(-1, dp(38)));
+        }
+        box.addView(actions);
 
         dlg[0] = new AlertDialog.Builder(this, R.style.Home_Dialog)
                 .setView(box)
                 .setCancelable(true)
                 .create();
         dlg[0].show();
+        // 弹窗宽度收窄到 300dp（iOS Alert 风格）。
+        android.view.Window w = dlg[0].getWindow();
+        if (w != null) w.setLayout(dp(300), -2);
     }
 
     private Button actionButton(String text, boolean primary) {
@@ -896,27 +904,7 @@ public final class HomeActivity extends Activity {
     /** 高模糊毛玻璃背景：浅灰底上叠加多团柔和的彩色光晕，用径向渐变模拟重度高斯模糊，
      *  避免 RenderEffect 的 API 限制。字号大、颜色淡，保证文字卡片仍清晰可读。 */
     private Drawable blurredBackdrop() {
-        int w = 900, h = 1600;
-        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(bm);
-        cv.drawColor(GRAY_BG);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        blob(cv, p, w * 0.15f, h * 0.10f, w * 0.55f, 0x6E7FD4FF);   // 蓝
-        blob(cv, p, w * 0.90f, h * 0.22f, w * 0.50f, 0x5AC7A0FF);   // 青绿
-        blob(cv, p, w * 0.80f, h * 0.62f, w * 0.55f, 0x5AB39DFF);   // 薄荷
-        blob(cv, p, w * 0.18f, h * 0.58f, w * 0.50f, 0x4A9FD8FF);   // 天蓝
-        blob(cv, p, w * 0.50f, h * 0.92f, w * 0.60f, 0x4663B7FF);   // 底部蓝
-        BitmapDrawable d = new BitmapDrawable(getResources(), bm);
-        d.setTileModeX(Shader.TileMode.CLAMP);
-        d.setTileModeY(Shader.TileMode.CLAMP);
-        return d;
-    }
-
-    private void blob(Canvas cv, Paint p, float x, float y, float r, int argb) {
-        RadialGradient g = new RadialGradient(x, y, r,
-                new int[]{argb, argb & 0x00FFFFFF}, null, Shader.TileMode.CLAMP);
-        p.setShader(g);
-        cv.drawPaint(p);
+        return Backdrop.make(this, GRAY_BG);
     }
 
     /** 半透明玻璃卡片：白底 + 细描边 + 大圆角，透出背后的模糊光晕。 */

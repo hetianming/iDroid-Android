@@ -2,6 +2,14 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：官方 beta `0.8-8-gf2adafd`，即 v0.8 之后 8 个提交）。
 
+## 本次更新（release / 0.8-release-ui）
+
+- **首页改为 iOS 设置列表风格**：白色圆角分组卡片 + 彩色圆角图标 + 行间分割线，蓝色主按钮带播放图标；Logo/标题直接叠在毛玻璃背景上。
+- **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
+- **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
+- **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.8-release-ui`（versionCode 300）。产物见 `releases/iDroid-v0.8-release.apk`（包名 `dev.idroid.panel.custom1`）。
+
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。
 
 ## 定制功能
@@ -33,13 +41,24 @@
 
 ## 构建
 
-依赖 Android SDK（build-tools 34.0.0、platform android-36）、JDK、`aapt2/d8/apksigner/zipalign`。
+依赖 Android SDK（build-tools 34.0.0、platform android-36）、JDK、`aapt2/d8/apksigner/zipalign`。基底 APK `releases/iDroid-v0.8beta-custom1.apk` 已随仓库提供，无需另行获取。
+
+签名密钥不随仓库分发，请生成自己的密钥并用环境变量传入（脚本不会把密码写死）：
 
 ```sh
-# 修改 build.sh 内 SDK / 官方 APK / 签名路径后执行
+# 1) 生成你自己的 release 密钥（仅一次）
+keytool -genkeypair -v -keystore release.keystore -alias idroid \
+  -keyalg RSA -keysize 2048 -validity 10000
+
+# 2) 构建（ANDROID_HOME 默认 $HOME/android-sdk，可省略）
+ANDROID_HOME=/path/to/android-sdk \
+RELEASE_KEYSTORE=/path/to/release.keystore \
+RELEASE_KEYSTORE_PASS=你的密码 \
 sh build.sh
-# 产物：/workspace/iDroid-v0.8beta-custom1.apk
+# 产物：releases/iDroid-v0.8-release.apk（release，版本 0.8-release-ui）
 ```
+
+> 用你自己的密钥签名后，签名与官方版/他人构建不同，属于正常的自签名定制包。
 
 构建原理：以官方 APK 的 `lib/` 与 `assets/` 为基底（内核、驱动、固件、GPU 全保留），Java 源码用 `javac --release 8` 编译、`d8` 转 dex；Java 包名保持 `dev.idroid.panel`（JNI 符号匹配），安装 ID 通过 `aapt2 --rename-manifest-package` 改为 `dev.idroid.panel.custom1`，`resources.arsc` 保持 Stored 并对齐，最后用专属密钥签名。
 

@@ -126,10 +126,19 @@ public final class SettingsActivity extends Activity {
         GREY = ui.textSecondary;
         GREEN = ui.ok;
         RED = ui.error;
+        // 与主界面一致的沉浸式状态栏：透明 + 毛玻璃延伸到状态栏底下，深色图标。
+        if (Build.VERSION.SDK_INT >= 23) {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(ui.bg);
+        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(ui.bg);
-        root.setFitsSystemWindows(true);
+        // 与主界面一致的毛玻璃背景。
+        root.setBackground(Backdrop.make(this, ui.bg));
+        // 沉浸式下内容会顶到状态栏区域，手动留出状态栏高度。
+        root.setPadding(0, dp(30), 0, 0);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -137,7 +146,7 @@ public final class SettingsActivity extends Activity {
         back = new TextView(this);
         back.setText("‹");
         back.setTextSize(34);
-        back.setTextColor(GREEN);
+        back.setTextColor(ui.accent);
         back.setPadding(dp(8), 0, dp(12), dp(4));
         back.setContentDescription(getString(R.string.back));
         back.setOnClickListener(v -> goBack());
@@ -733,10 +742,15 @@ public final class SettingsActivity extends Activity {
         ui.footer(opts, getString(R.string.mac_desktop_footer));
     }
 
-    /** Secondary button placed inside a card (#1C1C1E): use black background so it stands out. */
+    /** Secondary button placed inside a card: use the page background colour so it stands out. */
     private Button cardButton(LinearLayout parent, String label, View.OnClickListener click) {
         Button b = ui.button(parent, label, click);
-        b.setBackgroundTintList(ColorStateList.valueOf(ui.bg));
+        // 与 Ui 的圆角按钮保持一致：清掉 tint，用圆角 drawable 上色，避免变回直角。
+        b.setBackgroundTintList(null);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(ui.dp(10));
+        g.setColor(ui.bg);
+        b.setBackground(g);
         return b;
     }
 
@@ -807,7 +821,7 @@ public final class SettingsActivity extends Activity {
             pill.setSingleLine(true);
             pill.setTextSize(11);
             pill.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            pill.setTextColor(active ? Color.BLACK : GREY);
+            pill.setTextColor(active ? Color.WHITE : GREY);
             pill.setPadding(dp(7), dp(4), dp(7), dp(4));
             if (active) {
                 GradientDrawable pillBg = new GradientDrawable();
