@@ -2,13 +2,14 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：官方 beta `0.8-8-gf2adafd`，即 v0.8 之后 8 个提交）。
 
-## 本次更新（release / 0.8-release-ui）
+## 本次更新（release / 0.9-release）
 
 - **首页改为 iOS 设置列表风格**：白色圆角分组卡片 + 彩色圆角图标 + 行间分割线，蓝色主按钮带播放图标；Logo/标题直接叠在毛玻璃背景上。
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.8-release-ui`（versionCode 300）。产物见 `releases/iDroid-v0.8-release.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-release`（versionCode 400）。产物见 GitHub Releases 最新版的 `iDroid-v0.9-release.apk`（包名 `dev.idroid.panel.custom1`）。
+- **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。
 
@@ -55,7 +56,7 @@ ANDROID_HOME=/path/to/android-sdk \
 RELEASE_KEYSTORE=/path/to/release.keystore \
 RELEASE_KEYSTORE_PASS=你的密码 \
 sh build.sh
-# 产物：releases/iDroid-v0.8-release.apk（release，版本 0.8-release-ui）
+# 产物：releases/iDroid-v0.9-release.apk（release，版本 0.9-release）
 ```
 
 > 用你自己的密钥签名后，签名与官方版/他人构建不同，属于正常的自签名定制包。
