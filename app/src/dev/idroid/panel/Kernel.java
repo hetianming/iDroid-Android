@@ -48,19 +48,6 @@ final class Kernel {
         return new File(home(c), "root/sbin/launchd").exists();
     }
 
-    /**
-     * Is an iOS system up right now - started by this app process, or by an earlier one that
-     * left it running in the background? panelAnswers is a live check, so a system that ended
-     * is not taken for one that is still there. The home screen calls this off the UI thread
-     * (a panel probe there would throw NetworkOnMainThreadException under StrictMode).
-     */
-    static boolean running(Context c) {
-        Process p = process;
-        if (p != null && p.isAlive()) return true;
-        panelPort = savedPort(c);
-        return panelAnswers();
-    }
-
     /** Boots iOS unless it is running already (from this or an earlier app process). */
     static synchronized State boot(Context c) {
         if (!hasFirmware(c)) return State.NO_FIRMWARE;
@@ -149,7 +136,7 @@ final class Kernel {
                 cmd.add(String.valueOf(limited));
             }
         }
-        if (device.ios() && cpuDisplay) {
+        if (device.ios() && (cpuDisplay || gpu.contains("backboardd"))) {
             // Drawn on the CPU, going Home from an app can abort backboardd ("found !=
             // slist->end ()", push_surface, ogl-context.cpp, under
             // CA::OGL::AsynchronousNode::retain_surface), and SpringBoard starts again. It
@@ -211,6 +198,20 @@ final class Kernel {
      */
     static boolean started() {
         return process != null;
+    }
+
+    /**
+     * Custom-build compatibility: whether an iOS system is currently running, either the one
+     * this process started or one an earlier app process booted (found via its saved panel
+     * port). Read-only probe for the home screen's start/enter button; no boot side effects.
+     */
+    static boolean isRunning(Context c) {
+        if (started()) {
+            Process p = process;
+            if (p != null && p.isAlive()) return true;
+        }
+        panelPort = savedPort(c);
+        return panelAnswers();
     }
 
     /** The boot this is: a watcher reports only while its own is still the latest. */
@@ -422,6 +423,11 @@ final class Kernel {
 
     /** launchd's exit status after reboot() (kernel/bsd_misc.cpp), when ikernel.reboot is missing. */
     private static final int HALT_STATUS = 'H', RESTART_STATUS = 'R';
+
+    // watchEnd may already have consumed ikernel.reboot when ExitReport runs.
+    static boolean expectedExit(int status) {
+        return status == 0 || status == HALT_STATUS || status == RESTART_STATUS;
+    }
 
     /**
      * iOS's shut down and restart (tiann/iDroid#264): launchd ends them with reboot(), which

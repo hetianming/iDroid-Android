@@ -18,7 +18,6 @@ import android.net.Uri;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.provider.Settings;
 import android.util.Log;
 
 /**
@@ -27,11 +26,9 @@ import android.util.Log;
  * screen is off: they take a while.
  */
 public final class DownloadService extends Service {
-    static final String START = "dev.idroid.panel.custom1.download.START", PAUSE = "dev.idroid.panel.custom1.download.PAUSE";
+    static final String START = "dev.idroid.panel.download.START", PAUSE = "dev.idroid.panel.download.PAUSE";
     private static final String CHANNEL = "download";
     private static final int NOTIFICATION = 1;
-    private static final String CHANNEL_ALERT = "download-alert";
-    private static final int NOTIFICATION_ALERT = 2;
 
     private static FirmwareDownload running;  // main thread; also while the install runs
     private static volatile FirmwareInstall installing;
@@ -73,6 +70,9 @@ public final class DownloadService extends Service {
             else stopSelf();
             return START_NOT_STICKY;
         }
+        final Uri local = intent == null ? null : intent.getData();
+        // The first foreground notification is built before the install worker starts.
+        if (running == null) localRun = local != null;
         try {
             // Name the manifest's type: some Android 17 phones take a foreground service started
             // without one as of type "none" and refuse it (InvalidForegroundServiceTypeException).
@@ -88,8 +88,6 @@ public final class DownloadService extends Service {
         if (running != null) return START_NOT_STICKY;
         final FirmwareDownload d = new FirmwareDownload(this);
         running = d;
-        final Uri local = intent == null ? null : intent.getData();
-        localRun = local != null;
         cancelled = false;
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "iDroid:download");
         wake.acquire();
@@ -117,9 +115,7 @@ public final class DownloadService extends Service {
                     if (wifi.isHeld()) wifi.release();
                     stopForeground(STOP_FOREGROUND_REMOVE);
                     // Refused the foreground, the progress was a plain notification: remove it too.
-                    NotificationManager nm = getSystemService(NotificationManager.class);
-                    nm.cancel(NOTIFICATION);
-                    nm.cancel(NOTIFICATION_ALERT);
+                    getSystemService(NotificationManager.class).cancel(NOTIFICATION);
                     stopSelf();
                 });
             }
@@ -132,12 +128,7 @@ public final class DownloadService extends Service {
         @Override
         public void run() {
             if (running == null) return;
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            nm.notify(NOTIFICATION, notification());
-            // Doze freezes the network of an app that is not exempt, even with a wake lock, so
-            // the download stalls as soon as the screen is off. Nudge the user to exempt us.
-            if (!Setup.batteryUnrestricted(DownloadService.this)) nm.notify(NOTIFICATION_ALERT, batteryAlert());
-            else nm.cancel(NOTIFICATION_ALERT);
+            getSystemService(NotificationManager.class).notify(NOTIFICATION, notification());
             main.postDelayed(this, 1000);
         }
     };
@@ -154,6 +145,9 @@ public final class DownloadService extends Service {
             FirmwareInstall.Status i = FirmwareInstall.status;
             permille = (int) (i.done * 1000 / FirmwareInstall.total());
             text = SetupActivity.installStep(this) + " · " + permille / 10 + " % · " + FirmwareInstall.progressDetail(this);
+        } else if (localRun) {
+            permille = 0;
+            text = getString(R.string.local_install);
         } else {
             permille = (int) (s.done * 1000 / FirmwareDownload.total(this));
             text = getString(R.string.firmware_progress, Setup.bytes(s.done), Setup.bytes(FirmwareDownload.total(this)));
@@ -168,7 +162,7 @@ public final class DownloadService extends Service {
                 new Intent(this, DownloadService.class).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle(Device.current(this).words(getString(install ? R.string.notification_title_install : R.string.notification_title)))
+                .setContentTitle(Device.current(this).words(getString(install || localRun ? R.string.notification_title_install : R.string.notification_title)))
                 .setContentText(text)
                 .setProgress(1000, permille, false)
                 .setOngoing(true)
@@ -177,28 +171,8 @@ public final class DownloadService extends Service {
         if (!install || localRun)
             b.addAction(new Notification.Action.Builder(
                     Icon.createWithResource(this, R.drawable.ic_launcher_monochrome),
-                    getString(R.string.firmware_pause), pause).build());
+                    getString(localRun ? R.string.local_cancel : R.string.firmware_pause), pause).build());
         return b.build();
-    }
-
-    /** A standing reminder that exempting the app from battery optimisation keeps the download
-     *  going with the screen off; tapping it opens the system's exemption request. */
-    private Notification batteryAlert() {
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL_ALERT,
-                getString(R.string.notification_channel) + " · 后台", NotificationManager.IMPORTANCE_HIGH));
-        Intent go = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        PendingIntent tap = PendingIntent.getActivity(this, 3, go,
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        return new Notification.Builder(this, CHANNEL_ALERT)
-                .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                .setContentTitle("息屏下载会中断？点此保持后台运行")
-                .setContentText("允许后锁屏也能继续下载固件")
-                .setContentIntent(tap)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .build();
     }
 
     @Override

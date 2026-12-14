@@ -406,7 +406,7 @@ public final class HomeActivity extends Activity {
         }
         // Kernel.running() 走 socket 探测，不能在主线程做，放到线程里再回 UI 更新。
         new Thread(() -> {
-            final boolean running = Kernel.running(getApplicationContext());
+            final boolean running = Kernel.isRunning(getApplicationContext());
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || startButton == null) return;
                 boolean isPhone = Device.current(getApplicationContext()) == Device.PHONE;
@@ -541,7 +541,7 @@ public final class HomeActivity extends Activity {
             Installer.installLocal(this, out, ok -> {
                 // This callback runs on the Installer worker thread, so the socket probe here
                 // is safe (a probe on the UI thread would throw NetworkOnMainThreadException).
-                final boolean running = ok && Kernel.running(getApplicationContext());
+                final boolean running = ok && Kernel.isRunning(getApplicationContext());
                 runOnUiThread(() -> {
                     out.delete();
                     if (progressDialog != null && progressDialog.isShowing()) progressDialog.dismiss();
