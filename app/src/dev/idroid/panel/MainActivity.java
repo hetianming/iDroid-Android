@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
     private boolean watch;
     private boolean mac;
     private android.widget.FrameLayout macRoot;
+    private long lastBackAt;  // custom: for the double-back that returns to the home screen
     private int lastDensityDpi;
     private MacControls macControls;
     private MacExternalDisplay macExternal;
@@ -184,6 +185,11 @@ public final class MainActivity extends Activity {
         panel = new PanelView(this);
         link = new PanelLink(panel, this);
         panel.setLink(link);
+        // Custom edge gestures: long-press lock / swipe up Home / swipe down back-to-home / double-tap switcher.
+        panel.setEdgeLockAction(this::toggleScreenLock);
+        panel.setEdgeHomeAction(this::edgeHome);
+        panel.setEdgeBackAction(this::edgeBackToHome);
+        panel.setEdgeSwitchAction(this::edgeAppSwitcher);
         if (device.ios()) LocationLink.ask(this);  // where it is, for iOS's Location Services (asked once)
         if (device.ios()) homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this)));
         if (watch) setContentView(withWatchCase(panel));
@@ -236,8 +242,98 @@ public final class MainActivity extends Activity {
         if (mac || !panel.showsIos()) {
             moveTaskToBack(true);
         } else {
+            // Custom: two quick backs return to our home screen (iOS stays in background).
+            if (doubleBack()) { backToHome(); return; }
             panel.home();
         }
+    }
+
+    // ---- Custom navigation helpers (edge gestures + back-to-home) ----
+    /** Two backs inside this window mean "go to the app's home screen", not two Homes in iOS. */
+    private static final long DOUBLE_BACK_MS = 700;
+    private boolean doubleBack() {
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean twice = now - lastBackAt < DOUBLE_BACK_MS;
+        lastBackAt = twice ? 0 : now;
+        return twice;
+    }
+
+    /** Shows HomeActivity and leaves iOS running in the background (a live reconnect, no reboot). */
+    private void backToHome() {
+        lastBackAt = 0;
+        android.content.Intent home = new android.content.Intent(this, HomeActivity.class);
+        home.addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        startActivity(home);
+    }
+
+    /** An upward swipe on either edge: iOS Home, as a real HID key (no gesture ambiguity). */
+    private void edgeHome() {
+        PanelLink l = link;
+        if (l == null) return;
+        l.key(PanelLink.USAGE_HOME, true);
+        l.key(PanelLink.USAGE_HOME, false);
+        buzz(25);
+    }
+
+    /** Swipe down on either edge: leave iOS for our home screen (IPA install etc); iOS stays in the background. */
+    private void edgeBackToHome() {
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        if (am != null && am.isInLockTaskMode()) {
+            try { stopLockTask(); } catch (Exception ignored) { }
+        }
+        backToHome();
+        buzz(25);
+    }
+
+    /** Double tap on an edge: iOS App Switcher via the system's double-Home shortcut. */
+    private void edgeAppSwitcher() {
+        PanelLink l = link;
+        if (l == null) return;
+        l.key(PanelLink.USAGE_HOME, true);
+        l.key(PanelLink.USAGE_HOME, false);
+        panel.postDelayed(() -> {
+            PanelLink l2 = link;
+            if (l2 == null) return;
+            l2.key(PanelLink.USAGE_HOME, true);
+            l2.key(PanelLink.USAGE_HOME, false);
+        }, 180);
+        buzz(25);
+    }
+
+    private void buzz(int ms) {
+        android.os.Vibrator vib = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+        if (vib != null && vib.hasVibrator()) {
+            if (android.os.Build.VERSION.SDK_INT >= 26)
+                vib.vibrate(android.os.VibrationEffect.createOneShot(ms,
+                        android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+            else vib.vibrate(ms);
+        }
+    }
+
+    /** Android screen pinning: long press the left edge to lock/unlock, so a bottom swipe cannot
+     *  drop out to the host's desktop. The same gesture always unlocks, so it never traps. */
+    private void toggleScreenLock() {
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        boolean locked = am != null && am.isInLockTaskMode();
+        try {
+            if (locked) {
+                stopLockTask();
+                locked = false;
+            } else {
+                startLockTask();
+                locked = am != null && am.isInLockTaskMode();
+            }
+        } catch (Exception e) {
+            android.util.Log.w("iDroid", "screen pinning unavailable", e);
+            locked = false;
+        }
+        getWindow().getDecorView().post(() -> {
+            applyImmersiveMode();
+            panel.setLockBottomInset(0);
+        });
+        String msg = locked ? "已锁定 · 左右边缘双击均可回主屏，长按 1.5 秒解锁" : "已解锁";
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
+        buzz(45);
     }
 
     /**
