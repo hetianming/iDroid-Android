@@ -17,6 +17,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -41,16 +42,12 @@ public final class FileBrowserActivity extends Activity {
     /** 顶部标题，默认按 filter 生成。 */
     public static final String EXTRA_TITLE = "title";
 
-    // 图标色（文件夹/压缩包）两种模式都保持彩色。
-    private static final int PURPLE = 0xFFAF52DE;
     // 语义色：按 uiMode 取，跟随系统浅色/深色。
-    private int BLUE, GREEN, ORANGE, GRAY_BG, CARD, LABEL, SECONDARY, SEPARATOR, PRESSED, CHEVRON;
+    private int BLUE, GRAY_BG, CARD, LABEL, SECONDARY, SEPARATOR, PRESSED, CHEVRON;
 
     /** 读取当前 UI 模式下的语义色（values / values-night）。 */
     private void palette() {
         BLUE = getColor(R.color.home_blue);
-        GREEN = getColor(R.color.home_green);
-        ORANGE = getColor(R.color.home_orange);
         GRAY_BG = getColor(R.color.bg);
         CARD = getColor(R.color.card);
         LABEL = getColor(R.color.home_label);
@@ -205,17 +202,16 @@ public final class FileBrowserActivity extends Activity {
         // 第一组：返回上级（非根目录时）+ 文件夹。
         if (!dirs.isEmpty() || !isRoot(dir)) {
             LinearLayout g = card();
-            if (!isRoot(dir)) addRow(g, null, 0, "返回上级", dir.getParentFile().getAbsolutePath(), BLUE, "↩", true, true);
-            for (File d : dirs) addRow(g, d, 0, d.getName(), null, BLUE, "▸", true, false);
+            if (!isRoot(dir)) addRow(g, null, "返回上级", dir.getParentFile().getAbsolutePath(),
+                    R.drawable.ic_folder, true, true);
+            for (File d : dirs) addRow(g, d, d.getName(), null, R.drawable.ic_folder, true, false);
             list.addView(g);
         }
         // 第二组：匹配的文件。
         if (!files.isEmpty()) {
             LinearLayout g = card();
-            int icon = "ipsw".equals(filter) ? PURPLE : GREEN;
-            String mark = "ipsw".equals(filter) ? "I" : "A";
-            for (File f : files) addRow(g, f, 0, f.getName(),
-                    Formatter.formatFileSize(this, f.length()), icon, mark, false, false);
+            for (File f : files) addRow(g, f, f.getName(),
+                    Formatter.formatFileSize(this, f.length()), R.drawable.ic_file, false, false);
             list.addView(g);
         }
         if (dirs.isEmpty() && files.isEmpty() && isRoot(dir))
@@ -240,8 +236,8 @@ public final class FileBrowserActivity extends Activity {
     }
 
     /** 一组里第一行之前的分隔线计数，用来给 addRow 判断是否画线。 */
-    private void addRow(LinearLayout card, File f, int unused, String name, String sub,
-                        int iconBg, String mark, boolean isDir, boolean isUp) {
+    private void addRow(LinearLayout card, File f, String name, String sub,
+                        int iconRes, boolean isDir, boolean isUp) {
         if (card.getChildCount() > 0) divider(card);
 
         LinearLayout row = new LinearLayout(this);
@@ -254,14 +250,10 @@ public final class FileBrowserActivity extends Activity {
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
         row.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(54)));
 
-        TextView badge = new TextView(this);
-        badge.setText(mark);
-        badge.setTextColor(Color.WHITE);
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, "↩".equals(mark) ? 18 : ("▸".equals(mark) ? 16 : 15));
-        badge.setTypeface(Typeface.DEFAULT_BOLD, Typeface.ITALIC);
-        badge.setGravity(Gravity.CENTER);
-        badge.setBackground(round(iconBg, dp(7), 0, 0));
-        badge.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(30)));
+        // 文件夹/文件图标：Material 风格真实图标，不再用彩色方块 + 文字符号。
+        ImageView badge = new ImageView(this);
+        badge.setImageResource(iconRes);
+        badge.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
         row.addView(badge);
 
         LinearLayout txt = new LinearLayout(this);
