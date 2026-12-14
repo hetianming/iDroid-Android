@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iOS 深色系统配色，跟随系统夜间模式（uiMode）自动启用。 -->
+    <color name="ic_launcher_background">#000000</color>
+
+    <color name="bg">#FF000000</color>
+    <color name="card">#FF1C1C1E</color>
+    <color name="line">#FF38383A</color>
+    <color name="text_primary">#FFFFFFFF</color>
+    <color name="text_secondary">#FF98989D</color>
+    <color name="accent">#FF0A84FF</color>
+    <color name="ok">#FF30D058</color>
+    <color name="info">#FF0A84FF</color>
+    <color name="warn">#FFFF9F0A</color>
+    <color name="error">#FFFF453E</color>
+
+    <!-- 深色玻璃：暗色半透明，透出底部光晕。 -->
+    <color name="glass_top">#F01C1C1E</color>
+    <color name="glass_bottom">#E6000000</color>
+    <color name="glass_line">#7754545C</color>
+
+    <!-- 首页语义色（深色）。名字与 values/colors.xml 一一对应。 -->
+    <color name="home_blue">#FF0A84FF</color>
+    <color name="home_green">#FF30D058</color>
+    <color name="home_orange">#FFFF9F0A</color>
+    <color name="home_label">#FFFFFFFF</color>
+    <color name="home_secondary">#FF98989D</color>
+    <color name="home_separator">#FF38383A</color>
+    <color name="home_pressed">#FF2C2C2E</color>
+    <color name="home_chevron">#FF545458</color>
+    <color name="home_log_bg">#FF1C1C1E</color>
+    <color name="home_warn_fg">#FFFFD60A</color>
+    <color name="home_warn_bg">#FF3A2F14</color>
+    <color name="home_warn_border">#FF6B5410</color>
+    <color name="home_btn_pressed">#FF3A3A3C</color>
+</resources>

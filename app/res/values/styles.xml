@@ -41,11 +41,11 @@
          dark text, iOS blue accent) instead of the dark Idroid.Dialog used by settings. -->
     <style name="Home.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/home_dialog_bg</item>
-        <item name="android:colorAccent">#FF007AFF</item>
-        <item name="android:colorControlActivated">#FF007AFF</item>
-        <item name="android:colorControlNormal">#FF8E8E93</item>
-        <item name="android:textColorPrimary">#FF1C1C1E</item>
-        <item name="android:textColorSecondary">#FF8E8E93</item>
+        <item name="android:colorAccent">@color/home_blue</item>
+        <item name="android:colorControlActivated">@color/home_blue</item>
+        <item name="android:colorControlNormal">@color/home_secondary</item>
+        <item name="android:textColorPrimary">@color/home_label</item>
+        <item name="android:textColorSecondary">@color/home_secondary</item>
         <item name="android:backgroundDimAmount">0.4</item>
     </style>
 </resources>

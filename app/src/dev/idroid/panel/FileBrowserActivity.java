@@ -41,9 +41,24 @@ public final class FileBrowserActivity extends Activity {
     /** 顶部标题，默认按 filter 生成。 */
     public static final String EXTRA_TITLE = "title";
 
-    private static final int BLUE = 0xFF007AFF, GREEN = 0xFF34C759, ORANGE = 0xFFFF9F0A, PURPLE = 0xFFAF52DE;
-    private static final int GRAY_BG = 0xFFF2F2F7, CARD = 0xFFFFFFFF;
-    private static final int LABEL = 0xFF1C1C1E, SECONDARY = 0xFF8E8E93, SEPARATOR = 0xFFE5E5EA;
+    // 图标色（文件夹/压缩包）两种模式都保持彩色。
+    private static final int PURPLE = 0xFFAF52DE;
+    // 语义色：按 uiMode 取，跟随系统浅色/深色。
+    private int BLUE, GREEN, ORANGE, GRAY_BG, CARD, LABEL, SECONDARY, SEPARATOR, PRESSED, CHEVRON;
+
+    /** 读取当前 UI 模式下的语义色（values / values-night）。 */
+    private void palette() {
+        BLUE = getColor(R.color.home_blue);
+        GREEN = getColor(R.color.home_green);
+        ORANGE = getColor(R.color.home_orange);
+        GRAY_BG = getColor(R.color.bg);
+        CARD = getColor(R.color.card);
+        LABEL = getColor(R.color.home_label);
+        SECONDARY = getColor(R.color.home_secondary);
+        SEPARATOR = getColor(R.color.home_separator);
+        PRESSED = getColor(R.color.home_pressed);
+        CHEVRON = getColor(R.color.home_chevron);
+    }
 
     private File current, root;
     private String filter, title;
@@ -53,10 +68,15 @@ public final class FileBrowserActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // 与主界面一致的沉浸式状态栏：透明 + 毛玻璃延伸到状态栏底下，深色图标。
+        palette();
+        // 与主界面一致的沉浸式状态栏：透明 + 毛玻璃延伸到状态栏底下；图标随夜间模式切换。
         if (Build.VERSION.SDK_INT >= 23) {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            boolean night = (getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             getWindow().setNavigationBarColor(GRAY_BG);
         }
@@ -228,7 +248,7 @@ public final class FileBrowserActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         StateListDrawable rowBg = new StateListDrawable();
-        rowBg.addState(new int[]{android.R.attr.state_pressed}, round(0xFFE5E5EA, 0, 0, 0));
+        rowBg.addState(new int[]{android.R.attr.state_pressed}, round(PRESSED, 0, 0, 0));
         rowBg.addState(new int[]{}, round(Color.TRANSPARENT, 0, 0, 0));
         row.setBackground(rowBg);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -270,7 +290,7 @@ public final class FileBrowserActivity extends Activity {
         TextView arrow = new TextView(this);
         arrow.setText("›");
         arrow.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
-        arrow.setTextColor(0xFFC7C7CC);
+        arrow.setTextColor(CHEVRON);
         arrow.setPadding(dp(8), 0, 0, 0);
         row.addView(arrow);
 

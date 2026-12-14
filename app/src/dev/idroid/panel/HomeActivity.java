@@ -7,6 +7,7 @@ import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -59,10 +60,31 @@ import java.util.Locale;
 public final class HomeActivity extends Activity {
     private static final int PICK_IPA = 1001;
 
-    // iOS system colors
-    private static final int BLUE = 0xFF007AFF, GREEN = 0xFF34C759, ORANGE = 0xFFFF9F0A;
-    private static final int GRAY_BG = 0xFFF2F2F7, CARD = 0xFFFFFFFF;
-    private static final int LABEL = 0xFF1C1C1E, SECONDARY = 0xFF8E8E93, SEPARATOR = 0xFFE5E5EA;
+    // iOS 语义色：按当前 uiMode 从资源取，跟随系统浅色/深色自动切换。
+    private int BLUE, GREEN, ORANGE, GRAY_BG, CARD, LABEL, SECONDARY, SEPARATOR;
+    private int PRESSED, CHEVRON, LOG_BG, WARN_FG, WARN_BG, WARN_BORDER, BTN_PRESSED;
+    private boolean night;
+
+    /** 读取当前 UI 模式下的语义色（values / values-night 两套资源）。 */
+    private void palette() {
+        BLUE = getColor(R.color.home_blue);
+        GREEN = getColor(R.color.home_green);
+        ORANGE = getColor(R.color.home_orange);
+        GRAY_BG = getColor(R.color.bg);
+        CARD = getColor(R.color.card);
+        LABEL = getColor(R.color.home_label);
+        SECONDARY = getColor(R.color.home_secondary);
+        SEPARATOR = getColor(R.color.home_separator);
+        PRESSED = getColor(R.color.home_pressed);
+        CHEVRON = getColor(R.color.home_chevron);
+        LOG_BG = getColor(R.color.home_log_bg);
+        WARN_FG = getColor(R.color.home_warn_fg);
+        WARN_BG = getColor(R.color.home_warn_bg);
+        WARN_BORDER = getColor(R.color.home_warn_border);
+        BTN_PRESSED = getColor(R.color.home_btn_pressed);
+        night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
 
     // Refreshed in onResume: firmware version row + main button label.
     private Button startButton;
@@ -94,10 +116,12 @@ public final class HomeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        palette();
         if (Build.VERSION.SDK_INT >= 23) {
-            // 让毛玻璃背景延伸到状态栏下方，状态栏保持深色图标。
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);
+            // 毛玻璃延伸到状态栏下方；浅色模式用深色图标，深色模式用浅色图标。
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             getWindow().setNavigationBarColor(GRAY_BG);
         }
@@ -163,7 +187,7 @@ public final class HomeActivity extends Activity {
 
         // 第二组卡片：安装软件（本地 IPA） / 从链接安装 IPA / 设置
         LinearLayout card2 = card();
-        addRow(card2, R.drawable.ic_row_download, GREEN, Color.WHITE,
+        addRow(card2, R.drawable.ic_row_install, GREEN, Color.WHITE,
                 "安装软件（本地 IPA）", null, true, v -> pickIpa());
         divider(card2);
         addRow(card2, R.drawable.ic_row_link, BLUE, Color.WHITE,
@@ -205,7 +229,7 @@ public final class HomeActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         // 行背景默认透明，避免白色方块盖住分组卡片的圆角；按下时显示浅灰高亮。
         StateListDrawable rowBg = new StateListDrawable();
-        rowBg.addState(new int[]{android.R.attr.state_pressed}, round(0xFFE5E5EA, 0, 0, 0));
+        rowBg.addState(new int[]{android.R.attr.state_pressed}, round(PRESSED, 0, 0, 0));
         rowBg.addState(new int[]{}, round(Color.TRANSPARENT, 0, 0, 0));
         row.setBackground(rowBg);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -243,7 +267,7 @@ public final class HomeActivity extends Activity {
             TextView a = new TextView(this);
             a.setText("›");
             a.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
-            a.setTextColor(0xFFC7C7CC);
+            a.setTextColor(CHEVRON);
             a.setPadding(dp(8), 0, 0, 0);
             a.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));
             row.addView(a);
@@ -312,7 +336,7 @@ public final class HomeActivity extends Activity {
             // 每行之间加分隔线（最后一行之后不加）。加深颜色、加左右留白，让它更明显。
             if (i < rows.length - 1) {
                 View sep = new View(this);
-                sep.setBackgroundColor(0xFFC7C7CC);
+                sep.setBackgroundColor(CHEVRON);
                 LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(-1, 1);
                 sepLp.leftMargin = dp(2);
                 sepLp.rightMargin = dp(2);
@@ -667,8 +691,8 @@ public final class HomeActivity extends Activity {
         TextView rootNote = new TextView(this);
         rootNote.setText("⚠ 安装新版本需要 ROOT 权限（静默安装，不修改系统界面/锁屏）。请确保已授予本应用 ROOT，否则安装会失败。");
         rootNote.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
-        rootNote.setTextColor(0xFFB45309);
-        rootNote.setBackground(round(0xFFFFF8EA, dp(6), 0xFFFFE0A3, dp(1)));
+        rootNote.setTextColor(WARN_FG);
+        rootNote.setBackground(round(WARN_BG, dp(6), WARN_BORDER, dp(1)));
         rootNote.setPadding(dp(8), dp(6), dp(8), dp(6));
         rootNote.setLineSpacing(0, 1.3f);
         LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(-1, -2);
@@ -677,7 +701,7 @@ public final class HomeActivity extends Activity {
         inner.addView(rootNote);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(round(0xFFF2F2F7, dp(8), 0xFFE5E5EA, dp(1)));
+        scroll.setBackground(round(LOG_BG, dp(8), SEPARATOR, dp(1)));
         scroll.setPadding(dp(9), dp(7), dp(9), dp(7));
         TextView log = new TextView(this);
         String body = info.body == null ? "" : info.body.trim();
@@ -877,7 +901,7 @@ public final class HomeActivity extends Activity {
         int strokeW = dp(1);
         GradientDrawable n = round(filled ? color : CARD, r, filled ? color : SEPARATOR, filled ? 0 : strokeW);
         int dark = darken(color);
-        GradientDrawable p = round(filled ? dark : 0xFFE9E9EB, r, filled ? dark : SEPARATOR, filled ? 0 : strokeW);
+        GradientDrawable p = round(filled ? dark : BTN_PRESSED, r, filled ? dark : SEPARATOR, filled ? 0 : strokeW);
         StateListDrawable sld = new StateListDrawable();
         sld.addState(new int[]{android.R.attr.state_pressed}, p);
         sld.addState(new int[]{}, n);
@@ -907,13 +931,13 @@ public final class HomeActivity extends Activity {
         return Backdrop.make(this, GRAY_BG);
     }
 
-    /** 半透明玻璃卡片：白底 + 细描边 + 大圆角，透出背后的模糊光晕。 */
+    /** 半透明玻璃卡片：浅色用半透明白，深色用半透明深灰，透出背后的模糊光晕。 */
     private Drawable glassCard() {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.RECTANGLE);
         g.setCornerRadius(dp(18));
-        g.setColor(0xB3FFFFFF);                 // 70% 白，透出背景
-        g.setStroke(dp(1), 0x66FFFFFF);         // 半透明白描边
+        g.setColor(night ? 0xB31C1C1E : 0xB3FFFFFF);   // 70% 卡片色，透出背景
+        g.setStroke(dp(1), night ? 0x66FFFFFF : 0x66FFFFFF);
         return g;
     }
 

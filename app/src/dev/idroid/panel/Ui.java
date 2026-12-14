@@ -330,7 +330,7 @@ final class Ui {
         b.setText(words(label));
         b.setAllCaps(false);
         b.setOnClickListener(click);
-        buttonBackground(b, card, 0xFFE5E5EA);
+        buttonBackground(b, card, line);
         b.setTextColor(accent);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -351,7 +351,7 @@ final class Ui {
     /** The guide's back button: flat, in the secondary grey. */
     void flat(Button b) {
         b.setAllCaps(false);
-        buttonBackground(b, bg, 0xFFE5E5EA);
+        buttonBackground(b, bg, line);
         b.setTextColor(textSecondary);
     }
 

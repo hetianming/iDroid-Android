@@ -20,4 +20,19 @@
     <color name="glass_top">#F0FFFFFF</color>
     <color name="glass_bottom">#E6F2F2F7</color>
     <color name="glass_line">#77B0B0B8</color>
+
+    <!-- 首页语义色（亮色）。HomeActivity 运行时按 uiMode 取同一批名字，深色见 values-night。 -->
+    <color name="home_blue">#FF007AFF</color>
+    <color name="home_green">#FF34C759</color>
+    <color name="home_orange">#FFFF9F0A</color>
+    <color name="home_label">#FF1C1C1E</color>
+    <color name="home_secondary">#FF8E8E93</color>
+    <color name="home_separator">#FFE5E5EA</color>
+    <color name="home_pressed">#FFE5E5EA</color>
+    <color name="home_chevron">#FFC7C7CC</color>
+    <color name="home_log_bg">#FFF2F2F7</color>
+    <color name="home_warn_fg">#FFB45309</color>
+    <color name="home_warn_bg">#FFFFF8EA</color>
+    <color name="home_warn_border">#FFFFE0A3</color>
+    <color name="home_btn_pressed">#FFE9E9EB</color>
 </resources>

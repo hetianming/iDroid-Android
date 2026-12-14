@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 夜间对话框：深色系统弹窗 parent，卡片背景仍走 @color/card（night 下为深灰）。 -->
+    <style name="Idroid.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
+        <item name="android:colorControlNormal">@color/text_secondary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+    </style>
+
+    <style name="Home.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/home_dialog_bg</item>
+        <item name="android:colorAccent">@color/home_blue</item>
+        <item name="android:colorControlActivated">@color/home_blue</item>
+        <item name="android:colorControlNormal">@color/home_secondary</item>
+        <item name="android:textColorPrimary">@color/home_label</item>
+        <item name="android:textColorSecondary">@color/home_secondary</item>
+        <item name="android:backgroundDimAmount">0.5</item>
+    </style>
+</resources>

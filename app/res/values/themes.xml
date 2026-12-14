@@ -24,10 +24,10 @@
 
     <!-- Custom iOS-style home screen: light background, matching light dialogs. -->
     <style name="Theme.Home" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#FFF2F2F7</item>
-        <item name="android:colorBackground">#FFF2F2F7</item>
-        <item name="android:statusBarColor">#FFF2F2F7</item>
-        <item name="android:navigationBarColor">#FFF2F2F7</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:alertDialogTheme">@style/Home.Dialog</item>
     </style>
 </resources>
