@@ -21,6 +21,10 @@
     <color name="glass_bottom">#E6F2F2F7</color>
     <color name="glass_line">#77B0B0B8</color>
 
+    <!-- 官方 v0.9 新增：dialog 正文与输入框填充（日间浅色主题取值，深色见 values-night）。 -->
+    <color name="dialog_message">#FF1C1C1E</color>
+    <color name="dialog_input_fill">#FFF2F2F7</color>
+
     <!-- 首页语义色（亮色）。HomeActivity 运行时按 uiMode 取同一批名字，深色见 values-night。 -->
     <color name="home_blue">#FF007AFF</color>
     <!-- 实心主按钮（启动 iOS）专用蓝：日间同强调色，夜间收敛，避免大面积刺眼。 -->
