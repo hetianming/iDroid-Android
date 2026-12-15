@@ -1,16 +1,16 @@
 # iDroid 定制版（iDroid-Android）
 
-基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：官方 beta `0.8-19-g8122616`，即 v0.8 之后 19 个提交）。版本号采用官方 git describe 样式 `0.8-N-gHASH`，末尾加 `-customN` 标识我们的定制。
+基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：官方 beta `0.8-101-g5d5ff24`，即 v0.8 之后 101 个提交）。版本号采用官方 git describe 样式 `0.8-N-gHASH`，末尾加 `-customN` 标识我们的定制。
 
-## 本次更新（release / 0.8-19-g8122616-custom1）
+## 本次更新（release / 0.8-101-g5d5ff24-custom1）
 
-- **跟随官方更新**：同步官方 beta `0.8-8-gf2adafd → 0.8-19-g8122616` 共 11 个修复（GPU Vulkan 1.3 适配、IPA 安装、固件断点续传/损坏重下、Watch 充电、键盘释放、日志裁剪等），so/assets 基底与 Java 源码同步升级到官方最新 beta。
+- **跟随官方更新**：同步官方 beta `0.8-19-g8122616 → 0.8-101-g5d5ff24` 共 82 个提交（面板/音频链路改用私有 Unix socket、Android↔iOS 屏幕方向锁同步、韩语/繁体中文本地化、iPhone 长屏布局适配、GPU Binder 线程池与 API 36 ADPF 提示、大量内核/驱动修复与 Mach-O 签名加固等），so/assets 基底与 Java 源码同步升级到官方最新 beta；三方合并保留全部定制改动（边缘手势、夜间模式、满屏拉伸、文件管理器等）。
 
 - **首页改为 iOS 设置列表风格**：白色圆角分组卡片 + 彩色圆角图标 + 行间分割线，蓝色主按钮带播放图标；Logo/标题直接叠在毛玻璃背景上。
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.8-19-g8122616-custom1`（versionCode 531）。产物见 GitHub Releases 最新版的 `iDroid-v0.8-19-g8122616-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.8-101-g5d5ff24-custom1`（versionCode 601）。产物见 GitHub Releases 最新版的 `iDroid-v0.8-101-g5d5ff24-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
 - **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。
