@@ -116,6 +116,11 @@ public final class HomeActivity extends Activity {
     };
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(AppLanguage.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         palette();
@@ -164,7 +169,7 @@ public final class HomeActivity extends Activity {
         TextView sub = new TextView(this);
         // Every build's APK is the same size, so the on-home version badge is the reliable way
         // to tell the latest from a stale build.
-        sub.setText("版本 " + versionName());
+        sub.setText(getString(R.string.custom_version, versionName()));
         sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         sub.setTextColor(SECONDARY);
         sub.setTypeface(Typeface.DEFAULT_BOLD);
@@ -177,28 +182,28 @@ public final class HomeActivity extends Activity {
         // 第一组卡片：手势引导 / 检查更新 / iOS固件版本
         LinearLayout card1 = card();
         addRow(card1, R.drawable.ic_gesture_help, 0xFF32ADE6, Color.WHITE,
-                "手势引导", null, true, v -> showGestureHelp());
+                getString(R.string.custom_gesture_guide), null, true, v -> showGestureHelp());
         divider(card1);
         updateHint = addRow(card1, R.drawable.ic_row_refresh, BLUE, Color.WHITE,
-                "检查更新", null, true, v -> {
+                getString(R.string.custom_check_update), null, true, v -> {
                     AppUpdater.clearSkip(this);
                     checkForUpdate(true);
                 });
         divider(card1);
         firmwareValue = addRow(card1, R.drawable.ic_row_firmware, GREEN, Color.WHITE,
-                "iOS固件版本", "系统未安装", false, null);
+                getString(R.string.custom_ios_firmware_version), getString(R.string.custom_system_not_installed), false, null);
         root.addView(card1);
 
         // 第二组卡片：安装软件（本地 IPA） / 从链接安装 IPA / 设置
         LinearLayout card2 = card();
         addRow(card2, R.drawable.ic_row_install, GREEN, Color.WHITE,
-                "安装软件（本地 IPA）", null, true, v -> pickIpa());
+                getString(R.string.custom_install_local_ipa), null, true, v -> pickIpa());
         divider(card2);
         addRow(card2, R.drawable.ic_row_link, BLUE, Color.WHITE,
-                "从链接安装 IPA", null, true, v -> installFromUrl());
+                getString(R.string.custom_install_from_link), null, true, v -> installFromUrl());
         divider(card2);
         addRow(card2, R.drawable.ic_row_settings, 0xFF8E8E93, Color.WHITE,
-                "iDroid设置", null, true, v -> startActivity(new Intent(this, SettingsActivity.class)));
+                getString(R.string.custom_idroid_settings), null, true, v -> startActivity(new Intent(this, SettingsActivity.class)));
         root.addView(card2);
 
         // 弹性空白：把主按钮压到屏幕底部，与上方卡片之间自适应留白。
@@ -207,7 +212,7 @@ public final class HomeActivity extends Activity {
         root.addView(flex);
 
         // 底部主按钮（安装 / 启动 iOS 固件）
-        startButton = iosButton("安装 iOS 固件", FILL_BLUE, true);
+        startButton = iosButton(getString(R.string.custom_install_ios_firmware), FILL_BLUE, true);
         startButton.setOnClickListener(v -> enterIos());
         LinearLayout.LayoutParams startLp = new LinearLayout.LayoutParams(-1, dp(52));
         startButton.setLayoutParams(startLp);
@@ -315,10 +320,10 @@ public final class HomeActivity extends Activity {
         int p = dp(20);
         box.setPadding(p, dp(14), p, dp(6));
         String[][] rows = {
-                {"边缘下滑", "返回本软件主界面，iOS 留在后台继续运行（返回后可直接装 IPA）"},
-                {"边缘上滑", "回到 iOS 主屏（Home 键）"},
-                {"边缘双击", "打开后台任务栏（双击 Home 键）"},
-                {"左边缘长按 1.5 秒", "上锁 / 解锁（锁定后底部防误触）"},
+                {getString(R.string.custom_g_edge_down), getString(R.string.custom_g_edge_down_detail)},
+                {getString(R.string.custom_g_edge_up), getString(R.string.custom_g_edge_up_detail)},
+                {getString(R.string.custom_g_edge_double), getString(R.string.custom_g_edge_double_detail)},
+                {getString(R.string.custom_g_edge_long), getString(R.string.custom_g_edge_long_detail)},
         };
         for (int i = 0; i < rows.length; ++i) {
             String[] row = rows[i];
@@ -349,9 +354,9 @@ public final class HomeActivity extends Activity {
             }
         }
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("手势使用说明")
+                .setTitle(getString(R.string.custom_gesture_title))
                 .setView(box)
-                .setPositiveButton("知道了", (d, w) -> d.dismiss())
+                .setPositiveButton(getString(R.string.custom_got_it), (d, w) -> d.dismiss())
                 .show();
         // 给「知道了」按钮加描边边框，和首页其他按钮的 iOS 风格一致；压扁默认的高按钮。
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
@@ -425,11 +430,11 @@ public final class HomeActivity extends Activity {
             firmwareValue.setText(d.system + " " + d.version);
             firmwareValue.setTextColor(SECONDARY);
         } else {
-            firmwareValue.setText("系统未安装");
+            firmwareValue.setText(getString(R.string.custom_system_not_installed));
             firmwareValue.setTextColor(ORANGE);
         }
         if (!fw) {
-            startButton.setText("安装 iOS 固件");
+            startButton.setText(getString(R.string.custom_install_ios_firmware));
             return;
         }
         // Kernel.running() 走 socket 探测，不能在主线程做，放到线程里再回 UI 更新。
@@ -439,15 +444,15 @@ public final class HomeActivity extends Activity {
                 if (isFinishing() || isDestroyed() || startButton == null) return;
                 boolean isPhone = Device.current(getApplicationContext()) == Device.PHONE;
                 startButton.setText(running
-                        ? (isPhone ? "▶  进入 iOS桌面" : "▶  进入桌面")
-                        : (isPhone ? "▶  启动 iOS系统" : "▶  启动系统"));
+                        ? (isPhone ? getString(R.string.custom_enter_ios_desktop) : getString(R.string.custom_enter_desktop))
+                        : (isPhone ? getString(R.string.custom_launch_ios_system) : getString(R.string.custom_launch_system)));
             });
         }, "home-probe").start();
     }
 
     private void pickIpa() {
-        if (Setup.needed(this)) { toast("请先启动 iOS系统完成初始设置"); return; }
-        if (Device.current(this) != Device.PHONE) { toast("请先切换到 iPhone"); return; }
+        if (Setup.needed(this)) { toast(getString(R.string.custom_setup_first)); return; }
+        if (Device.current(this) != Device.PHONE) { toast(getString(R.string.custom_switch_iphone)); return; }
         // 应用内文件管理器，不调用系统文件选择器。
         startActivityForResult(new Intent(this, FileBrowserActivity.class), PICK_IPA);
     }
@@ -459,25 +464,25 @@ public final class HomeActivity extends Activity {
         String path = data.getStringExtra(FileBrowserActivity.EXTRA_PATH);
         if (path == null) return;
         Installer.installLocal(this, new File(path));
-        toast("已加入安装队列，启动 iDroid 后自动安装");
+        toast(getString(R.string.custom_queued_install));
     }
 
     private void installFromUrl() {
-        if (Setup.needed(this)) { toast("请先启动 iOS系统完成初始设置"); return; }
-        if (Device.current(this) != Device.PHONE) { toast("请先切换到 iPhone"); return; }
+        if (Setup.needed(this)) { toast(getString(R.string.custom_setup_first)); return; }
+        if (Device.current(this) != Device.PHONE) { toast(getString(R.string.custom_switch_iphone)); return; }
         final EditText input = new EditText(this);
         input.setHint("https://example.com/App.ipa");
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         new AlertDialog.Builder(this)
-            .setTitle("从链接安装 IPA")
-            .setMessage("输入解密 IPA 的直接下载链接")
+            .setTitle(getString(R.string.custom_install_ipa_title))
+            .setMessage(getString(R.string.custom_input_ipa_url))
             .setView(input)
-            .setPositiveButton("下载并安装", (d, w) -> {
+            .setPositiveButton(getString(R.string.custom_download_and_install), (d, w) -> {
                 String url = input.getText().toString().trim();
-                if (!url.startsWith("http://") && !url.startsWith("https://")) { toast("链接无效"); return; }
+                if (!url.startsWith("http://") && !url.startsWith("https://")) { toast(getString(R.string.custom_invalid_url)); return; }
                 showDownloadDialog(url);
             })
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.custom_cancel), null)
             .show();
     }
 
@@ -490,7 +495,7 @@ public final class HomeActivity extends Activity {
         box.setPadding(pad, dp(14), pad, dp(6));
 
         progressTitle = new TextView(this);
-        progressTitle.setText("正在连接服务器…");
+        progressTitle.setText(getString(R.string.custom_connecting));
         progressTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         progressTitle.setTypeface(Typeface.DEFAULT_BOLD);
         progressTitle.setTextColor(LABEL);
@@ -514,7 +519,7 @@ public final class HomeActivity extends Activity {
         box.addView(progressPercent);
 
         progressDetail = new TextView(this);
-        progressDetail.setText("准备下载…");
+        progressDetail.setText(getString(R.string.custom_preparing_download));
         progressDetail.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         progressDetail.setTextColor(SECONDARY);
         LinearLayout.LayoutParams detLp = new LinearLayout.LayoutParams(-1, -2);
@@ -523,12 +528,12 @@ public final class HomeActivity extends Activity {
         box.addView(progressDetail);
 
         progressDialog = new AlertDialog.Builder(this)
-            .setTitle("从链接安装 IPA")
+            .setTitle(getString(R.string.custom_install_ipa_title))
             .setView(box)
             .setCancelable(false)
-            .setNegativeButton("取消", (d, w) -> {
+            .setNegativeButton(getString(R.string.custom_cancel), (d, w) -> {
                 downloadCanceled = true;
-                toast("已取消下载");
+                toast(getString(R.string.custom_download_canceled));
             })
             .show();
         new Thread(() -> download(url), "ipa-download").start();
@@ -544,28 +549,28 @@ public final class HomeActivity extends Activity {
             conn.setInstanceFollowRedirects(true);
             conn.connect();
             int code = conn.getResponseCode();
-            if (code != 200) { finishDownload("下载失败: HTTP " + code, false); return; }
+            if (code != 200) { finishDownload(getString(R.string.custom_download_failed_http, code), false); return; }
 
             final long total = conn.getContentLengthLong();  // -1 if the server sends no length
-            progress("正在下载…", 0, total, 0);
+            progress(getString(R.string.custom_downloading), 0, total, 0);
             long done = 0, t0 = System.currentTimeMillis();
             try (InputStream in = new BufferedInputStream(conn.getInputStream());
                  FileOutputStream fo = new FileOutputStream(out)) {
                 byte[] buf = new byte[1 << 16];
                 int n;
                 while ((n = in.read(buf)) > 0) {
-                    if (downloadCanceled) { fo.close(); out.delete(); finishDownload("已取消下载", false); return; }
+                    if (downloadCanceled) { fo.close(); out.delete(); finishDownload(getString(R.string.custom_download_canceled), false); return; }
                     fo.write(buf, 0, n);
                     done += n;
                     long elapsed = System.currentTimeMillis() - t0;
                     long speed = elapsed > 0 ? done * 1000 / elapsed : 0;
-                    progress("正在下载…", done, total, speed);
+                    progress(getString(R.string.custom_downloading), done, total, speed);
                 }
             }
-            if (downloadCanceled) { out.delete(); finishDownload("已取消下载", false); return; }
+            if (downloadCanceled) { out.delete(); finishDownload(getString(R.string.custom_download_canceled), false); return; }
 
             // Downloaded: switch the same dialog to the install phase.
-            progress("正在安装…", total > 0 ? total : done, total, -1);
+            progress(getString(R.string.custom_installing), total > 0 ? total : done, total, -1);
             Installer.installLocal(this, out, ok -> {
                 // This callback runs on the Installer worker thread, so the socket probe here
                 // is safe (a probe on the UI thread would throw NetworkOnMainThreadException).
@@ -576,13 +581,13 @@ public final class HomeActivity extends Activity {
                     progressDialog = null;
                     if (isFinishing() || isDestroyed()) return;
                     if (ok) {
-                        toast("安装完成，进入 iOS 桌面后自动出现在主屏幕");
+                        toast(getString(R.string.custom_install_done_toast));
                         if (running) {
                             new AlertDialog.Builder(this)
-                                .setTitle("安装完成")
-                                .setMessage("IPA 已加入安装队列。iOS 正在运行，是否现在进入桌面查看？")
-                                .setPositiveButton("进入 iOS桌面", (d, w) -> enterIos())
-                                .setNegativeButton("稍后", null)
+                                .setTitle(getString(R.string.custom_install_done_title))
+                                .setMessage(getString(R.string.custom_install_done_msg))
+                                .setPositiveButton(getString(R.string.custom_enter_ios_desktop), (d, w) -> enterIos())
+                                .setNegativeButton(getString(R.string.custom_later), null)
                                 .show();
                         }
                     }
@@ -592,7 +597,7 @@ public final class HomeActivity extends Activity {
         } catch (Exception e) {
             out.delete();
             String m = e.getMessage() == null ? e.toString() : e.getMessage();
-            finishDownload("下载失败: " + m, false);
+            finishDownload(getString(R.string.custom_download_failed, m), false);
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -615,7 +620,7 @@ public final class HomeActivity extends Activity {
                 if (total > 0 && speedBps >= 0)
                     progressPercent.setText(Math.min(100, (int) (done * 100 / total)) + "%");
                 else if (speedBps < 0)
-                    progressPercent.setText("处理中…");
+                    progressPercent.setText(getString(R.string.custom_processing));
                 else
                     progressPercent.setText("");
             }
@@ -645,14 +650,14 @@ public final class HomeActivity extends Activity {
         AppUpdater.check(this, (state, info, message) -> {
             if (isFinishing() || isDestroyed()) return;
             if (updateHint != null) {
-                if (state == AppUpdater.STATE_AVAILABLE) updateHint.setText("有新版本");
+                if (state == AppUpdater.STATE_AVAILABLE) updateHint.setText(getString(R.string.custom_new_version_short));
                 else if (state == AppUpdater.STATE_NO_UPDATE) updateHint.setText("");
             }
             if (state == AppUpdater.STATE_AVAILABLE && info != null) {
                 showUpdateDialog(info);
             } else if (manual) {
-                if (state == AppUpdater.STATE_NO_UPDATE) toast("已是最新版本");
-                else toast("检查失败：" + (message != null ? message : "网络异常"));
+                if (state == AppUpdater.STATE_NO_UPDATE) toast(getString(R.string.custom_up_to_date));
+                else toast(getString(R.string.custom_check_failed, message != null ? message : getString(R.string.custom_network_error)));
             }
         });
     }
@@ -671,7 +676,7 @@ public final class HomeActivity extends Activity {
         inner.setPadding(p, dp(18), p, 0);
 
         TextView title = new TextView(this);
-        title.setText("发现新版本 " + info.tag);
+        title.setText(getString(R.string.custom_new_version, info.tag));
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         title.setTextColor(LABEL);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -681,7 +686,7 @@ public final class HomeActivity extends Activity {
         String sizeText = info.size > 0
                 ? String.format(Locale.getDefault(), "%.1f MB", info.size / 1024f / 1024f) : "";
         TextView meta = new TextView(this);
-        meta.setText("当前 " + versionName() + " → " + info.versionName
+        meta.setText(getString(R.string.custom_current_version, versionName(), info.versionName)
                 + (sizeText.isEmpty() ? "" : "  ·  " + sizeText));
         meta.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         meta.setTextColor(SECONDARY);
@@ -693,7 +698,7 @@ public final class HomeActivity extends Activity {
 
         // ROOT 提示缩为小字脚注。
         TextView rootNote = new TextView(this);
-        rootNote.setText("⚠ 安装新版本需要 ROOT 权限（静默安装，不修改系统界面/锁屏）。请确保已授予本应用 ROOT，否则安装会失败。");
+        rootNote.setText(getString(R.string.custom_root_note));
         rootNote.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
         rootNote.setTextColor(WARN_FG);
         rootNote.setBackground(round(WARN_BG, dp(6), WARN_BORDER, dp(1)));
@@ -709,7 +714,7 @@ public final class HomeActivity extends Activity {
         scroll.setPadding(dp(9), dp(7), dp(9), dp(7));
         TextView log = new TextView(this);
         String body = info.body == null ? "" : info.body.trim();
-        log.setText(body.isEmpty() ? "· 修复若干问题，提升稳定性" : body);
+        log.setText(body.isEmpty() ? getString(R.string.custom_update_no_notes) : body);
         log.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         log.setTextColor(LABEL);
         log.setLineSpacing(0, 1.4f);
@@ -726,7 +731,11 @@ public final class HomeActivity extends Activity {
         actsLp.topMargin = dp(14);
         actions.setLayoutParams(actsLp);
 
-        String[] labels = {"立即更新", "跳过此版本", "稍后"};
+        String[] labels = {
+            getString(R.string.custom_update_now),
+            getString(R.string.custom_skip_version),
+            getString(R.string.custom_later)
+        };
         View.OnClickListener[] clicks = new View.OnClickListener[]{
             v -> {
                 if (dlg[0] != null) dlg[0].dismiss();
@@ -736,7 +745,7 @@ public final class HomeActivity extends Activity {
             v -> {
                 AppUpdater.skipThisVersion(this, info.tag);
                 if (dlg[0] != null) dlg[0].dismiss();
-                toast("已跳过 " + info.tag + "，下次有新版本会再提示");
+                toast(getString(R.string.custom_skipped, info.tag));
             },
             v -> { if (dlg[0] != null) dlg[0].dismiss(); }
         };
@@ -789,14 +798,14 @@ public final class HomeActivity extends Activity {
         box.setPadding(p, p, p, dp(18));
 
         TextView title = new TextView(this);
-        title.setText("正在更新到 " + info.tag);
+        title.setText(getString(R.string.custom_updating_to, info.tag));
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         title.setTextColor(LABEL);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         box.addView(title);
 
         updatePct = new TextView(this);
-        updatePct.setText("准备中…");
+        updatePct.setText(getString(R.string.custom_update_ready));
         updatePct.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28);
         updatePct.setTextColor(BLUE);
         updatePct.setTypeface(Typeface.DEFAULT_BOLD);
@@ -809,14 +818,14 @@ public final class HomeActivity extends Activity {
         box.addView(updateBar, new LinearLayout.LayoutParams(-1, dp(10)));
 
         updateDetail = new TextView(this);
-        updateDetail.setText("正在连接更新服务器…");
+        updateDetail.setText(getString(R.string.custom_update_connecting));
         updateDetail.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         updateDetail.setTextColor(SECONDARY);
         updateDetail.setGravity(Gravity.CENTER);
         updateDetail.setPadding(0, dp(10), 0, 0);
         box.addView(updateDetail, new LinearLayout.LayoutParams(-1, -2));
 
-        updateCancel = actionButton("取消更新", false);
+        updateCancel = actionButton(getString(R.string.custom_cancel_update), false);
         updateCancel.setOnClickListener(v -> {
             UpdateService.cancel(this);
             if (updateProgressDialog != null) updateProgressDialog.dismiss();
@@ -871,23 +880,23 @@ public final class HomeActivity extends Activity {
             case "downloading":
                 updatePct.setText(percent + "%");
                 updateBar.setProgress(percent);
-                updateDetail.setText(msg.isEmpty() ? "正在下载更新包…" : msg);
+                updateDetail.setText(msg.isEmpty() ? getString(R.string.custom_update_downloading) : msg);
                 break;
             case "installing":
-                updatePct.setText("安装中");
+                updatePct.setText(getString(R.string.custom_installing_short));
                 updateBar.setProgress(100);
-                updateDetail.setText(msg.isEmpty() ? "正在安装新版本，请勿退出…" : msg);
+                updateDetail.setText(msg.isEmpty() ? getString(R.string.custom_update_installing_detail) : msg);
                 if (updateCancel != null) updateCancel.setEnabled(false);
                 break;
             case "downloaded":
-                updatePct.setText("完成");
+                updatePct.setText(getString(R.string.custom_done));
                 updateBar.setProgress(100);
-                updateDetail.setText("下载完成，准备安装…");
+                updateDetail.setText(getString(R.string.custom_update_downloaded_detail));
                 break;
             case "done":
-                updatePct.setText("完成");
+                updatePct.setText(getString(R.string.custom_done));
                 updateBar.setProgress(100);
-                updateDetail.setText("安装完成，正在重启应用…");
+                updateDetail.setText(getString(R.string.custom_update_restarting));
                 stopUpdatePoll();
                 if (updateProgressDialog != null) updateProgressDialog.dismiss();
                 restartApp();
@@ -895,12 +904,12 @@ public final class HomeActivity extends Activity {
             case "cancelled":
                 stopUpdatePoll();
                 if (updateProgressDialog != null) updateProgressDialog.dismiss();
-                toast("已取消更新");
+                toast(getString(R.string.custom_update_canceled));
                 break;
             case "failed":
                 stopUpdatePoll();
                 if (updateProgressDialog != null) updateProgressDialog.dismiss();
-                toast("更新失败：" + (msg.isEmpty() ? "未知错误" : msg));
+                toast(getString(R.string.custom_update_failed, msg.isEmpty() ? getString(R.string.custom_unknown_error) : msg));
                 break;
             default:
                 break;

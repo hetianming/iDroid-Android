@@ -70,6 +70,11 @@ public final class UpdateService extends Service {
     }
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(AppLanguage.wrap(base));
+    }
+
+    @Override
     public void onCreate() {
         super.onCreate();
         createChannel();
@@ -81,7 +86,7 @@ public final class UpdateService extends Service {
         if (ACTION_CANCEL.equals(action)) {
             cancelled.set(true);
             phase = "cancelled";
-            phaseMsg = "正在取消…";
+            phaseMsg = getString(R.string.custom_us_canceling);
             broadcast();
             updateNotification();
         } else if (ACTION_START.equals(action)) {
@@ -95,7 +100,7 @@ public final class UpdateService extends Service {
             apkPath = "";
             cancelled.set(false);
             phase = "downloading";
-            phaseMsg = "正在下载更新包…";
+            phaseMsg = getString(R.string.custom_update_downloading);
             percent = 0;
             running = true;
             acquireWakeLock();
@@ -127,7 +132,7 @@ public final class UpdateService extends Service {
                     tag, version, "", url, "", size);
             String safe = tag.replaceAll("[^A-Za-z0-9._-]", "_");
             File target = new File(getCacheDir(), "update_" + safe + ".apk");
-            File apk = AppUpdater.download(info, target, cancelled,
+            File apk = AppUpdater.download(getApplicationContext(), info, target, cancelled,
                     new AppUpdater.Progress() {
                         @Override
                         public void onProgress(long done, long total) {
@@ -150,7 +155,7 @@ public final class UpdateService extends Service {
             }
             if (apk == null) {
                 phase = "failed";
-                phaseMsg = "下载或校验失败，请重试";
+                phaseMsg = getString(R.string.custom_us_download_fail_retry);
                 broadcast();
                 updateNotification();
                 finishCommon();
@@ -178,7 +183,7 @@ public final class UpdateService extends Service {
 
             // Root silent overlay install (no hook of SystemUI / lockscreen).
             phase = "installing";
-            phaseMsg = "正在安装新版本（需 ROOT 权限）…";
+            phaseMsg = getString(R.string.custom_us_installing_root);
             broadcast();
             updateNotification();
             Log.i(TAG, "开始静默安装: " + apkPath + " (" + ready.length() + " bytes)");
@@ -189,14 +194,15 @@ public final class UpdateService extends Service {
             }
             if (AppUpdater.installSucceeded(r)) {
                 phase = "done";
-                phaseMsg = "安装完成，正在重启应用…";
+                phaseMsg = getString(R.string.custom_update_restarting);
                 Log.i(TAG, "更新安装成功: " + version);
             } else {
                 phase = "failed";
                 String detail = r.stderr != null ? r.stderr.trim() : "";
                 if (detail.isEmpty()) detail = r.stdout != null ? r.stdout.trim() : "";
                 if (detail.length() > 160) detail = detail.substring(0, 160);
-                phaseMsg = "安装失败：" + (detail.isEmpty() ? "请确认已授予 ROOT 权限" : detail);
+                phaseMsg = getString(R.string.custom_us_install_fail_detail,
+                        detail.isEmpty() ? getString(R.string.custom_us_grant_root) : detail);
                 Log.w(TAG, "更新安装失败: " + phaseMsg);
             }
             broadcast();
@@ -208,7 +214,8 @@ public final class UpdateService extends Service {
                 return;
             }
             phase = "failed";
-            phaseMsg = "失败：" + (e.getMessage() != null ? e.getMessage() : "未知错误");
+            phaseMsg = getString(R.string.custom_us_failed_prefix,
+                    e.getMessage() != null ? e.getMessage() : getString(R.string.custom_unknown_error));
             broadcast();
             updateNotification();
         }
@@ -222,7 +229,7 @@ public final class UpdateService extends Service {
             f.delete();
         }
         phase = "cancelled";
-        phaseMsg = "已取消更新";
+        phaseMsg = getString(R.string.custom_update_canceled);
         broadcast();
         updateNotification();
         finishCommon();
@@ -249,8 +256,8 @@ public final class UpdateService extends Service {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
-        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "应用更新", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("iDroid 应用更新下载进度");
+        NotificationChannel ch = new NotificationChannel(CHANNEL_ID, getString(R.string.custom_us_channel_name), NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription(getString(R.string.custom_us_channel_desc));
         nm.createNotificationChannel(ch);
     }
 
@@ -278,24 +285,24 @@ public final class UpdateService extends Service {
         PendingIntent cancelPi = PendingIntent.getService(this, 1, cancelIntent, piFlag());
 
         String text;
-        if ("installing".equals(phase)) text = "正在安装更新…";
-        else if ("downloaded".equals(phase)) text = "下载完成，点击安装";
-        else if ("failed".equals(phase)) text = "更新失败";
-        else if ("cancelled".equals(phase)) text = "已取消更新";
-        else text = percent + "% · 下载更新包";
+        if ("installing".equals(phase)) text = getString(R.string.custom_us_notif_installing);
+        else if ("downloaded".equals(phase)) text = getString(R.string.custom_us_notif_downloaded);
+        else if ("failed".equals(phase)) text = getString(R.string.custom_us_notif_failed);
+        else if ("cancelled".equals(phase)) text = getString(R.string.custom_update_canceled);
+        else text = getString(R.string.custom_us_notif_percent, percent);
 
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) b = new Notification.Builder(this, CHANNEL_ID);
         else b = new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_stat_update)
-                .setContentTitle("更新 iDroid " + version)
+                .setContentTitle(getString(R.string.custom_us_notif_title, version))
                 .setContentText(text)
                 .setOngoing("downloading".equals(phase))
                 .setOnlyAlertOnce(true)
                 .setContentIntent(pi)
                 .setWhen(System.currentTimeMillis());
         if ("downloading".equals(phase)) b.setProgress(100, percent, false);
-        if ("downloading".equals(phase)) b.addAction(R.drawable.ic_stat_update, "取消", cancelPi);
+        if ("downloading".equals(phase)) b.addAction(R.drawable.ic_stat_update, getString(R.string.custom_cancel), cancelPi);
         return b.build();
     }
 

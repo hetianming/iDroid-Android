@@ -63,6 +63,11 @@ public final class FileBrowserActivity extends Activity {
     private TextView pathText;
 
     @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(AppLanguage.wrap(base));
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         palette();
@@ -83,7 +88,7 @@ public final class FileBrowserActivity extends Activity {
         filter = filter.toLowerCase(Locale.ROOT);
         title = getIntent().getStringExtra(EXTRA_TITLE);
         if (title == null || title.trim().isEmpty())
-            title = "ipsw".equals(filter) ? "选择本地 IPSW" : "选择本地 IPA";
+            title = getString("ipsw".equals(filter) ? R.string.custom_pick_ipsw : R.string.custom_pick_ipa);
 
         // 根目录固定为 /sdcard；个别机型没有该路径时回退到外部存储目录。
         root = new File("/sdcard");
@@ -101,7 +106,7 @@ public final class FileBrowserActivity extends Activity {
         header.setPadding(dp(16), dp(6), dp(16), dp(12));
 
         TextView cancel = new TextView(this);
-        cancel.setText("取消");
+        cancel.setText(getString(R.string.custom_cancel));
         cancel.setTextColor(BLUE);
         cancel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         cancel.setOnClickListener(v -> finish());
@@ -131,7 +136,7 @@ public final class FileBrowserActivity extends Activity {
 
         // 右侧占位，让标题真正居中。
         TextView spacer = new TextView(this);
-        spacer.setText("取消");
+        spacer.setText(getString(R.string.custom_cancel));
         spacer.setTextColor(Color.TRANSPARENT);
         spacer.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         header.addView(spacer, new LinearLayout.LayoutParams(-2, -2));
@@ -146,8 +151,7 @@ public final class FileBrowserActivity extends Activity {
         rootView.addView(scroll, new LinearLayout.LayoutParams(-1, -1, 1f));
 
         TextView tip = new TextView(this);
-        tip.setText("仅显示文件夹与 " + filter.toUpperCase(Locale.ROOT)
-                + " 文件 · 点击文件即可选择");
+        tip.setText(getString(R.string.custom_tip_files, filter.toUpperCase(Locale.ROOT)));
         tip.setTextColor(SECONDARY);
         tip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         tip.setGravity(Gravity.CENTER);
@@ -188,7 +192,7 @@ public final class FileBrowserActivity extends Activity {
         list.removeAllViews();
         File[] all = dir.listFiles();
         if (all == null) {
-            list.addView(infoCard("无法读取此目录", "请确认已授予“所有文件访问”权限"));
+            list.addView(infoCard(getString(R.string.custom_cannot_read_dir), getString(R.string.custom_grant_all_files)));
             return;
         }
         List<File> dirs = new ArrayList<>(), files = new ArrayList<>();
@@ -202,7 +206,7 @@ public final class FileBrowserActivity extends Activity {
         // 第一组：返回上级（非根目录时）+ 文件夹。
         if (!dirs.isEmpty() || !isRoot(dir)) {
             LinearLayout g = card();
-            if (!isRoot(dir)) addRow(g, null, "返回上级", dir.getParentFile().getAbsolutePath(),
+            if (!isRoot(dir)) addRow(g, null, getString(R.string.custom_parent_dir), dir.getParentFile().getAbsolutePath(),
                     R.drawable.ic_folder, true, true);
             for (File d : dirs) addRow(g, d, d.getName(), null, R.drawable.ic_folder, true, false);
             list.addView(g);
@@ -215,8 +219,8 @@ public final class FileBrowserActivity extends Activity {
             list.addView(g);
         }
         if (dirs.isEmpty() && files.isEmpty() && isRoot(dir))
-            list.addView(infoCard("此目录没有可选项", "把 " + filter.toUpperCase(Locale.ROOT)
-                    + " 文件放到 /sdcard 后再来"));
+            list.addView(infoCard(getString(R.string.custom_no_items), getString(R.string.custom_put_files_hint,
+                    filter.toUpperCase(Locale.ROOT))));
     }
 
     /** 白色圆角分组卡片。 */
@@ -328,17 +332,17 @@ public final class FileBrowserActivity extends Activity {
     private void confirm(File f) {
         boolean ipsw = "ipsw".equals(filter);
         new AlertDialog.Builder(this, R.style.Idroid_Dialog)
-            .setTitle(ipsw ? "安装固件" : "安装 IPA")
+            .setTitle(getString(ipsw ? R.string.custom_install_firmware : R.string.custom_install_ipa_simple))
             .setMessage(ipsw
-                    ? "使用 " + f.getName() + " 安装 iOS 固件？\n\n固件将从本地读取并安装到设备。"
-                    : "安装 " + f.getName() + " ？\n\nIPA 会先加入安装队列，启动 iDroid 后自动安装。")
-            .setPositiveButton(ipsw ? "选择" : "安装", (d, w) -> {
+                    ? getString(R.string.custom_firmware_confirm, f.getName())
+                    : getString(R.string.custom_ipa_confirm, f.getName()))
+            .setPositiveButton(getString(ipsw ? R.string.custom_select : R.string.custom_install), (d, w) -> {
                 Intent r = new Intent();
                 r.putExtra(EXTRA_PATH, f.getAbsolutePath());
                 setResult(RESULT_OK, r);
                 finish();
             })
-            .setNegativeButton("取消", null)
+            .setNegativeButton(getString(R.string.custom_cancel), null)
             .show();
     }
 

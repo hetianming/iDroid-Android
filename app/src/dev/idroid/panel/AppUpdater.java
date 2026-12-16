@@ -90,7 +90,7 @@ final class AppUpdater {
         String raw = httpGetFirst(apiUrls());
         if (raw == null || raw.trim().isEmpty()) {
             state[0] = STATE_FAILED;
-            msg[0] = "未能获取更新信息（网络异常），请稍后重试";
+            msg[0] = c.getString(R.string.custom_up_no_info);
             return;
         }
         UpdateInfo info;
@@ -101,7 +101,7 @@ final class AppUpdater {
         }
         if (info == null || info.tag == null || info.tag.trim().isEmpty()) {
             state[0] = STATE_FAILED;
-            msg[0] = "暂无可用更新";
+            msg[0] = c.getString(R.string.custom_up_no_update);
             return;
         }
         long local = versionValue(currentVersion(c));
@@ -140,11 +140,11 @@ final class AppUpdater {
     }
 
     /** Download the APK (resumable, multi-host fallback). Returns a validated file or null. */
-    static File download(UpdateInfo info, File target, AtomicBoolean cancelled, Progress cb) {
+    static File download(Context c, UpdateInfo info, File target, AtomicBoolean cancelled, Progress cb) {
         if (target.getParentFile() != null) target.getParentFile().mkdirs();
         long total = info.size > 0 ? info.size : probeLength(info.url);
         if (total <= 0) {
-            cb.onState("无法获取更新包大小，请检查网络后重试");
+            cb.onState(c.getString(R.string.custom_up_no_size));
             return null;
         }
         if (target.exists() && target.length() == total && verify(target, total)) {
@@ -159,7 +159,7 @@ final class AppUpdater {
         }
         List<String> urls = candidateUrls(info.url);
         String lastErr = "";
-        cb.onState("正在从加速节点下载…");
+        cb.onState(c.getString(R.string.custom_up_downloading_nodes));
         for (String base : urls) {
             if (cancelled.get()) return null;
             HttpURLConnection conn = null;
@@ -206,7 +206,7 @@ final class AppUpdater {
                 }
                 if (cancelled.get()) return null;
                 if (slowNode) {
-                    lastErr = "节点速度过慢，已切换";
+                    lastErr = c.getString(R.string.custom_up_slow_node);
                     from = target.length();  // 下个节点从已下载处续传
                     continue;
                 }
@@ -214,18 +214,18 @@ final class AppUpdater {
                     cb.onProgress(total, total);
                     return target;
                 }
-                lastErr = "更新包校验失败";
+                lastErr = c.getString(R.string.custom_up_verify_fail);
                 //noinspection ResultOfMethodCallIgnored
                 target.delete();
                 from = 0L;
             } catch (Exception e) {
                 lastErr = e.getMessage() != null && e.getMessage().length() > 100
-                        ? e.getMessage().substring(0, 100) : (e.getMessage() != null ? e.getMessage() : "网络错误");
+                        ? e.getMessage().substring(0, 100) : (e.getMessage() != null ? e.getMessage() : c.getString(R.string.custom_up_network_error));
             } finally {
                 if (conn != null) conn.disconnect();
             }
         }
-        cb.onState("下载失败：" + (lastErr.isEmpty() ? "未知错误" : lastErr));
+        cb.onState(c.getString(R.string.custom_download_failed, lastErr.isEmpty() ? c.getString(R.string.custom_unknown_error) : lastErr));
         return null;
     }
 
