@@ -313,52 +313,137 @@ public final class HomeActivity extends Activity {
         card.addView(d);
     }
 
-    /** 右上角入口：弹出当前版本的手势说明小窗。 */
+    /** 右上角入口：弹出 iOS 分组列表风格的手势说明（彩色语义图标 + 顶部起手提示）。 */
     private void showGestureHelp() {
+        int CYAN = getColor(R.color.home_cyan);
+        int PURPLE = getColor(R.color.home_purple);
+        int ICON_GRAY = getColor(R.color.home_icon_gray);
+
+        ScrollView scroll = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(20);
-        box.setPadding(p, dp(14), p, dp(6));
-        String[][] rows = {
-                {getString(R.string.custom_g_edge_down), getString(R.string.custom_g_edge_down_detail)},
-                {getString(R.string.custom_g_edge_up), getString(R.string.custom_g_edge_up_detail)},
-                {getString(R.string.custom_g_edge_double), getString(R.string.custom_g_edge_double_detail)},
-                {getString(R.string.custom_g_edge_long), getString(R.string.custom_g_edge_long_detail)},
+        box.setPadding(dp(16), dp(14), dp(16), dp(4));
+
+        // 顶部起手提示条：强调顶部手势要从状态栏下方起手，贴边会拉下安卓通知栏。
+        LinearLayout note = new LinearLayout(this);
+        note.setOrientation(LinearLayout.HORIZONTAL);
+        note.setBackground(round(WARN_BG, dp(10), WARN_BORDER, dp(1)));
+        note.setPadding(dp(10), dp(9), dp(10), dp(9));
+        TextView noteIcon = new TextView(this);
+        noteIcon.setText("⚠");
+        noteIcon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        noteIcon.setTextColor(WARN_FG);
+        noteIcon.setPadding(0, 0, dp(8), 0);
+        note.addView(noteIcon);
+        TextView noteText = new TextView(this);
+        noteText.setText(getString(R.string.custom_g_tip));
+        noteText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        noteText.setTextColor(WARN_FG);
+        noteText.setLineSpacing(0, 1.45f);
+        noteText.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        note.addView(noteText);
+        box.addView(note);
+
+        // 每个分组：标题 + 圆角卡片卡片内若干行（彩色图标 / 标题 / 说明）。
+        // 行数据：{图标字符, 图标色, 标题, 说明}
+        String[][][] groups = {
+                {
+                        {"↙", String.valueOf(BLUE),
+                                getString(R.string.custom_g_top_left_down), getString(R.string.custom_g_top_left_down_detail)},
+                        {"↘", String.valueOf(ORANGE),
+                                getString(R.string.custom_g_top_right_down), getString(R.string.custom_g_top_right_down_detail)},
+                },
+                {
+                        {"↓", String.valueOf(GREEN),
+                                getString(R.string.custom_g_edge_down), getString(R.string.custom_g_edge_down_detail)},
+                        {"↑", String.valueOf(CYAN),
+                                getString(R.string.custom_g_edge_up), getString(R.string.custom_g_edge_up_detail)},
+                },
+                {
+                        {"◇", String.valueOf(PURPLE),
+                                getString(R.string.custom_g_edge_double), getString(R.string.custom_g_edge_double_detail)},
+                        {"⌾", String.valueOf(ICON_GRAY),
+                                getString(R.string.custom_g_edge_long), getString(R.string.custom_g_edge_long_detail)},
+                },
         };
-        for (int i = 0; i < rows.length; ++i) {
-            String[] row = rows[i];
-            TextView line = new TextView(this);
-            SpannableStringBuilder sb = new SpannableStringBuilder();
-            int start = sb.length();
-            sb.append(row[0]);
-            sb.setSpan(new StyleSpan(Typeface.BOLD), start, sb.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.setSpan(new ForegroundColorSpan(BLUE), start, sb.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.append("   ·   ");
-            sb.append(row[1]);
-            line.setText(sb);
-            line.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            line.setTextColor(LABEL);
-            line.setLineSpacing(0, 1.15f);
-            line.setPadding(0, dp(12), 0, dp(12));
-            line.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-            box.addView(line);
-            // 每行之间加分隔线（最后一行之后不加）。加深颜色、加左右留白，让它更明显。
-            if (i < rows.length - 1) {
-                View sep = new View(this);
-                sep.setBackgroundColor(CHEVRON);
-                LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(-1, 1);
-                sepLp.leftMargin = dp(2);
-                sepLp.rightMargin = dp(2);
-                sep.setLayoutParams(sepLp);
-                box.addView(sep);
+        String[] groupCaps = {
+                getString(R.string.custom_g_group_top),
+                getString(R.string.custom_g_group_bottom),
+                getString(R.string.custom_g_group_other),
+        };
+        for (int g = 0; g < groups.length; ++g) {
+            TextView cap = new TextView(this);
+            cap.setText(groupCaps[g]);
+            cap.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            cap.setTextColor(SECONDARY);
+            cap.setPadding(dp(4), dp(14), dp(4), dp(6));
+            box.addView(cap);
+
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(round(GRAY_BG, dp(11), 0, 0));
+            String[][] rows = groups[g];
+            for (int i = 0; i < rows.length; ++i) {
+                String[] r = rows[i];
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setBackground(round(CARD, dp(11), 0, 0));
+                row.setPadding(dp(11), dp(10), dp(11), dp(10));
+
+                TextView ico = new TextView(this);
+                ico.setText(r[0]);
+                ico.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
+                ico.setTextColor(Color.WHITE);
+                ico.setGravity(Gravity.CENTER);
+                ico.setBackground(round(Integer.parseInt(r[1]), dp(9), 0, 0));
+                ico.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
+                row.addView(ico);
+
+                LinearLayout txt = new LinearLayout(this);
+                txt.setOrientation(LinearLayout.VERTICAL);
+                txt.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+                txt.setPadding(dp(11), 0, dp(4), 0);
+                TextView title = new TextView(this);
+                title.setText(r[2]);
+                title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                title.setTextColor(LABEL);
+                title.setTypeface(Typeface.DEFAULT_BOLD);
+                txt.addView(title);
+                TextView detail = new TextView(this);
+                detail.setText(r[3]);
+                detail.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+                detail.setTextColor(SECONDARY);
+                detail.setLineSpacing(0, 1.35f);
+                detail.setPadding(0, dp(2), 0, 0);
+                txt.addView(detail);
+                row.addView(txt);
+
+                TextView chev = new TextView(this);
+                chev.setText("›");
+                chev.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+                chev.setTextColor(CHEVRON);
+                chev.setPadding(dp(6), 0, 0, 0);
+                row.addView(chev);
+
+                card.addView(row);
+                if (i < rows.length - 1) {
+                    View sep = new View(this);
+                    sep.setBackgroundColor(SEPARATOR);
+                    sep.setLayoutParams(new LinearLayout.LayoutParams(-1, 1));
+                    card.addView(sep);
+                }
             }
+            box.addView(card);
         }
+        scroll.addView(box);
+
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.custom_gesture_title))
-                .setView(box)
+                .setView(scroll)
                 .setPositiveButton(getString(R.string.custom_got_it), (d, w) -> d.dismiss())
                 .show();
-        // 给「知道了」按钮加描边边框，和首页其他按钮的 iOS 风格一致；压扁默认的高按钮。
+        // 「知道了」按钮：iOS 描边风格，压扁默认高按钮。
         Button ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         if (ok != null) {
             ok.setBackground(round(CARD, dp(8), LABEL, dp(1)));
@@ -369,12 +454,11 @@ public final class HomeActivity extends Activity {
             ok.setMinWidth(0);
             ok.setPadding(dp(18), dp(6), dp(18), dp(6));
             ok.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(36)));
-            // 收紧按钮栏上下的多余留白。
             View bar = (View) ok.getParent();
             if (bar instanceof ViewGroup) {
                 ((ViewGroup) bar).setPadding(
                         ((ViewGroup) bar).getPaddingLeft(), dp(4),
-                        ((ViewGroup) bar).getPaddingRight(), dp(12));
+                        ((ViewGroup) bar).getPaddingRight(), dp(10));
             }
         }
     }

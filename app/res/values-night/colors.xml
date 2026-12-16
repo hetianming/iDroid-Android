@@ -29,6 +29,10 @@
     <color name="home_fill_blue">#FF1E5FCC</color>
     <color name="home_green">#FF30D058</color>
     <color name="home_orange">#FFFF9F0A</color>
+    <!-- 手势说明图标的语义色（深色）：iOS 深色系统配色。 -->
+    <color name="home_cyan">#FF64D2FF</color>
+    <color name="home_purple">#FFBF5AF2</color>
+    <color name="home_icon_gray">#FF98989D</color>
     <color name="home_label">#FFFFFFFF</color>
     <color name="home_secondary">#FF98989D</color>
     <color name="home_separator">#FF38383A</color>

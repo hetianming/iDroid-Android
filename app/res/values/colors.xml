@@ -31,6 +31,10 @@
     <color name="home_fill_blue">#FF007AFF</color>
     <color name="home_green">#FF34C759</color>
     <color name="home_orange">#FFFF9F0A</color>
+    <!-- 手势说明图标的语义色：回主屏=青、多任务=紫、锁定=灰。 -->
+    <color name="home_cyan">#FF5AC8FA</color>
+    <color name="home_purple">#FFAF52DE</color>
+    <color name="home_icon_gray">#FF8E8E93</color>
     <color name="home_label">#FF1C1C1E</color>
     <color name="home_secondary">#FF8E8E93</color>
     <color name="home_separator">#FFE5E5EA</color>
