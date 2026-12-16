@@ -403,9 +403,15 @@ final class AppUpdater {
         return new UpdateInfo(tag, version, o.optString("body", ""), url, page, size);
     }
 
-    /** Turn "0.8-beta1" into a comparable integer: 0*1e10 + 8*1e5 + 1. */
+    /**
+     * Turn "0.9-34-bt-custom6" into a comparable integer. The first three numeric
+     * groups form the major value (kept identical to the legacy comparison so an
+     * old client still sees the bump); the customN suffix is the low-order digit so
+     * successive custom builds of the same upstream version compare correctly.
+     */
     private static long versionValue(String s) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(s == null ? "" : s);
+        String str = s == null ? "" : s;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\d+").matcher(str);
         List<Long> nums = new ArrayList<>();
         while (m.find() && nums.size() < 3) {
             try {
@@ -417,6 +423,16 @@ final class AppUpdater {
         long v = 0;
         for (int i = 0; i < 3; i++) {
             v = v * 100000L + Math.min(99999L, nums.size() > i ? nums.get(i) : 0L);
+        }
+        // customN as the low-order segment: only the explicit "custom" tag counts,
+        // so a git hash such as "g59a40f9" is never mistaken for a build number.
+        v *= 100000L;
+        java.util.regex.Matcher cm = java.util.regex.Pattern.compile("[cC]ustom(\\d+)").matcher(str);
+        if (cm.find()) {
+            try {
+                v += Math.min(99999L, Long.parseLong(cm.group(1)));
+            } catch (NumberFormatException ignored) {
+            }
         }
         return v;
     }
