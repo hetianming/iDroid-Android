@@ -82,6 +82,24 @@ sh build.sh
 
 构建原理：以官方 APK 的 `lib/` 与 `assets/` 为基底（内核、驱动、固件、GPU 全保留），Java 源码用 `javac --release 8` 编译、`d8` 转 dex；Java 包名保持 `dev.idroid.panel`（JNI 符号匹配），安装 ID 通过 `aapt2 --rename-manifest-package` 改为 `dev.idroid.panel.custom1`，`resources.arsc` 保持 Stored 并对齐，最后用专属密钥签名。
 
+## 维护约定（重要，跟随官方更新时必读）
+
+**核心原则：凡是官方已经修复的问题，我们就撤销自己对应的定制补丁，改用官方的实现；不再维护与之重复的本地修复。** 目的是让定制层尽量薄、减少与官方的分叉和后续合并冲突。
+
+每次跟随官方版本更新时，按此流程处理：
+
+1. 同步官方源码后，逐条比对本项目的定制补丁，确认官方是否已原生修复了同一问题；
+2. 若已修复，删除我们的对应改动，采用官方实现（不要两套逻辑并存）；
+3. 若未修复，保留我们的定制，并在注释/更新日志中标注「官方尚未修复，暂留本地补丁」；
+4. 在 Release 说明和 README「本次更新」里写清本次撤销了哪些本地补丁、改用了哪些官方修复。
+
+**已确认待撤清单**（等下一次跟随官方更新时执行，当前版本先不动）：
+
+- **全屏显示**：官方已修复全屏显示。下次更新时撤销我们为此做的本地定制——首页「整屏显示、无需滚动」移除 ScrollView 的一屏布局（`HomeActivity`），以及 `PanelView` 的「满屏拉伸」（`fillScreen` 时用宿主整高的逻辑），改用官方的全屏实现。
+- 其余定制（iOS 风格首页/设置、自更新加速、夜间模式、文件管理器、root/appops 授权、边缘手势、桌面图标、双开 authority 修正等）官方尚未原生提供，继续保留。
+
+> 注意：蓝牙开关目前是我们的临时兜底（root 命令），官方桥接尚未正式支持；一旦官方修复，同样按本约定撤销本地补丁。
+
 ## 许可
 
 本项目为对 [tiann/iDroid](https://github.com/tiann/iDroid) 的定制修改，遵循 **GPL-3.0-or-later**。底层 iDroid 内核与库的版权归原作者所有。更新模块参考了开源项目 [hetianming/gunyah-AndunxVM](https://github.com/hetianming/gunyah-AndunxVM)（GPL-3.0），已由 Kotlin 翻译为 Java 并改为本项目的自更新实现。详见 [LICENSE](LICENSE)。
