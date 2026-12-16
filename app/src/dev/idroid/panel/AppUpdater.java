@@ -18,7 +18,11 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.ZipFile;
 
 /**
@@ -34,6 +38,8 @@ final class AppUpdater {
     private static final String OWNER_REPO = "hetianming/iDroid-Android";
     private static final String UA = "iDroid-Updater/1.0 (Linux; Android)";
     private static final String SP = "idroid_update";
+    // 并发探测后记下的最快镜像节点（完整 URL），下载时优先使用；为 null 时按 candidateUrls 顺序。
+    private static volatile String lastFastUrl = null;
     private static final String K_SKIPPED = "skipped_tag";
 
     static final int STATE_NO_UPDATE = 0;
@@ -153,15 +159,16 @@ final class AppUpdater {
         }
         List<String> urls = candidateUrls(info.url);
         String lastErr = "";
-        cb.onState("正在下载更新包…");
+        cb.onState("正在从加速节点下载…");
         for (String base : urls) {
             if (cancelled.get()) return null;
             HttpURLConnection conn = null;
+            boolean slowNode = false;
             try {
                 conn = (HttpURLConnection) new URL(base).openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
+                conn.setConnectTimeout(12000);
+                conn.setReadTimeout(20000);
                 conn.setRequestProperty("User-Agent", UA);
                 conn.setRequestProperty("Accept-Encoding", "identity");
                 if (from > 0) conn.setRequestProperty("Range", "bytes=" + from + "-");
@@ -178,16 +185,31 @@ final class AppUpdater {
                     f.seek(start);
                     byte[] buf = new byte[128 * 1024];
                     long done = start;
+                    long windowStart = System.currentTimeMillis();
+                    long windowBytes = 0L;
                     int r;
                     while (!cancelled.get() && (r = ins.read(buf)) >= 0) {
                         f.write(buf, 0, r);
                         done += r;
+                        windowBytes += r;
                         cb.onProgress(done, total);
+                        // 龟速保护：每 8 秒窗口若低于约 15KB/s，认定该节点不稳定，切换到下一个
+                        long span = System.currentTimeMillis() - windowStart;
+                        if (span >= 8000L) {
+                            if (windowBytes < 120L * 1024L) { slowNode = true; break; }
+                            windowStart = System.currentTimeMillis();
+                            windowBytes = 0L;
+                        }
                     }
                 } finally {
                     f.close();
                 }
                 if (cancelled.get()) return null;
+                if (slowNode) {
+                    lastErr = "节点速度过慢，已切换";
+                    from = target.length();  // 下个节点从已下载处续传
+                    continue;
+                }
                 if (verify(target, total)) {
                     cb.onProgress(total, total);
                     return target;
@@ -229,23 +251,35 @@ final class AppUpdater {
         }
     }
 
+    /**
+     * 国内 GitHub 加速：镜像节点优先、官方直连垫底。节点可用性会随时间变化，这里放多个
+     * 当前可用的镜像，下载前再用 probeLength 并发探测挑最快的一个，避免单一节点失效拖死全程。
+     */
+    private static final String[] MIRRORS = {
+            "https://gh-proxy.com/",
+            "https://ghfast.top/",
+            "https://gh.monlor.com/",
+            "https://ghproxy.net/"
+    };
+
     private static List<String> apiUrls() {
         String path = "repos/" + OWNER_REPO + "/releases/latest";
         List<String> urls = new ArrayList<>();
-        urls.add("https://api.github.com/" + path);
-        urls.add("https://gh-proxy.com/https://api.github.com/" + path);
-        urls.add("https://ghfast.top/https://api.github.com/" + path);
-        urls.add("https://ghproxy.net/https://api.github.com/" + path);
+        for (String m : MIRRORS) urls.add(m + "https://api.github.com/" + path);
+        urls.add("https://api.github.com/" + path);  // 官方直连兜底
         return urls;
     }
 
     private static List<String> candidateUrls(String raw) {
         List<String> urls = new ArrayList<>();
         if (raw == null || raw.isEmpty()) return urls;
-        urls.add(raw);
-        urls.add("https://gh-proxy.com/" + raw);
-        urls.add("https://ghfast.top/" + raw);
-        urls.add("https://ghproxy.net/" + raw);
+        // 最快节点（若探测到）插到最前
+        if (lastFastUrl != null && !lastFastUrl.equals(raw)) urls.add(lastFastUrl);
+        for (String m : MIRRORS) {
+            String u = m + raw;
+            if (!urls.contains(u)) urls.add(u);
+        }
+        urls.add(raw);  // 官方直连兜底
         return urls;
     }
 
@@ -285,23 +319,65 @@ final class AppUpdater {
         }
     }
 
+    /**
+     * 并发探测所有候选节点：谁最快返回一个有效 Content-Length 就用谁，并记下该节点供下载
+     * 优先使用。原来的串行探测会被第一个卡死的节点（官方直连）拖住十几秒，这是"卡在准备中"
+     * 的主要原因。这里全部并行、统一限时，任一节点成功即可立即继续。
+     */
     private static long probeLength(String url) {
-        for (String u : candidateUrls(url)) {
-            HttpURLConnection conn = null;
-            try {
-                conn = (HttpURLConnection) new URL(u).openConnection();
-                conn.setRequestMethod("HEAD");
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(10000);
-                conn.setRequestProperty("User-Agent", UA);
-                long len = conn.getHeaderFieldLong("Content-Length", -1L);
-                conn.disconnect();
-                if (len > 0) return len;
-            } catch (Exception e) {
-                if (conn != null) conn.disconnect();
-            }
+        final List<String> urls = candidateUrls(url);
+        final CountDownLatch latch = new CountDownLatch(urls.size());
+        final AtomicLong bestLen = new AtomicLong(-1L);
+        final AtomicLong bestMs = new AtomicLong(Long.MAX_VALUE);
+        final AtomicReference<String> bestUrl = new AtomicReference<>(null);
+        for (final String u : urls) {
+            new Thread(() -> {
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(u).openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(8000);
+                    conn.setRequestProperty("User-Agent", UA);
+                    conn.setRequestProperty("Accept-Encoding", "identity");
+                    conn.setRequestProperty("Range", "bytes=0-0");  // 只取 1 字节，镜像普遍支持而 HEAD 常被拒
+                    long t0 = System.currentTimeMillis();
+                    int code = conn.getResponseCode();
+                    long len = -1L;
+                    String cr = conn.getHeaderField("Content-Range");
+                    if (code == 206 && cr != null && cr.contains("/")) {
+                        // Content-Range 形如 bytes 0-0/12345，取斜杠后的总长
+                        try { len = Long.parseLong(cr.substring(cr.lastIndexOf('/') + 1)); }
+                        catch (NumberFormatException ignored) { }
+                    }
+                    if (len < 0) len = conn.getHeaderFieldLong("Content-Length", -1L);
+                    // 读掉这一字节并关闭，避免连接挂着不放
+                    java.io.InputStream probeIn = conn.getInputStream();
+                    try { probeIn.read(); } catch (Exception ignored) { }
+                    probeIn.close();
+                    if (code >= 200 && code < 400 && len > 0) {
+                        long ms = System.currentTimeMillis() - t0;
+                        if (ms < bestMs.get()) {
+                            bestMs.set(ms);
+                            bestLen.set(len);
+                            bestUrl.set(u);
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (conn != null) conn.disconnect();
+                    latch.countDown();
+                }
+            }, "probe-" + urls.indexOf(u)).start();
         }
-        return -1L;
+        try {
+            latch.await(9, TimeUnit.SECONDS);  // 所有节点统一硬上限，不让任何一个拖死
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        long len = bestLen.get();
+        if (len > 0 && bestUrl.get() != null) lastFastUrl = bestUrl.get();
+        return len;
     }
 
     private static UpdateInfo parseRelease(String json) throws Exception {

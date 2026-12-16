@@ -104,6 +104,7 @@ public final class HomeActivity extends Activity {
     private TextView updatePct, updateDetail;
     private ProgressBar updateBar;
     private Button updateCancel;
+    private Runnable updatePoll;   // 轮询兜底：广播丢失时也能从服务静态状态刷新进度卡
     private boolean updateReceiverRegistered;
     private final BroadcastReceiver updateReceiver = new BroadcastReceiver() {
         @Override
@@ -827,14 +828,45 @@ public final class HomeActivity extends Activity {
                 .setCancelable(false)
                 .create();
         updateProgressDialog.show();
+        startUpdatePoll();
+    }
+
+    /**
+     * 兜底轮询：直接读 UpdateService 的静态状态刷新进度卡。广播是进程内广播，某些机型/后台
+     * 状态下可能丢失，导致弹窗一直停在「准备中」。轮询每 400ms 一次，服务停止或弹窗关闭即止。
+     */
+    private void startUpdatePoll() {
+        stopUpdatePoll();
+        updatePoll = new Runnable() {
+            @Override
+            public void run() {
+                if (updateProgressDialog == null || !updateProgressDialog.isShowing()) return;
+                if (UpdateService.running && UpdateService.phase != null && !UpdateService.phase.isEmpty()) {
+                    renderUpdateState(UpdateService.phase, UpdateService.percent, UpdateService.phaseMsg);
+                }
+                updateBar.postDelayed(this, 400);
+            }
+        };
+        updateBar.postDelayed(updatePoll, 400);
+    }
+
+    private void stopUpdatePoll() {
+        if (updatePoll != null && updateBar != null) updateBar.removeCallbacks(updatePoll);
+        updatePoll = null;
     }
 
     private void onUpdateState(Intent intent) {
         String phase = intent.getStringExtra("phase");
-        if (phase == null || updatePct == null) return;
+        if (phase == null) return;
         int percent = intent.getIntExtra("percent", 0);
         String msg = intent.getStringExtra("phaseMsg");
         if (msg == null) msg = "";
+        renderUpdateState(phase, percent, msg);
+    }
+
+    /** Renders progress from either an intent or the service's static state (polling fallback). */
+    private void renderUpdateState(String phase, int percent, String msg) {
+        if (updatePct == null) return;
         switch (phase) {
             case "downloading":
                 updatePct.setText(percent + "%");
@@ -856,17 +888,19 @@ public final class HomeActivity extends Activity {
                 updatePct.setText("完成");
                 updateBar.setProgress(100);
                 updateDetail.setText("安装完成，正在重启应用…");
+                stopUpdatePoll();
                 if (updateProgressDialog != null) updateProgressDialog.dismiss();
                 restartApp();
                 break;
             case "cancelled":
+                stopUpdatePoll();
                 if (updateProgressDialog != null) updateProgressDialog.dismiss();
                 toast("已取消更新");
                 break;
             case "failed":
+                stopUpdatePoll();
                 if (updateProgressDialog != null) updateProgressDialog.dismiss();
-                String err = intent.getStringExtra("phaseMsg");
-                toast("更新失败：" + (err != null ? err : "未知错误"));
+                toast("更新失败：" + (msg.isEmpty() ? "未知错误" : msg));
                 break;
             default:
                 break;

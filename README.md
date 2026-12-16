@@ -2,8 +2,9 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `beta / 0.9-30-g59a40f9` + 官方未合并 PR #2395 蓝牙桥接**）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。
 
-## 本次更新（release / 0.9-31-bt-custom1）
+## 本次更新（release / 0.9-32-bt-custom1）
 
+- **自更新下载国内加速修复**：原来三个阶段（检查更新、探测大小、下载 APK）都是串行且把 GitHub 官方直连放在首位，国内直连常卡死十几秒，且部分镜像节点已失效，导致「卡在准备中 / 下载很慢」。现在改为：① 加速镜像优先、官方直连垫底；② 下载前并发探测所有节点、选最快的一个；③ 每 8 秒窗口低于约 15KB/s 自动切换到下一节点并断点续传；④ 进度卡新增轮询兜底，广播丢失时也能刷新，不再停在「准备中」。镜像节点会动态失效，故全部内置多个并运行时择优。
 - **新增 iOS 蓝牙桥接**（来自官方 PR [#2395](https://github.com/tiann/iDroid/pull/2395)，作者 iamr0s，尚未合并）：纯 Android SDK 方案，把 Android 的 `BluetoothAdapter` 桥接到 iOS 的 `MobileBluetooth`（设置→蓝牙、控制中心）。包含 HostBluetooth.java（host 端 socket 服务 + 权限）、`assets/daemons/idroid-bt`（guest launchd daemon，接管 `com.apple.server.bluetooth.general.xpc`）、新 `libikernel.so`（--bt-socket 映射）与新 `libfwprep.so`（固件准备时转交蓝牙服务）。支持设备列表、搜索、配对、适配器状态同步；开关机/发现/配对等公开 SDK 无法静默完成的操作如实返回 UNSUPPORTED。作者在小米 17（Android 16）真机验证可用、12 项 CI 全绿。**注意**：因 fwprep 改变，需在 App 里重新「准备」一次固件以注入 `idroid-bt`。
 - **同步官方 beta 之后的 36 个提交**（到 `a43e7b6`）：土耳其语本地化、AppLanguage、固件连接选择、Mac 键盘映射、视频解码等新特性全部纳入。三方合并保留全部定制改动（边缘手势、夜间模式、满屏拉伸、文件管理器、更新弹框、桌面图标等）。
 - **API 37 常量兼容**：`ACCESS_LOCAL_NETWORK` 用字面量替代常量引用，使 compileSdk 36 下也能编译，功能一致。
@@ -12,7 +13,7 @@
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-31-bt-custom1`（versionCode 741）。产物见 GitHub Releases 最新版的 `iDroid-0.9-31-bt-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-32-bt-custom1`（versionCode 742）。产物见 GitHub Releases 最新版的 `iDroid-0.9-32-bt-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
 - **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。
