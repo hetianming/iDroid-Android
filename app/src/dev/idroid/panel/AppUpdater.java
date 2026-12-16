@@ -68,6 +68,9 @@ final class AppUpdater {
         void onProgress(long done, long total);
 
         void onState(String message);
+
+        /** 每秒上报一次实时下载速度，0 表示尚未测得。默认空实现以兼容旧调用方。 */
+        default void onSpeed(long bytesPerSec) { }
     }
 
     private AppUpdater() {}
@@ -163,12 +166,13 @@ final class AppUpdater {
         for (String base : urls) {
             if (cancelled.get()) return null;
             HttpURLConnection conn = null;
-            boolean slowNode = false;
             try {
                 conn = (HttpURLConnection) new URL(base).openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(12000);
-                conn.setReadTimeout(20000);
+                conn.setConnectTimeout(10000);
+                // 关键修复1：读超时 20s→9s。节点断流后最多卡 9 秒就判定并切换，
+                // 不再出现「进度条停在 88% 二十秒纹丝不动」的假死。
+                conn.setReadTimeout(9000);
                 conn.setRequestProperty("User-Agent", UA);
                 conn.setRequestProperty("Accept-Encoding", "identity");
                 if (from > 0) conn.setRequestProperty("Range", "bytes=" + from + "-");
@@ -177,55 +181,88 @@ final class AppUpdater {
                     lastErr = "HTTP " + code;
                     continue;
                 }
+                // 已有进度但节点不认 Range（返回 200）：若从头写会丢弃已下载字节，
+                // 直接跳过该节点，找支持断点续传的镜像，绝不把进度打回 0。
+                if (from > 0 && code != 206) {
+                    lastErr = "node ignores Range";
+                    continue;
+                }
                 long start = (code == 206) ? from : 0L;
-                // Write from the connection stream into the file at 'start'.
                 RandomAccessFile f = new RandomAccessFile(target, "rw");
                 try (java.io.InputStream ins = conn.getInputStream()) {
-                    if (start == 0L) f.setLength(0L);  // server ignored Range: start fresh, drop stale tail
+                    if (start == 0L) f.setLength(0L);  // 从头开始，丢弃残留尾巴
                     f.seek(start);
                     byte[] buf = new byte[128 * 1024];
                     long done = start;
-                    long windowStart = System.currentTimeMillis();
+                    long nodeStartMs = System.currentTimeMillis();
+                    long windowStart = nodeStartMs;
                     long windowBytes = 0L;
+                    long speedStart = nodeStartMs;
+                    long speedBytes = 0L;
+                    boolean abandon = false;
                     int r;
                     while (!cancelled.get() && (r = ins.read(buf)) >= 0) {
                         f.write(buf, 0, r);
                         done += r;
                         windowBytes += r;
+                        speedBytes += r;
                         cb.onProgress(done, total);
-                        // 龟速保护：每 8 秒窗口若低于约 15KB/s，认定该节点不稳定，切换到下一个
-                        long span = System.currentTimeMillis() - windowStart;
-                        if (span >= 8000L) {
-                            if (windowBytes < 120L * 1024L) { slowNode = true; break; }
-                            windowStart = System.currentTimeMillis();
+                        long now = System.currentTimeMillis();
+                        // 每秒上报速度，UI 据此区分「在慢慢下」和「卡死」。
+                        if (now - speedStart >= 1000L) {
+                            cb.onSpeed(speedBytes * 1000L / (now - speedStart));
+                            speedStart = now;
+                            speedBytes = 0L;
+                        }
+                        // 龟速保护：6 秒窗口低于 200KB（约 33KB/s）即切换，比原来 15KB/s 更灵敏。
+                        long span = now - windowStart;
+                        if (span >= 6000L) {
+                            if (windowBytes < 200L * 1024L) { abandon = true; break; }
+                            windowStart = now;
                             windowBytes = 0L;
                         }
+                        // 关键修复3：单节点总时长上限 75 秒，杜绝一个节点以「够快不触发龟速、
+                        // 但又下不完」的速度长期磨，把整体进度钉在某个百分比。
+                        if (now - nodeStartMs > 75000L) { abandon = true; break; }
                     }
                 } finally {
                     f.close();
                 }
                 if (cancelled.get()) return null;
-                if (slowNode) {
-                    lastErr = c.getString(R.string.custom_up_slow_node);
-                    from = target.length();  // 下个节点从已下载处续传
+                // 关键修复2：无论正常读完、龟速切换还是超时，一律用已落盘长度更新续传点。
+                long len = target.length();
+                if (len > from) from = len;
+                if (from >= total) {
+                    // 已下满才校验；下满却校验失败说明文件损坏，删掉从头来。
+                    if (verify(target, total)) {
+                        cb.onProgress(total, total);
+                        cb.onSpeed(0L);
+                        return target;
+                    }
+                    lastErr = c.getString(R.string.custom_up_verify_fail);
+                    //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                    from = 0L;
                     continue;
                 }
-                if (verify(target, total)) {
-                    cb.onProgress(total, total);
-                    return target;
-                }
-                lastErr = c.getString(R.string.custom_up_verify_fail);
-                //noinspection ResultOfMethodCallIgnored
-                target.delete();
-                from = 0L;
+                // 未下满（节点提前断流 / 龟速 / 超时）：保留已下载字节，换下一节点续传，
+                // 绝不删除、绝不从头。这是「88%→从头→又 88%」死循环的根源。
+                lastErr = c.getString(R.string.custom_up_slow_node);
+                continue;
             } catch (Exception e) {
                 lastErr = e.getMessage() != null && e.getMessage().length() > 100
                         ? e.getMessage().substring(0, 100) : (e.getMessage() != null ? e.getMessage() : c.getString(R.string.custom_up_network_error));
+                // 关键修复2：异常（超时 / 连接重置）同样从已落盘处续传，不能丢进度。
+                if (target.exists()) {
+                    long len = target.length();
+                    if (len > from) from = len;
+                }
             } finally {
                 if (conn != null) conn.disconnect();
             }
         }
         cb.onState(c.getString(R.string.custom_download_failed, lastErr.isEmpty() ? c.getString(R.string.custom_unknown_error) : lastErr));
+        cb.onSpeed(0L);
         return null;
     }
 

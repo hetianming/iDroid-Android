@@ -857,7 +857,8 @@ public final class HomeActivity extends Activity {
             public void run() {
                 if (updateProgressDialog == null || !updateProgressDialog.isShowing()) return;
                 if (UpdateService.running && UpdateService.phase != null && !UpdateService.phase.isEmpty()) {
-                    renderUpdateState(UpdateService.phase, UpdateService.percent, UpdateService.phaseMsg);
+                    renderUpdateState(UpdateService.phase, UpdateService.percent,
+                            UpdateService.phaseMsg, UpdateService.speedBps);
                 }
                 updateBar.postDelayed(this, 400);
             }
@@ -874,19 +875,23 @@ public final class HomeActivity extends Activity {
         String phase = intent.getStringExtra("phase");
         if (phase == null) return;
         int percent = intent.getIntExtra("percent", 0);
+        long speed = intent.getLongExtra("speed", 0L);
         String msg = intent.getStringExtra("phaseMsg");
         if (msg == null) msg = "";
-        renderUpdateState(phase, percent, msg);
+        renderUpdateState(phase, percent, msg, speed);
     }
 
     /** Renders progress from either an intent or the service's static state (polling fallback). */
-    private void renderUpdateState(String phase, int percent, String msg) {
+    private void renderUpdateState(String phase, int percent, String msg, long speedBps) {
         if (updatePct == null) return;
         switch (phase) {
             case "downloading":
                 updatePct.setText(percent + "%");
                 updateBar.setProgress(percent);
-                updateDetail.setText(msg.isEmpty() ? getString(R.string.custom_update_downloading) : msg);
+                String detail = msg.isEmpty() ? getString(R.string.custom_update_downloading) : msg;
+                // 显示实时速度，让「在慢慢下」和「卡死」一眼可辨。
+                if (speedBps > 0) detail = detail + "  ·  " + Setup.bytes(speedBps) + "/s";
+                updateDetail.setText(detail);
                 break;
             case "installing":
                 updatePct.setText(getString(R.string.custom_installing_short));

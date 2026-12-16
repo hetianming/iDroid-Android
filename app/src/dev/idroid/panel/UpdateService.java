@@ -41,6 +41,7 @@ public final class UpdateService extends Service {
     static volatile String phase = "";
     static volatile String phaseMsg = "";
     static volatile int percent = 0;
+    static volatile long speedBps = 0;
     static volatile String version = "";
     static volatile String apkPath = "";
     static final AtomicBoolean cancelled = new AtomicBoolean(false);
@@ -102,6 +103,7 @@ public final class UpdateService extends Service {
             phase = "downloading";
             phaseMsg = getString(R.string.custom_update_downloading);
             percent = 0;
+            speedBps = 0L;
             running = true;
             acquireWakeLock();
             startForegroundCompat();
@@ -144,6 +146,13 @@ public final class UpdateService extends Service {
                         @Override
                         public void onState(String message) {
                             phaseMsg = message;
+                            broadcast();
+                            updateNotification();
+                        }
+
+                        @Override
+                        public void onSpeed(long bytesPerSec) {
+                            speedBps = bytesPerSec;
                             broadcast();
                             updateNotification();
                         }
@@ -368,6 +377,7 @@ public final class UpdateService extends Service {
         i.putExtra("phase", phase);
         i.putExtra("phaseMsg", phaseMsg);
         i.putExtra("percent", percent);
+        i.putExtra("speed", speedBps);
         i.putExtra("version", version);
         i.putExtra("apkPath", apkPath);
         sendBroadcast(i);

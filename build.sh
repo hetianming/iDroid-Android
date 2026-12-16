@@ -1,5 +1,5 @@
 #!/bin/sh
-# 基于官方 beta (v0.8 + 8 commits, f2adafd) 源码 + beta 官方 so/assets 重建定制版。
+# 基于官方内测版 beta (0.9-86-gb8ea481) 源码 + 官方 beta so/assets 重建定制版。
 # 官方 beta 新功能全保留：横屏启动/旋转、Apple Pencil、位置桥接、IOSurface 持久化、
 # Safari 图片修复、PanelLink 输入优先、thread_info/counter 内核修复等。
 # 定制全保留：苹果首页（iOS 设置列表风格 UI）、IPA 管理/安装、16 并发下载、息屏保活、
@@ -12,7 +12,7 @@
 #   ANDROID_HOME       Android SDK 路径，默认 $HOME/android-sdk
 #   RELEASE_KEYSTORE   签名密钥库路径（必需，见下方说明）
 #   RELEASE_KEYSTORE_PASS  密钥库/密钥密码（必需）
-#   OUT_APK            产物路径，默认 releases/iDroid-0.9-34-bt-custom7.apk
+#   OUT_APK            产物路径，默认 releases/iDroid-0.9-86-bt-custom9.apk
 # 生成自己的签名密钥（示例）：
 #   keytool -genkeypair -v -keystore release.keystore -alias idroid \
 #     -keyalg RSA -keysize 2048 -validity 10000
@@ -25,8 +25,8 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
 BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
-BASE_APK="$ROOT_DIR/releases/iDroid-bt-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.9-34-bt-custom7.apk}"
+BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.9-86-bt-custom9.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -47,7 +47,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 748 --version-name 0.9-34-bt-custom7 \
+  --version-code 750 --version-name 0.9-86-bt-custom9 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (beta full source + custom patches + updater)"

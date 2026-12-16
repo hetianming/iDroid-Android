@@ -90,7 +90,7 @@ final class Kernel {
         if (panelAnswers(c)) {
             Device current = Device.current(c);
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
-            if (current == Device.PHONE && video == null)
+            if ((current == Device.PHONE || current == Device.MAC) && video == null)
                 video = VideoDecoderLink.reattach(home(c));
             return State.RUNNING;
         }
@@ -134,8 +134,6 @@ final class Kernel {
         if (device.ios()) {
             cmd.add("--wifi-socket");
             cmd.add(WifiLink.socketPath(c).getPath());
-            cmd.add("--bt-socket");
-            cmd.add(HostBluetooth.socketPath(c).getPath());
         }
         // Read once so a change during startup takes effect on the next boot.
         boolean camera = device != Device.PHONE || !safe && c.getSharedPreferences("panel", Context.MODE_PRIVATE)
@@ -220,7 +218,8 @@ final class Kernel {
         File ended = new File(home, "ikernel.reboot");
         ended.delete();  // what an earlier system said as it ended
         final int thisBoot = generation;
-        if (device == Device.PHONE) {
+        if (device == Device.MAC) decoders.remove("--hevc-decoder");
+        if (device == Device.PHONE || device == Device.MAC) {
             video = VideoDecoderLink.forBoot(home, !decoders.isEmpty());
             if (video != null) cmd.addAll(beforeExtra, decoders);
         }
@@ -396,7 +395,6 @@ final class Kernel {
         BackgroundService.stop();
         if (!d.ios()) {
             WifiLink.stop();
-            HostBluetooth.stop();
         }
         ExitReport.finish();
         killAll();
@@ -624,7 +622,6 @@ final class Kernel {
     static synchronized void shutdown() {
         BackgroundService.stop();
         WifiLink.stop();
-        HostBluetooth.stop();
         ExitReport.finish();
         TorchLink.turnOff();
         killAll();
