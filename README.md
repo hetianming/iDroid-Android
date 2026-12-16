@@ -2,8 +2,9 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `beta / 0.9-30-g59a40f9` + 官方未合并 PR #2395 蓝牙桥接**）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。
 
-## 本次更新（release / 0.9-33-bt-custom2）
+## 本次更新（release / 0.9-33-bt-custom3）
 
+- **修复与官方版无法共存（双开）**：`IosFiles` 文档提供器的 authority 之前仍是官方包名 `dev.idroid.panel.files`，而 authority 在全设备唯一，导致与官方版同时安装时报 `INSTALL_FAILED_CONFLICTING_PROVIDER`。现已改为 `dev.idroid.panel.custom1.files`（同步修改代码常量），三个 provider authority 全部使用 custom1 前缀，官方版与本定制版可同时安装。
 - **蓝牙开关修复**：Android 13+ 禁止第三方 App 用标准 API 开关蓝牙适配器，导致 iOS 侧点开关只改了本地缓存、蓝牙实际没打开，且设置主页与详情页状态不一致。现改用 root 命令（`cmd`/`svc`/`service call bluetooth_manager`）真正开关适配器，并主动广播真实状态纠正显示。**注意**：此为本项目的临时兜底，稳定性依赖设备环境，官方后续支持后建议回归官方实现。
 
 - **自更新下载国内加速修复**：原来三个阶段（检查更新、探测大小、下载 APK）都是串行且把 GitHub 官方直连放在首位，国内直连常卡死十几秒，且部分镜像节点已失效，导致「卡在准备中 / 下载很慢」。现在改为：① 加速镜像优先、官方直连垫底；② 下载前并发探测所有节点、选最快的一个；③ 每 8 秒窗口低于约 15KB/s 自动切换到下一节点并断点续传；④ 进度卡新增轮询兜底，广播丢失时也能刷新，不再停在「准备中」。镜像节点会动态失效，故全部内置多个并运行时择优。
@@ -15,7 +16,7 @@
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-33-bt-custom2`（versionCode 743）。产物见 GitHub Releases 最新版的 `iDroid-0.9-33-bt-custom2.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-33-bt-custom3`（versionCode 744）。产物见 GitHub Releases 最新版的 `iDroid-0.9-33-bt-custom3.apk`（包名 `dev.idroid.panel.custom1`）。
 - **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。
@@ -74,7 +75,7 @@ ANDROID_HOME=/path/to/android-sdk \
 RELEASE_KEYSTORE=/path/to/release.keystore \
 RELEASE_KEYSTORE_PASS=你的密码 \
 sh build.sh
-# 产物：releases/iDroid-0.9-33-bt-custom2.apk（release，版本 0.9-33-bt-custom2）
+# 产物：releases/iDroid-0.9-33-bt-custom3.apk（release，版本 0.9-33-bt-custom3）
 ```
 
 > 用你自己的密钥签名后，签名与官方版/他人构建不同，属于正常的自签名定制包。

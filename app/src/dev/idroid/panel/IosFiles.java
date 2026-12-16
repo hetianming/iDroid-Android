@@ -45,7 +45,9 @@ import java.util.Locale;
  */
 public final class IosFiles extends DocumentsProvider {
     private static final String TAG = "iDroid";
-    static final String AUTHORITY = "dev.idroid.panel.files";
+    // Must stay unique across the official and custom builds so both can coexist: a
+    // DocumentsProvider authority is global to the device, unlike the Java package name.
+    static final String AUTHORITY = "dev.idroid.panel.custom1.files";
 
     private static final String FILES = "files", MOBILE = "mobile";
     // Root ids: DEVICE.KIND, as "phone.files"; document ids: ROOT:PATH, as "phone.files:Notes/a.txt".
