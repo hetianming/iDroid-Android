@@ -899,6 +899,16 @@ public final class HomeActivity extends Activity {
                 updateBar.setProgress(100);
                 updateDetail.setText(getString(R.string.custom_update_downloaded_detail));
                 break;
+            case "system_installer":
+                // Root silent install unavailable — the system installer screen is taking over.
+                // Stop polling (install result is no longer ours to track) but keep the dialog
+                // with a clear instruction so the user knows what is happening.
+                updatePct.setText(getString(R.string.custom_done));
+                updateBar.setProgress(100);
+                updateDetail.setText(msg.isEmpty() ? getString(R.string.custom_us_system_installer) : msg);
+                if (updateCancel != null) updateCancel.setEnabled(false);
+                stopUpdatePoll();
+                break;
             case "done":
                 updatePct.setText(getString(R.string.custom_done));
                 updateBar.setProgress(100);

@@ -56,7 +56,7 @@
     <string name="custom_network_error">網路異常</string>
     <string name="custom_new_version">發現新版本 %1$s</string>
     <string name="custom_current_version">目前 %1$s → %2$s</string>
-    <string name="custom_root_note">⚠ 安裝新版本需要 ROOT 權限（靜默安裝，不修改系統介面/鎖屏）。請確認已授予本應用程式 ROOT，否則安裝會失敗。</string>
+    <string name="custom_root_note">ℹ 업데이트 설치 방식: ROOT 권한이 허용되면 새 버전을 자동으로 조용히 설치하고 바로 실행합니다. 허용되지 않으면 Android 설치 프로그램이 열리므로 화면 안내에 따라 확인하면 됩니다.</string>
     <string name="custom_update_no_notes">· 修正若干問題，提升穩定性</string>
     <string name="custom_update_now">立即更新</string>
     <string name="custom_skip_version">跳過此版本</string>
@@ -77,7 +77,9 @@
     <string name="custom_unknown_error">未知錯誤</string>
     <string name="custom_us_canceling">正在取消…</string>
     <string name="custom_us_download_fail_retry">下載或校驗失敗，請重試</string>
-    <string name="custom_us_installing_root">正在安裝新版本（需 ROOT 權限）…</string>
+    <string name="custom_us_installing_root">正在安裝新版本…</string>
+    <string name="custom_us_system_installer">已為你開啟系統安裝程式，請依螢幕提示完成安裝</string>
+    <string name="custom_us_notif_system_installer">點擊完成安裝（系統安裝程式）</string>
     <string name="custom_us_install_fail_detail">安裝失敗：%1$s</string>
     <string name="custom_us_grant_root">請確認已授予 ROOT 權限</string>
     <string name="custom_us_failed_prefix">失敗：%1$s</string>

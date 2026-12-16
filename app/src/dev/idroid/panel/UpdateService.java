@@ -197,13 +197,20 @@ public final class UpdateService extends Service {
                 phaseMsg = getString(R.string.custom_update_restarting);
                 Log.i(TAG, "更新安装成功: " + version);
             } else {
-                phase = "failed";
-                String detail = r.stderr != null ? r.stderr.trim() : "";
-                if (detail.isEmpty()) detail = r.stdout != null ? r.stdout.trim() : "";
-                if (detail.length() > 160) detail = detail.substring(0, 160);
-                phaseMsg = getString(R.string.custom_us_install_fail_detail,
-                        detail.isEmpty() ? getString(R.string.custom_us_grant_root) : detail);
-                Log.w(TAG, "更新安装失败: " + phaseMsg);
+                // Root silent install unavailable (no ROOT / pm install refused):
+                // fall back to Android's own installer, handing over the verified APK.
+                String detail = r != null && r.stderr != null ? r.stderr.trim() : "";
+                if (detail.isEmpty() && r != null && r.stdout != null) detail = r.stdout.trim();
+                Log.w(TAG, "静默安装未成功，回退系统安装器: " + detail);
+                if (openSystemInstaller()) {
+                    phase = "system_installer";
+                    phaseMsg = getString(R.string.custom_us_system_installer);
+                } else {
+                    phase = "failed";
+                    if (detail.length() > 160) detail = detail.substring(0, 160);
+                    phaseMsg = getString(R.string.custom_us_install_fail_detail,
+                            detail.isEmpty() ? getString(R.string.custom_us_grant_root) : detail);
+                }
             }
             broadcast();
             updateNotification();
@@ -261,6 +268,35 @@ public final class UpdateService extends Service {
         nm.createNotificationChannel(ch);
     }
 
+    /**
+     * Hand the verified update APK to Android's own installer (no root needed).
+     * The APK was already moved to UpdateFileProvider's stable path, exposed via a
+     * content:// URI with a short-lived read grant; the user just confirms on the
+     * system install screen. Returns false if no installer can handle the request.
+     */
+    private boolean openSystemInstaller() {
+        try {
+            android.net.Uri uri = UpdateFileProvider.apkUri();
+            Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            // Explicitly grant read access to the installer package; some ROMs need this.
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(
+                    new Intent(Intent.ACTION_INSTALL_PACKAGE), 0);
+            if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                grantUriPermission(ri.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+            if (getPackageManager().resolveActivity(install, 0) == null) return false;
+            startActivity(install);
+            Log.i(TAG, "已拉起系统安装器: " + uri);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "无法拉起系统安装器: " + e.getMessage());
+            return false;
+        }
+    }
+
     private int piFlag() {
         return Build.VERSION.SDK_INT >= 31
                 ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
@@ -277,15 +313,27 @@ public final class UpdateService extends Service {
     }
 
     private Notification buildNotification() {
-        Intent open = new Intent(this, HomeActivity.class);
-        open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, open, piFlag());
+        PendingIntent pi;
+        if ("system_installer".equals(phase)) {
+            // Tapping the notification re-opens the system installer for confirmation.
+            android.net.Uri uri = UpdateFileProvider.apkUri();
+            Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            install.setDataAndType(uri, "application/vnd.android.package-archive");
+            install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            pi = PendingIntent.getActivity(this, 0, install, piFlag());
+        } else {
+            Intent open = new Intent(this, HomeActivity.class);
+            open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            pi = PendingIntent.getActivity(this, 0, open, piFlag());
+        }
         Intent cancelIntent = new Intent(this, UpdateService.class);
         cancelIntent.setAction(ACTION_CANCEL);
         PendingIntent cancelPi = PendingIntent.getService(this, 1, cancelIntent, piFlag());
 
         String text;
         if ("installing".equals(phase)) text = getString(R.string.custom_us_notif_installing);
+        else if ("system_installer".equals(phase)) text = getString(R.string.custom_us_notif_system_installer);
         else if ("downloaded".equals(phase)) text = getString(R.string.custom_us_notif_downloaded);
         else if ("failed".equals(phase)) text = getString(R.string.custom_us_notif_failed);
         else if ("cancelled".equals(phase)) text = getString(R.string.custom_update_canceled);

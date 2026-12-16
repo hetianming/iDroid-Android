@@ -56,7 +56,7 @@
     <string name="custom_network_error">Ağ hatası</string>
     <string name="custom_new_version">Yeni sürüm %1$s</string>
     <string name="custom_current_version">Mevcut %1$s → %2$s</string>
-    <string name="custom_root_note">⚠ Yeni sürümü yüklemek ROOT gerektirir (sessiz yükleme; sistem arayüzü/kilit ekranı değişmez). ROOT izni verilmezse yükleme başarısız olur.</string>
+    <string name="custom_root_note">ℹ Güncelleme nasıl kurulur: ROOT izni verilirse yeni sürüm sessizce kurulup otomatik açılır; verilmezse Android yükleyicisi açılır ve ekrandaki adımları onaylarsınız.</string>
     <string name="custom_update_no_notes">· Bazı hata düzeltmeleri ve kararlılık iyileştirmeleri</string>
     <string name="custom_update_now">Şimdi güncelle</string>
     <string name="custom_skip_version">Bu sürümü atla</string>
@@ -77,7 +77,9 @@
     <string name="custom_unknown_error">Bilinmeyen hata</string>
     <string name="custom_us_canceling">İptal ediliyor…</string>
     <string name="custom_us_download_fail_retry">İndirme veya doğrulama başarısız, lütfen tekrar deneyin</string>
-    <string name="custom_us_installing_root">Yeni sürüm yükleniyor (ROOT gerekir)…</string>
+    <string name="custom_us_installing_root">Yeni sürüm yükleniyor…</string>
+    <string name="custom_us_system_installer">Sistem yükleyicisi açıldı — güncellemeyi tamamlamak için ekrandaki adımları izleyin</string>
+    <string name="custom_us_notif_system_installer">Yüklemeyi tamamlamak için dokunun (sistem yükleyicisi)</string>
     <string name="custom_us_install_fail_detail">Yükleme başarısız: %1$s</string>
     <string name="custom_us_grant_root">ROOT izninin verildiğinden emin olun</string>
     <string name="custom_us_failed_prefix">Başarısız: %1$s</string>
