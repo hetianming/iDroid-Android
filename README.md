@@ -2,7 +2,9 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `beta / 0.9-30-g59a40f9` + 官方未合并 PR #2395 蓝牙桥接**）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。
 
-## 本次更新（release / 0.9-32-bt-custom1）
+## 本次更新（release / 0.9-33-bt-custom2）
+
+- **蓝牙开关修复**：Android 13+ 禁止第三方 App 用标准 API 开关蓝牙适配器，导致 iOS 侧点开关只改了本地缓存、蓝牙实际没打开，且设置主页与详情页状态不一致。现改用 root 命令（`cmd`/`svc`/`service call bluetooth_manager`）真正开关适配器，并主动广播真实状态纠正显示。**注意**：此为本项目的临时兜底，稳定性依赖设备环境，官方后续支持后建议回归官方实现。
 
 - **自更新下载国内加速修复**：原来三个阶段（检查更新、探测大小、下载 APK）都是串行且把 GitHub 官方直连放在首位，国内直连常卡死十几秒，且部分镜像节点已失效，导致「卡在准备中 / 下载很慢」。现在改为：① 加速镜像优先、官方直连垫底；② 下载前并发探测所有节点、选最快的一个；③ 每 8 秒窗口低于约 15KB/s 自动切换到下一节点并断点续传；④ 进度卡新增轮询兜底，广播丢失时也能刷新，不再停在「准备中」。镜像节点会动态失效，故全部内置多个并运行时择优。
 - **新增 iOS 蓝牙桥接**（来自官方 PR [#2395](https://github.com/tiann/iDroid/pull/2395)，作者 iamr0s，尚未合并）：纯 Android SDK 方案，把 Android 的 `BluetoothAdapter` 桥接到 iOS 的 `MobileBluetooth`（设置→蓝牙、控制中心）。包含 HostBluetooth.java（host 端 socket 服务 + 权限）、`assets/daemons/idroid-bt`（guest launchd daemon，接管 `com.apple.server.bluetooth.general.xpc`）、新 `libikernel.so`（--bt-socket 映射）与新 `libfwprep.so`（固件准备时转交蓝牙服务）。支持设备列表、搜索、配对、适配器状态同步；开关机/发现/配对等公开 SDK 无法静默完成的操作如实返回 UNSUPPORTED。作者在小米 17（Android 16）真机验证可用、12 项 CI 全绿。**注意**：因 fwprep 改变，需在 App 里重新「准备」一次固件以注入 `idroid-bt`。
@@ -13,10 +15,21 @@
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-32-bt-custom1`（versionCode 742）。产物见 GitHub Releases 最新版的 `iDroid-0.9-32-bt-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-33-bt-custom2`（versionCode 743）。产物见 GitHub Releases 最新版的 `iDroid-0.9-33-bt-custom2.apk`（包名 `dev.idroid.panel.custom1`）。
 - **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。
+
+## 致谢与原作者（Credits）
+
+本项目是 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制版本**，底层内核、驱动、GPU 以及绝大部分功能桥接均来自官方项目。**向 iDroid 原作者与所有贡献者致以诚挚感谢**：
+
+- **核心开发者 / 仓库所有者**：[tiann](https://github.com/tiann)（提交签名 `weishu <twsxtd@gmail.com>`）。
+- **版权归属**：`Copyright (C) 2026 the iDroid authors`，即 git 历史中的每一位提交作者。
+- **贡献者**（包括但不限于）：Barsik0913、Catalin Stochita、khang、iamr0s、ramin、kam、Niek van der Maas 等；其中蓝牙桥接（PR [#2395](https://github.com/tiann/iDroid/pull/2395)）由 **iamr0s** 贡献。
+- **上游开源致谢**：Google（Android robot 图标与启动图，CC BY 3.0）；reims-vgpu、metal2vulkan 作者（GPU / Vulkan 转译，GPL-2.0-or-later 或 LGPL-3.0-or-later）；blacktop（`tools/fwprep/aea`，MIT）。
+
+> iDroid 是由 tiann / weishu 主导的独立开源项目，与 Apple、Google 无隶属或背书关系。本项目仅做定制增强，使用 "iDroid" 名称不代表官方授权；商标与项目图片权利按官方声明保留，修改版使用自己的名称和图标。
 
 ## 定制功能
 
@@ -47,7 +60,7 @@
 
 ## 构建
 
-依赖 Android SDK（build-tools 34.0.0、platform android-36）、JDK、`aapt2/d8/apksigner/zipalign`。基底 APK `releases/iDroid-v0.8beta-custom1.apk` 已随仓库提供，无需另行获取。
+依赖 Android SDK（build-tools 34.0.0、platform android-36）、JDK、`aapt2/d8/apksigner/zipalign`。基底 APK `releases/iDroid-bt-base.apk` 已随仓库提供，无需另行获取。
 
 签名密钥不随仓库分发，请生成自己的密钥并用环境变量传入（脚本不会把密码写死）：
 
@@ -61,7 +74,7 @@ ANDROID_HOME=/path/to/android-sdk \
 RELEASE_KEYSTORE=/path/to/release.keystore \
 RELEASE_KEYSTORE_PASS=你的密码 \
 sh build.sh
-# 产物：releases/iDroid-v0.8-19-g8122616-custom1.apk（release，版本 0.8-19-g8122616-custom1）
+# 产物：releases/iDroid-0.9-33-bt-custom2.apk（release，版本 0.9-33-bt-custom2）
 ```
 
 > 用你自己的密钥签名后，签名与官方版/他人构建不同，属于正常的自签名定制包。
