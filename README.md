@@ -1,17 +1,17 @@
 # iDroid 定制版（iDroid-Android）
 
-基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.9`**）。版本号跟随官方正式版 `0.9`，末尾加 `-customN` 标识我们的定制。
+基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `beta / 0.9-30-g59a40f9`**）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。
 
-## 本次更新（release / 0.9-custom1）
+## 本次更新（release / 0.9-30-g59a40f9-custom1）
 
-- **跟随官方正式版 v0.9**：从 beta `0.8-101-g5d5ff24` 同步到正式版 `v0.9`，共 **95 个提交、347 个文件**（+32023 行）。主要新增：iOS 文件互传（Files app 双向分享、SendActivity、IosFiles DocumentsProvider）、Android/AVC HEVC 视频解码接入、麦克风链接、印尼语本地化、性能覆盖层开关、官方 dialog 样式体系、targetSdk 37 等；so/assets 基底换成官方 v0.9 正式版 APK（13 so + 38 assets）。三方合并保留全部定制改动（边缘手势、夜间模式、满屏拉伸、文件管理器、更新弹框等）。
-- **API 37 常量兼容**：`ACCESS_LOCAL_NETWORK` 用字面量替代常量引用，使 compileSdk 36 下也能编译，功能一致。
+- **跟随官方内测版 beta**：从正式版 `v0.9` 同步到 beta `0.9-30-g59a40f9`，共 **30 个提交、51 个 app 文件**。主要新增：Xcode 26 iOS SDK 支持（guest-audio / Metal bundle）、Adreno UBWC renderArea 对齐、P010 全范围 HEVC 视频区间预计算、iOSurface 视频面布局修复、屏幕旋转保持显示、通用主机计数器频率、Android 17 触感、CPU 渲染选项、亮度滑块窗口覆盖、网络诊断增补 VPN/Private DNS、日志分享 ZIP 改进、位置权限拒绝恢复路径等；so/assets 基底换成官方 beta APK（13 so + 38 assets）。三方合并保留全部定制改动（边缘手势、夜间模式、满屏拉伸、文件管理器、更新弹框、桌面图标等）。
+- **API 37 常量兼容**：`ACCESS_LOCAL_NETWORK` 用字面量替代常量引用，使 compileSdk 36 下也能编译，功能一致（吸收官方 beta 新增的 `locationDetail`）。
 
 - **首页改为 iOS 设置列表风格**：白色圆角分组卡片 + 彩色圆角图标 + 行间分割线，蓝色主按钮带播放图标；Logo/标题直接叠在毛玻璃背景上。
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-custom1`（versionCode 710）。产物见 GitHub Releases 最新版的 `iDroid-v0.9-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-30-g59a40f9-custom1`（versionCode 740）。产物见 GitHub Releases 最新版的 `iDroid-0.9-30-g59a40f9-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
 - **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。

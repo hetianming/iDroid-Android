@@ -6,5 +6,7 @@ keystore/
 *.keystore
 *.jks
 local.properties
-# 构建产物 APK 不入库（基底 releases/iDroid-v0.8beta-custom1.apk 已跟踪，保留供重建）
-releases/iDroid-v0.8-release.apk
+# 构建产物 APK 不入库；基底 APK 显式纳入供重建（用 git add -f）
+releases/*.apk
+!releases/iDroid-beta-base.apk
+!releases/iDroid-v0.8beta-custom1.apk
