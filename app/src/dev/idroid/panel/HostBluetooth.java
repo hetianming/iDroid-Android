@@ -767,24 +767,33 @@ final class HostBluetooth {
             if (adapter.isEnabled() == wantOn) {
                 if (!wantOn) stopDiscoveryAndBle();
                 out.send("OK SET_POWER");
+                // The guest caches its own switch state; push the real state so an iOS
+                // toggle that was optimistic (or stale) gets reconciled even if nothing
+                // physically changed here.
+                broadcastAdapterState();
                 return;
             }
             if (!hasConnectPermission()) {
                 out.send("ERR PERM_DENIED");
                 return;
             }
-            if (Build.VERSION.SDK_INT >= 33) {
-                out.send("ERR UNSUPPORTED");
-                return;
-            }
             boolean accepted = false;
-            try {
-                accepted = wantOn ? adapter.enable() : adapter.disable();
-            } catch (Throwable ignored) {
+            // Android 13+ forbids third-party apps from toggling the adapter through the
+            // standard SDK. iDroid is rooted, so drive the real BluetoothManagerService
+            // instead. Keep the SDK path for older devices.
+            if (Build.VERSION.SDK_INT < 33) {
+                try {
+                    accepted = wantOn ? adapter.enable() : adapter.disable();
+                } catch (Throwable ignored) {
+                }
             }
+            if (!accepted) accepted = setPowerViaRoot(wantOn);
             if (accepted) {
                 if (!wantOn) stopDiscoveryAndBle();
                 out.send("OK SET_POWER");
+                // The adapter transition is asynchronous. Push the state once now and rely
+                // on ACTION_STATE_CHANGED -> broadcastAdapterState() to confirm when it lands.
+                broadcastAdapterState();
             } else {
                 out.send("ERR UNSUPPORTED");
             }
@@ -864,6 +873,37 @@ final class HostBluetooth {
         } else {
             out.send("ERR UNSUPPORTED");
         }
+    }
+
+    /**
+     * Toggles the platform Bluetooth adapter with root. Android 13+ blocks the standard
+     * BluetoothAdapter.enable()/disable() for regular apps, so use the same commands adb does.
+     * Tries cmd -> svc -> service call, then waits briefly for the real adapter state to flip.
+     */
+    private boolean setPowerViaRoot(boolean on) {
+        if (!RootShell.available(2500L)) return false;
+        String on1 = on ? "cmd bluetooth_manager enable" : "cmd bluetooth_manager disable";
+        String on2 = on ? "svc bluetooth enable" : "svc bluetooth disable";
+        // transaction 6 = enable, 8 = disable on most Android versions
+        String on3 = on ? "service call bluetooth_manager 6 i32 1" : "service call bluetooth_manager 8 i32 1";
+        boolean issued = false;
+        for (String script : new String[]{on1, on2, on3}) {
+            try {
+                RootShell.ShellResult r = RootShell.exec(script, 5000L);
+                if (r != null && r.success()) { issued = true; break; }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!issued) return false;
+        // Adapter state changes asynchronously; give it a moment to settle so the state we
+        // broadcast back to the guest matches reality.
+        for (int i = 0; i < 20; i++) {
+            if (adapter != null && adapter.isEnabled() == on) return true;
+            SystemClock.sleep(150L);
+        }
+        // Command succeeded but state may still be TURNING_ON/ON: treat as accepted and let
+        // the STATE_CHANGED receiver push the definitive state once the transition completes.
+        return true;
     }
 
     @SuppressLint("MissingPermission")
