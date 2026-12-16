@@ -167,6 +167,11 @@ public final class FileBrowserActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 语言切换后语言变更后重建本界面，确保所有文案用新语言Resources。
+        if (!isFinishing() && AppLanguage.needsRefresh(this)) {
+            recreate();
+            return;
+        }
         // 从系统设置页返回后，若已授权则直接进入目录。
         if (current == null && StoragePermission.has(this)) browse(root);
     }

@@ -392,6 +392,12 @@ public final class HomeActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // 语言切换后本界面可能被复用（REORDER_TO_FRONT），View 里的文字在
+        // onCreate 时已固定，Resources 变了也不会刷新：需要重建整个界面。
+        if (!isFinishing() && AppLanguage.needsRefresh(this)) {
+            recreate();
+            return;
+        }
         refresh();
         registerUpdateReceiver();
     }
