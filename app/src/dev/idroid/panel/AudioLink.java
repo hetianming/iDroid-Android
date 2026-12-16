@@ -48,6 +48,9 @@ final class AudioLink {
     private volatile HostSocket socket;
     private Thread thread;
     private volatile int latencyMs;
+    /** [本地定制] iOS 音量的软件增益（0..1）。在 PCM 写入 AudioTrack 前施加，
+     *  令 iOS 音量独立于宿主机媒体音量条；默认 1 为直通。 */
+    private volatile float gain = 1f;
 
     /**
      * Current end-to-end speaker output latency in milliseconds while audio is actively playing,
@@ -55,6 +58,11 @@ final class AudioLink {
      */
     int outputLatencyMs() {
         return latencyMs;
+    }
+
+    /** [本地定制] 把 iOS 音量作为 App 内部增益（0..1），不再改写宿主机媒体音量。 */
+    void setVolume(float v) {
+        gain = v < 0f ? 0f : (v > 1f ? 1f : v);
     }
 
     /** The socket a system serves the speaker on, beside the device's root (--audio-socket). */
@@ -301,7 +309,21 @@ final class AudioLink {
         }
     }
 
-    private static int writeFully(AudioTrack track, byte[] samples, int length) throws IOException {
+    private int writeFully(AudioTrack track, byte[] samples, int length) throws IOException {
+        // [本地定制] 施加 iOS 的软件增益：交错 PCM16、小端。不改宿主机任何音量 API，
+        // 使 iDroid 音量可被宿主机的「应用音量单独调节」独立管理，而不动媒体音量条。
+        // gain==1 时直通；cushion 全为静音，乘增益无副作用。
+        float g = gain;
+        if (g < 1f) {
+            for (int i = 0; i + 1 < length; i += 2) {
+                int s = (short) ((samples[i] & 0xFF) | ((samples[i + 1] & 0xFF) << 8));
+                int v = Math.round(s * g);
+                if (v > 32767) v = 32767;
+                else if (v < -32768) v = -32768;
+                samples[i] = (byte) v;
+                samples[i + 1] = (byte) (v >> 8);
+            }
+        }
         int offset = 0;
         while (offset < length) {
             int n = track.write(samples, offset, length - offset);

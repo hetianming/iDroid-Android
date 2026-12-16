@@ -108,4 +108,6 @@ IPA kuyruğa eklenir ve iDroid başladığında otomatik yüklenir.</string>
     <string name="custom_select">Seç</string>
     <string name="custom_install">Yükle</string>
     <string name="custom_install_ipa_simple">IPA yükle</string>
+    <string name="custom_volume_independent">Uygulama sesi ayrı ayarı</string>
+    <string name="custom_volume_independent_detail">Açık: iOS sesi bağımsızdır ve sistem ses çubuğunu etkilemez. Kapalı: sistem medya sesini izler.</string>
 </resources>

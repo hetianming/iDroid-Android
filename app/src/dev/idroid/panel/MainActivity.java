@@ -797,6 +797,9 @@ public final class MainActivity extends Activity {
         }
         resumed = true;
         syncMacDisplay();
+        // [本地定制] 从设置页返回时，若「应用音量单独调节」开关变动，立即按新状态
+        // 重应用当前 iOS 音量（独立↔系统音量两条路径即时切换）。
+        if (!mac && volume != null) applyGuestVolume();
         if (quickActions != null) quickActions.setActive(!isInPictureInPictureMode());
         if (mic != null) mic.focus(hasWindowFocus() && !isInPictureInPictureMode());
         if (mac && panel != null) panel.reloadMacPrefs();
@@ -1018,15 +1021,17 @@ public final class MainActivity extends Activity {
             if (bootHelp != null && resumed && !isInPictureInPictureMode()) bootHelp.update();
             float v = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) / (float) maxVolume;
             boolean landing = android.os.SystemClock.uptimeMillis() - guestAt < 1500;
-            // Not before the answer to whose volume is newer: until then the phone's step is
-            // not the one iOS is to get.
-            if (linkDecided && volumeAtHide < 0 && !landing
+            // [本地定制] 手机→iOS 回写受「应用音量单独调节」开关控制：
+            // 独立模式（默认）下 iPhone/watch 切断此方向，手机音量条不再改动 iOS；
+            // 开关关闭则恢复官方的双向同步。macOS 恒需以手机音量作种子，始终保留。
+            boolean syncBack = mac || !VolumeMode.get(MainActivity.this);
+            if (syncBack && linkDecided && volumeAtHide < 0 && !landing
                     && (sentVolume < 0 || Math.abs(v - sentVolume) > 0.5f / maxVolume)) {
                 sentVolume = v;
                 saveSentVolume(v);
                 // What the Mac's volume now is: a route change reapplying the level from before
                 // would restore it, not this one.
-                if (mac) guestVolume = v;
+                guestVolume = v;
                 VolumeLink l = volume;
                 if (l != null) l.set(v);
             }
@@ -1072,20 +1077,21 @@ public final class MainActivity extends Activity {
      */
     private void decideReturn() {
         muteReplay = false;  // per connection: a flag left from the last one is not this one's
-        int step = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
         int atHide = volumeAtHide;
         volumeAtHide = -1;  // the question is answered once, for this link
+        // [本地定制] 「应用音量单独调节」开（独立）：始终以 iOS 音量为准，不把手机
+        // 音量推给 iOS。关：恢复官方的"谁更新用谁"完整逻辑。
+        if (VolumeMode.get(this)) {
+            linkDecided = true;  // iOS 的 replay 生效，applyGuestVolume 应用其音量
+            return;
+        }
+        int step = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
         try {
-            // The phone's level when iOS's was last the one applied: the step at iDroid
-            // going behind, or — after a process that died there has no such field — the
-            // one it last told iOS.
             int known;
             if (atHide >= 0) known = atHide;
             else if (sentVolume >= 0) known = Math.round(sentVolume * maxVolume);
             else return;  // nothing was ever applied: there is nothing to prefer
             if (step == known) return;  // changed nothing outside: iOS's replay stands
-            // The phone's level is the newer one: it is what iOS gets, and the replay of the
-            // level from before it is not to be applied.
             muteReplay = true;
             guestVolume = step / (float) maxVolume;
             sentVolume = guestVolume;
@@ -1093,7 +1099,7 @@ public final class MainActivity extends Activity {
             VolumeLink l = volume;
             if (l != null) l.set(guestVolume);
         } finally {
-            linkDecided = true;  // published when the answer is out: no poll interleaves it
+            linkDecided = true;
         }
     }
 
@@ -1121,11 +1127,27 @@ public final class MainActivity extends Activity {
         applyGuestVolume();
     }
 
-    /** Apply a guest volume change to Android's current media stream. */
+    /**
+     * [本地定制] iOS 音量改为 App 内部软件增益，不再改写宿主机媒体音量。
+     * iPhone/watch：音量只作用于 AudioTrack 的 PCM 增益，宿主机媒体音量条及各 App
+     * 的「应用音量单独调节」互不干扰——就像抖音那样，每个 App 独立控制自己的音量。
+     * macOS：原生音频走系统音量，保持官方行为不变。
+     */
     private void applyGuestVolume() {
         if (!linkDecided) return;  // nothing is to be applied before this link's answer
         float v = guestVolume;
         if (v < 0) return;
+        // [本地定制] 「应用音量单独调节」开：iOS 音量作为 App 内部软件增益，
+        // 不碰宿主机媒体音量；关：恢复官方 setStreamVolume 同步行为。
+        // macOS 原生音频恒走系统音量，与开关无关。
+        if (!mac && VolumeMode.get(this)) {
+            AudioLink s = sound;
+            if (s != null) s.setVolume(v);
+            return;
+        }
+        // 开关关闭（或 macOS）：官方行为——媒体音量跟随 iOS，软件增益复位为直通。
+        AudioLink s = sound;
+        if (s != null) s.setVolume(1f);
         int step = Math.round(v * maxVolume);
         if (step < 0) step = 0;
         if (step > maxVolume) step = maxVolume;

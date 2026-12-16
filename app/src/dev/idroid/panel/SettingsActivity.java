@@ -320,6 +320,12 @@ public final class SettingsActivity extends Activity {
                     if (checked) button.post(this::checkUpdate);  // what turning it on is for
                 });
         ui.footer(g, getString(R.string.settings_beta_note));
+        // [本地定制] 「应用音量单独调节」开关：控制 iOS 音量是否独立于宿主机媒体音量。
+        // 位置按要求放在语言选项之上。
+        g = group(null);
+        ui.switchRow(g, getString(R.string.custom_volume_independent),
+                getString(R.string.custom_volume_independent_detail), VolumeMode.get(this),
+                (button, checked) -> VolumeMode.set(this, checked));
         Device current = Device.current(this);
         g = group(getString(R.string.settings_language));
         row(g, getString(R.string.settings_language_app), AppLanguage.summary(this), v -> chooseLanguage());

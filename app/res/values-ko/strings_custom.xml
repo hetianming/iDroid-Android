@@ -108,4 +108,6 @@ IPA는 대기열에 추가되고 iDroid 실행 후 자동 설치됩니다.</stri
     <string name="custom_select">선택</string>
     <string name="custom_install">설치</string>
     <string name="custom_install_ipa_simple">IPA 설치</string>
+    <string name="custom_volume_independent">앱 볼륨 개별 조절</string>
+    <string name="custom_volume_independent_detail">켜기: iOS 볼륨이 독립적으로 작동하며 시스템 볼륨 바에 영향을 주지 않습니다. 끄기: 시스템 미디어 볼륨과 동기화됩니다.</string>
 </resources>

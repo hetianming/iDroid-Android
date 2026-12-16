@@ -108,4 +108,6 @@ IPA 会先加入安装队列，启动 iDroid 后自动安装。</string>
     <string name="custom_select">选择</string>
     <string name="custom_install">安装</string>
     <string name="custom_install_ipa_simple">安装 IPA</string>
+    <string name="custom_volume_independent">应用音量单独调节</string>
+    <string name="custom_volume_independent_detail">开：iOS 音量独立，不影响系统音量条；关：与系统媒体音量同步</string>
 </resources>

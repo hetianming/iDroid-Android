@@ -108,4 +108,6 @@ IPA はキューに追加され、iDroid 起動後に自動でインストール
     <string name="custom_select">選択</string>
     <string name="custom_install">インストール</string>
     <string name="custom_install_ipa_simple">IPA をインストール</string>
+    <string name="custom_volume_independent">アプリ音量の個別調整</string>
+    <string name="custom_volume_independent_detail">オン：iOS の音量は独立し、システムの音量バーに影響しません。オフ：システムのメディア音量に同期します。</string>
 </resources>

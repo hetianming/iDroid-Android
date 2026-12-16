@@ -108,4 +108,6 @@ The IPA is queued and installs automatically after iDroid starts.</string>
     <string name="custom_select">Select</string>
     <string name="custom_install">Install</string>
     <string name="custom_install_ipa_simple">Install IPA</string>
+    <string name="custom_volume_independent">Independent app volume</string>
+    <string name="custom_volume_independent_detail">On: iOS volume is independent and leaves the system volume bar alone. Off: follows the system media volume.</string>
 </resources>

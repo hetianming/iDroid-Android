@@ -2,8 +2,9 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `beta / 0.9-86-gb8ea481`**）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（release / 0.9-86-bt-custom9）
+## 本次更新（release / 0.9-86-bt-custom10）
 
+- **iOS 音量独立 + 设置开关**（custom10）：官方把 iOS 音量与宿主机媒体音量双向绑定——iOS 调音量时 `applyGuestVolume()` 会调用 `setStreamVolume(STREAM_MUSIC)` 改写宿主机全局媒体音量条，所以 iOS 音量总是跟着宿主机走。现改为：iOS 音量走 App 内部的**软件增益**（在 PCM 写入 AudioTrack 前乘增益系数），彻底不再调用 Android 音量 API，宿主机任何音量条都不会被 iDroid 改动，可像抖音一样对 iDroid 单独设音量；同时切断「手机→iOS」回写（`volumePoll`/`decideReturn`），两边互不干扰。设置页**语言选项上方**新增「应用音量单独调节」开关：开=音量独立（默认），关=恢复官方双向同步，状态持久化且即时生效。macOS 设备保持官方原生行为不变。
 - **跟随官方内测版 beta（0.9-86-gb8ea481，20 个提交）同步更新**（custom9）：源码层吸收官方改动——WifiLink 附近网络扫描桥接（IDWS/IDWC）、FirmwareRange/Download 拒绝歧义 Content-Range、Installer 短读合并优化、Gpu 新增两个 CA_DISABLE 环境、Kernel 的 macOS 视频解码、土耳其语完整翻译、Manifest 新增 `CHANGE_WIFI_STATE`。so/assets 基底由旧的 0.9-69 整体升级为官方 0.9-86（GPU/固件/驱动/内核新特性全跟上官方）。**按维护约定撤回蓝牙定制**：官方新版 ikernel 不支持 `--bt-socket`，且此前蓝牙桥接实际无法正常工作，故彻底移除 HostBluetooth 及 Kernel/MainActivity 中的蓝牙调用，`libikernel.so`/`libfwprep.so`/`assets/daemons/idroid-bt` 全部回归官方实现。其余定制（iOS 风格首页/文件管理器/更新器/边缘手势/满屏/夜间模式/图标/双开）全部保留。
 - **修复自更新下载卡在 88%/95% 的问题**（custom8）：根因有两个——① 任一节点下载到后段断流/超时后，旧代码在异常分支不更新续传点、甚至校验失败就删文件从头重下，导致进度反复冲到 88%/95% 又归零，看起来像卡死；② 读超时 20 秒过长，节点断流后进度条能 20 秒纹丝不动。现改为：读超时 20s→9s；异常/超时一律从已落盘长度续传、绝不删文件从头；节点忽略 Range（返回 200）直接跳过不打回进度；龟速阈值 15KB/s→33KB/s、单节点总时长上限 75 秒；进度卡片新增实时速度显示（如 `· 506 KB/s`），一眼分清「在慢慢下」和「真卡死」。
 - **更新安装双路径 + 提示文案重写**（custom7）：原提示写「安装需要 ROOT，否则失败」，但实际只有 root 静默安装一条路，无 root 直接报错。现补上系统安装器兜底：已授予 ROOT 时自动静默安装并直接进入新版本；未授予 ROOT（或静默安装被系统拒绝）时，自动把已校验的 APK 通过 `UpdateFileProvider` 交给 Android 系统安装器，用户按屏幕提示确认即可完成更新，通知栏也可随时点击继续。橙色提示框 rewritten 为一看就懂的安装方式说明（7 种语言同步）。
@@ -22,7 +23,7 @@
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-86-bt-custom9`（versionCode 750）。产物见 GitHub Releases 最新版的 `iDroid-0.9-86-bt-custom9.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-86-bt-custom10`（versionCode 754）。产物见 GitHub Releases 最新版的 `iDroid-0.9-86-bt-custom10.apk`（包名 `dev.idroid.panel.custom1`）。
 - **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。
@@ -81,7 +82,7 @@ ANDROID_HOME=/path/to/android-sdk \
 RELEASE_KEYSTORE=/path/to/release.keystore \
 RELEASE_KEYSTORE_PASS=你的密码 \
 sh build.sh
-# 产物：releases/iDroid-0.9-86-bt-custom9.apk（release，版本 0.9-86-bt-custom9）
+# 产物：releases/iDroid-0.9-86-bt-custom10.apk（release，版本 0.9-86-bt-custom10）
 ```
 
 > 用你自己的密钥签名后，签名与官方版/他人构建不同，属于正常的自签名定制包。
