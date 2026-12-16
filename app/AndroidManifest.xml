@@ -32,8 +32,15 @@
     <!-- In-app file browser: read /sdcard for local IPA / IPSW. Declaring this makes the
          "All files access" toggle enableable on the system settings page. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Bluetooth bridge (HostBluetooth), using standard Android SDK permissions. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <application
+        android:name=".IdroidApp"
         android:label="iDroid"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

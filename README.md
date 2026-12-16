@@ -1,17 +1,18 @@
 # iDroid 定制版（iDroid-Android）
 
-基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `beta / 0.9-30-g59a40f9`**）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。
+基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `beta / 0.9-30-g59a40f9` + 官方未合并 PR #2395 蓝牙桥接**）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。
 
-## 本次更新（release / 0.9-30-g59a40f9-custom1）
+## 本次更新（release / 0.9-31-bt-custom1）
 
-- **跟随官方内测版 beta**：从正式版 `v0.9` 同步到 beta `0.9-30-g59a40f9`，共 **30 个提交、51 个 app 文件**。主要新增：Xcode 26 iOS SDK 支持（guest-audio / Metal bundle）、Adreno UBWC renderArea 对齐、P010 全范围 HEVC 视频区间预计算、iOSurface 视频面布局修复、屏幕旋转保持显示、通用主机计数器频率、Android 17 触感、CPU 渲染选项、亮度滑块窗口覆盖、网络诊断增补 VPN/Private DNS、日志分享 ZIP 改进、位置权限拒绝恢复路径等；so/assets 基底换成官方 beta APK（13 so + 38 assets）。三方合并保留全部定制改动（边缘手势、夜间模式、满屏拉伸、文件管理器、更新弹框、桌面图标等）。
-- **API 37 常量兼容**：`ACCESS_LOCAL_NETWORK` 用字面量替代常量引用，使 compileSdk 36 下也能编译，功能一致（吸收官方 beta 新增的 `locationDetail`）。
+- **新增 iOS 蓝牙桥接**（来自官方 PR [#2395](https://github.com/tiann/iDroid/pull/2395)，作者 iamr0s，尚未合并）：纯 Android SDK 方案，把 Android 的 `BluetoothAdapter` 桥接到 iOS 的 `MobileBluetooth`（设置→蓝牙、控制中心）。包含 HostBluetooth.java（host 端 socket 服务 + 权限）、`assets/daemons/idroid-bt`（guest launchd daemon，接管 `com.apple.server.bluetooth.general.xpc`）、新 `libikernel.so`（--bt-socket 映射）与新 `libfwprep.so`（固件准备时转交蓝牙服务）。支持设备列表、搜索、配对、适配器状态同步；开关机/发现/配对等公开 SDK 无法静默完成的操作如实返回 UNSUPPORTED。作者在小米 17（Android 16）真机验证可用、12 项 CI 全绿。**注意**：因 fwprep 改变，需在 App 里重新「准备」一次固件以注入 `idroid-bt`。
+- **同步官方 beta 之后的 36 个提交**（到 `a43e7b6`）：土耳其语本地化、AppLanguage、固件连接选择、Mac 键盘映射、视频解码等新特性全部纳入。三方合并保留全部定制改动（边缘手势、夜间模式、满屏拉伸、文件管理器、更新弹框、桌面图标等）。
+- **API 37 常量兼容**：`ACCESS_LOCAL_NETWORK` 用字面量替代常量引用，使 compileSdk 36 下也能编译，功能一致。
 
 - **首页改为 iOS 设置列表风格**：白色圆角分组卡片 + 彩色圆角图标 + 行间分割线，蓝色主按钮带播放图标；Logo/标题直接叠在毛玻璃背景上。
 - **「iOS 已就绪」改为「iOS 固件版本」**：已安装固件显示 `iOS 27.2.1` 等版本号，未安装显示「系统未安装」。
 - **「从链接安装 IPA」并入列表**：去掉独立卡片按钮，作为普通列表行并加分割线。
 - **整屏显示、无需滚动**：移除 ScrollView，所有内容一屏完整呈现。
-- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-30-g59a40f9-custom1`（versionCode 740）。产物见 GitHub Releases 最新版的 `iDroid-0.9-30-g59a40f9-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
+- **release 构建**：去掉 `--debug-mode`，用专属 release 密钥签名，`versionName=0.9-31-bt-custom1`（versionCode 741）。产物见 GitHub Releases 最新版的 `iDroid-0.9-31-bt-custom1.apk`（包名 `dev.idroid.panel.custom1`）。
 - **文件管理器与权限**：「打开本地 IPSW / 安装软件」改用内建文件管理器（根目录 `/sdcard`）；首次启动经 root 静默授予文件访问权限，无需手动开关。
 
 > iDroid 是一个 ARM64 用户态兼容层（非整机 CPU 模拟），可在安卓手机上运行 iOS。本项目只做定制增强，底层内核/驱动/GPU 全部沿用官方，遵循官方 GPL-3.0 许可。

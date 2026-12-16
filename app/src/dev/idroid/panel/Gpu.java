@@ -14,6 +14,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -162,6 +164,7 @@ final class Gpu {
                         && new File(bundleDst, "Contents/MacOS/reims-graphics").exists();
                 if (!hasMacBundle) return Collections.emptyList();
             }
+            invalidateStaleCache(c, dir, host, bundleDst);
             // Inspect the previous boot's log before clearing it (preferTurnip).
             List<Attempt> order = attempts(c, home, device);
             log.delete();
@@ -669,10 +672,44 @@ final class Gpu {
         return allowed;
     }
 
+    /** Clear compiled pipeline/shader caches when the APK, GPU binaries, or OS fingerprint changes. */
+    private static void invalidateStaleCache(Context c, File dir, File host, File bundleDst) {
+        File bundleBin = new File(bundleDst, "reims-graphics");
+        if (!bundleBin.exists()) bundleBin = new File(bundleDst, "Contents/MacOS/reims-graphics");
+        File apk = new File(c.getApplicationInfo().sourceDir);
+        String fp = apk.length() + ":" + apk.lastModified()
+                + "|" + host.length() + ":" + host.lastModified()
+                + "|" + bundleBin.length() + ":" + bundleBin.lastModified()
+                + "|" + Build.FINGERPRINT;
+        File marker = new File(dir, ".cache-version");
+        List<String> prev = Kernel.lines(marker);
+        if (!prev.isEmpty() && fp.equals(prev.get(0).trim())) return;
+        File cacheDir = new File(dir, ".cache");
+        deleteTree(new File(cacheDir, "reims-vgpu-rt"));
+        deleteTree(new File(cacheDir, "mesa"));
+        try (FileOutputStream out = new FileOutputStream(marker)) {
+            out.write((fp + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Log.w(TAG, "cannot write gpu cache version marker", e);
+        }
+    }
+
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        if (!Files.isSymbolicLink(f.toPath())) {
+            File[] children = f.listFiles();
+            if (children != null) {
+                for (File child : children) deleteTree(child);
+            }
+        }
+        f.delete();
+    }
+
     /** The bundle's files (those under `from` in the package) into `to`, where they differ; false where the package has none. */
     private static boolean installBundle(Context c, String from, File to) throws IOException {
+        File stamp = BundleAssets.stampFile(new File(c.getFilesDir(), "bundle-stamps"), from, to);
         return BundleAssets.install(
-                new File(c.getApplicationInfo().sourceDir), from, to, false, GuestFiles::chmod) > 0;
+                new File(c.getApplicationInfo().sourceDir), from, to, false, GuestFiles::chmod, stamp) > 0;
     }
 
     /** Whether `log`, from byte `from` on (its first 64 KiB of that), says `what`. */

@@ -8,5 +8,6 @@ keystore/
 local.properties
 # 构建产物 APK 不入库；基底 APK 显式纳入供重建（用 git add -f）
 releases/*.apk
+!releases/iDroid-bt-base.apk
 !releases/iDroid-beta-base.apk
 !releases/iDroid-v0.8beta-custom1.apk
