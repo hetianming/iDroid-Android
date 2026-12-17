@@ -105,9 +105,6 @@
     <string name="custom_grant_all_files">Grant &quot;All files access&quot; to browse files</string>
     <string name="custom_grant_all_files_detail">Without ROOT, iDroid needs the &quot;All files access&quot; permission to read %1$s files from /sdcard. Tap Open settings, turn the switch on, then come back.</string>
     <string name="custom_go_settings">Open settings</string>
-    <string name="custom_rotate_portrait">Portrait</string>
-    <string name="custom_rotate_landscape">Landscape</string>
-    <string name="custom_rotate_first_hint">Tap the floating button at the bottom to rotate the screen</string>
     <string name="custom_no_items">Nothing to show here</string>
     <string name="custom_put_files_hint">Put %1$s files in /sdcard and come back</string>
     <string name="custom_root_needed">ROOT access is required to browse files</string>
