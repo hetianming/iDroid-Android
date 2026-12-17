@@ -1,5 +1,9 @@
 # iDroid 定制版（iDroid-Android）
 
+> ## ⚠️ 升级铁律（每次跟随官方更新前必读）
+> **基于官方最新正式版的完整源码，加入我们全部独有定制；官方功能一点不能砍；我们重复的实现若官方已修复就撤掉用官方的。目标是「官方完整功能 + 我们全部定制」的去重叠加。**
+> 详见 [CUSTOMIZATION_RULES.md](CUSTOMIZATION_RULES.md)。历史教训：custom14 曾只换 so 未融合官方 Java 新功能，已列为反面案例，绝不再犯。
+
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 961）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
 ## 本次更新（正式版 / 0.10-custom14）
