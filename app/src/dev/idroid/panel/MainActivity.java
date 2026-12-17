@@ -328,6 +328,8 @@ public final class MainActivity extends Activity {
         android.content.Intent home = new android.content.Intent(this, HomeActivity.class);
         home.addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(home);
+        // 立即显示首页，不等系统默认的 Activity 切换动画（ColorOS 上这段会明显拖慢）。
+        overridePendingTransition(0, 0);
     }
 
     /** An upward swipe on either edge: iOS Home, as a real HID key (no gesture ambiguity). */
@@ -791,6 +793,18 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // [诊断] 若上次进首页(HomeActivity)时崩溃，打点会残留；这里弹窗显示崩在哪一步。
+        final String trace = HomeTrace.take(this);
+        if (trace != null && !isFinishing()) {
+            getWindow().getDecorView().post(() -> {
+                if (isFinishing()) return;
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("首页崩溃位置（请截图发回）")
+                    .setMessage(trace)
+                    .setPositiveButton("知道了", null)
+                    .show();
+            });
+        }
         if (!isFinishing() && AppLanguage.needsRefresh(this)) {
             recreate();
             return;

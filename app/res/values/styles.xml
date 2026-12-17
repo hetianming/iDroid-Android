@@ -25,13 +25,16 @@
         <item name="android:textColor">@color/text_secondary</item>
     </style>
 
-    <!-- 官方 v0.9 新增：dialog 正文与按钮样式，配套官方新 Dialogs 体系。 -->
+    <!-- Dialog body and choice rows. The alert message and the list items both inherit
+         textAppearanceMedium in the framework layout. -->
     <style name="Text.Idroid.DialogMessage" parent="@android:style/TextAppearance.Material.Body1">
         <item name="android:textSize">@dimen/dialog_message_size</item>
         <item name="android:textColor">@color/dialog_message</item>
         <item name="android:lineSpacingMultiplier">1.4</item>
     </style>
 
+    <!-- Label-style dialog buttons on the public borderless button parent: no all-caps,
+         medium weight, comfortable touch height. -->
     <style name="Widget.Idroid.Dialog.Button"
         parent="@android:style/Widget.Material.Button.Borderless">
         <item name="android:textSize">@dimen/dialog_button_size</item>
@@ -43,22 +46,26 @@
         <item name="android:paddingRight">12dp</item>
     </style>
 
-    <!-- Every dialog the app shows, in the app's own card rather than the device's
-         default. 浅色主题下用 Light parent，按钮/列表文字与浅色卡片匹配。 -->
-    <style name="Idroid.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+    <!-- Every dialog the app shows, in the app's own dark card rather than the device's
+         default (which follows the system and is light on a light-themed phone). Applied both
+         as Theme.Idroid's alertDialogTheme and explicitly by Dialogs.builder, so the
+         full-screen Panel theme's dialogs match the settings ones. -->
+    <style name="Idroid.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_bg</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorControlActivated">@color/accent</item>
         <item name="android:colorControlNormal">@color/text_secondary</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="android:backgroundDimAmount">0.6</item>
+        <!-- 单选/多选列表项专用色：父主题是深色基底，不覆盖会把白字画在白卡片上，
+             导致「渲染质量/界面大小」等对话框只剩空圆圈、看不见选项文字。 -->
+        <item name="android:textColorAlertDialogListItem">@color/text_primary</item>
+        <item name="android:backgroundDimAmount">0.4</item>
         <item name="android:textAppearanceMedium">@style/Text.Idroid.DialogMessage</item>
         <item name="android:buttonBarButtonStyle">@style/Widget.Idroid.Dialog.Button</item>
     </style>
 
-    <!-- Custom: the iOS-style home screen is light; its dialogs must match it (white card,
-         dark text, iOS blue accent) instead of the dark Idroid.Dialog used by settings. -->
+    <!-- [本地定制] iOS 风格首页的对话框：白卡深字 iOS 蓝强调。 -->
     <style name="Home.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/home_dialog_bg</item>
         <item name="android:colorAccent">@color/home_blue</item>
@@ -66,6 +73,7 @@
         <item name="android:colorControlNormal">@color/home_secondary</item>
         <item name="android:textColorPrimary">@color/home_label</item>
         <item name="android:textColorSecondary">@color/home_secondary</item>
+        <item name="android:textColorAlertDialogListItem">@color/home_label</item>
         <item name="android:backgroundDimAmount">0.4</item>
     </style>
 </resources>

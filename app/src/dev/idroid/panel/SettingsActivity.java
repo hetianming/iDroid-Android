@@ -868,26 +868,132 @@ public final class SettingsActivity extends Activity {
 
     /** A backing scale and its pixels; at 2× iOS has no status-bar layout, so the clock is not shown. */
     private String qualityLabel(PhoneDisplay mode) {
+        if (mode.quality == PhoneDisplay.CUSTOM) {
+            String s = String.format(java.util.Locale.US, "%.2f",
+                    mode.points > 0 ? (float) mode.width / mode.points : 2f);
+            return "自定义 · " + mode.mode() + " · " + s + "×";
+        }
         if (mode.quality == PhoneDisplay.AUTO) return getString(R.string.phone_quality_auto);
         String label = mode.scale + "× · " + mode.mode();
         return mode.scale == 2 ? label + " · " + getString(R.string.phone_quality_no_clock) : label;
     }
 
     private void chooseDisplay(android.content.SharedPreferences prefs, PhoneDisplay current, boolean zoom) {
-        int[] choices = zoom ? PhoneDisplay.WIDTHS : new int[]{2, 3, PhoneDisplay.AUTO};
+        // 自定义分辨率模式下，界面大小(点数)与分辨率解耦：单独走自定义点数入口。
+        boolean inCustom = current.quality == PhoneDisplay.CUSTOM;
+        if (zoom && inCustom) {
+            promptCustomPoints(prefs, current);
+            return;
+        }
+        int[] choices = zoom ? PhoneDisplay.WIDTHS : new int[]{2, 3, PhoneDisplay.AUTO, PhoneDisplay.CUSTOM};
         String[] labels = new String[choices.length];
         int checked = 0;
         for (int i = 0; i < choices.length; i++) {
             int n = choices[i];
             if (n == (zoom ? current.points : current.quality)) checked = i;
-            labels[i] = zoom ? getString(R.string.phone_points, n)
-                    : qualityLabel(Device.phoneDisplay(this, current.points, n));
+            if (!zoom && n == PhoneDisplay.CUSTOM) {
+                labels[i] = "自定义…";
+            } else {
+                labels[i] = zoom ? getString(R.string.phone_points, n)
+                        : qualityLabel(Device.phoneDisplay(this, current.points, n));
+            }
         }
         ui.choose(getString(zoom ? R.string.phone_zoom : R.string.phone_quality), labels, checked, which -> {
-            prefs.edit().putInt(zoom ? PhoneDisplay.WIDTH : PhoneDisplay.SCALE, choices[which]).apply();
+            if (!zoom && choices[which] == PhoneDisplay.CUSTOM) {
+                promptCustomResolution(prefs);
+                return;
+            }
+            android.content.SharedPreferences.Editor e = prefs.edit();
+            e.putInt(zoom ? PhoneDisplay.WIDTH : PhoneDisplay.SCALE, choices[which]);
+            e.remove(PhoneDisplay.CUSTOM_POINTS);  // 回到标准点数/倍率联动
+            e.apply();
             hint = getString(R.string.phone_next_boot);
             render();
         });
+    }
+
+    /** 自定义 iOS 渲染分辨率：输入物理宽×高（如 720x1584），next boot 生效。 */
+    private void promptCustomResolution(android.content.SharedPreferences prefs) {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint("720x1584");
+        int cw = prefs.getInt(PhoneDisplay.CUSTOM_W, 720);
+        int ch = prefs.getInt(PhoneDisplay.CUSTOM_H, 1584);
+        input.setText(cw + "x" + ch);
+        input.setSelection(input.getText().length());
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("自定义分辨率")
+                .setMessage("输入 iOS 渲染分辨率，格式 宽x高（宽应为偶数，建议 720x1584）。\n下次在 iPhone 上启动时生效。")
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    String s = input.getText().toString().trim().toLowerCase();
+                    String[] parts = s.split("x");
+                    int wPx = 0, hPx = 0;
+                    try {
+                        if (parts.length == 2) {
+                            wPx = Integer.parseInt(parts[0].trim());
+                            hPx = Integer.parseInt(parts[1].trim());
+                        }
+                    } catch (NumberFormatException ignored) { }
+                    if (wPx < 320 || wPx > 2000 || hPx < 480 || hPx > 3000) {
+                        android.widget.Toast.makeText(this, "分辨率无效（宽 320-2000，高 480-3000）",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    // 点数需与新宽度匹配：原有的自定义点数若超出合理倍率范围(1.4×~3.5×)则重置为 width/2。
+                    int oldPts = prefs.getInt(PhoneDisplay.CUSTOM_POINTS, 0);
+                    int defScale = wPx >= 1000 ? 3 : 2;
+                    int pts = (oldPts > 0 && (float) wPx / oldPts >= 1.4f && (float) wPx / oldPts <= 3.5f)
+                            ? oldPts : wPx / defScale;
+                    prefs.edit()
+                            .putInt(PhoneDisplay.CUSTOM_W, wPx)
+                            .putInt(PhoneDisplay.CUSTOM_H, hPx)
+                            .putInt(PhoneDisplay.CUSTOM_POINTS, pts)
+                            .putInt(PhoneDisplay.SCALE, PhoneDisplay.CUSTOM)
+                            .apply();
+                    hint = getString(R.string.phone_next_boot);
+                    render();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** 自定义界面大小（逻辑点数）：与物理分辨率解耦，仅改变像素/点倍率。 */
+    private void promptCustomPoints(android.content.SharedPreferences prefs, PhoneDisplay current) {
+        int cw = prefs.getInt(PhoneDisplay.CUSTOM_W, 720);
+        int ch = prefs.getInt(PhoneDisplay.CUSTOM_H, 1584);
+        float scale = current.points > 0 ? (float) cw / current.points : 2f;
+        String preview = "竖屏 " + cw + "×" + ch + " / 横屏 " + ch + "×" + cw
+                + "\n当前 " + current.points + " 点 · " + String.format(java.util.Locale.US, "%.2f", scale) + "×";
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setText(String.valueOf(current.points));
+        input.setSelection(input.getText().length());
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("界面大小（逻辑点数）")
+                .setMessage(preview + "\n\n输入逻辑宽度点数（越小界面元素越大，越大越小）。\n"
+                        + "物理分辨率不变；720 宽建议 360，1440 宽建议 480。\n下次启动生效。")
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    int p;
+                    try { p = Integer.parseInt(input.getText().toString().trim()); }
+                    catch (NumberFormatException ex) { p = 0; }
+                    if (p < 200 || p > 900) {
+                        android.widget.Toast.makeText(this, "点数无效（200-900）",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    prefs.edit()
+                            .putInt(PhoneDisplay.CUSTOM_W, cw)
+                            .putInt(PhoneDisplay.CUSTOM_H, ch)
+                            .putInt(PhoneDisplay.CUSTOM_POINTS, p)
+                            .putInt(PhoneDisplay.SCALE, PhoneDisplay.CUSTOM)
+                            .apply();
+                    hint = getString(R.string.phone_next_boot);
+                    render();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     // ---- Desktop on a computer ----

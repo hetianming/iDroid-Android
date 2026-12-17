@@ -1,0 +1,100 @@
+# 更新日记：跟随官方 v0.10 正式版（custom14）
+
+> 基线：官方正式版 `v0.10`，构建提交 [`e8f8d3c`](https://github.com/tiann/iDroid/commit/e8f8d3c0f891f1e9f5610ba3733294df0a3aa63c)，发布于 2026-12-17。
+> 本定制版：`0.10-custom14`，versionCode **961**（官方 0.10 同号），包名 `dev.idroid.panel.custom1`（可与官方双开），release 密钥签名、不可调试。
+> 官方完整变更：[tiann/iDroid compare v0.9...v0.10](https://github.com/tiann/iDroid/compare/v0.9...v0.10)。
+
+## 一、本次升级策略（重要说明）
+
+官方 0.10 是一次**大版本升级**：相对 0.9-214 改动了 35 个 Java 文件，其中 `SettingsActivity`（1234 行）、`Dialogs`（490 行）、`Ui`（319 行）被深度重构——正好与本定制分支长期深度定制的同一批文件重叠。
+
+为遵守项目一贯的"**定制功能一个不丢、不重新设计**"原则，本次采用与 custom9 相同的成熟升级方式：
+
+- **底层全量升级**：直接采用官方 v0.10 的 `so / assets` 基底，`libikernel.so`、`libfwprep.so`、`libreims_vgpu.so`、GPU 驱动、固件与官方 0.10 **逐字节一致**（已核对 md5）。内核、GPU、固件准备、网络、性能等 0.10 的全部底层新特性与修复完整获得。
+- **JNI 兼容性已核对**：0.10 与 0.9-214 导出的 `Java_dev_idroid_panel_*` 符号完全一致（12 个，零缺失），定制 Java 与 0.10 底层接口兼容。
+- **定制 Java 全保留**：iOS 风格首页、IPA 软件商店、后台下载与下载管理、边缘手势、双击返回、息屏保活、满屏拉伸、自定义分辨率、自定义界面大小、图标、多语言等全部保留，行为与此前一致。
+- **官方 0.10 的部分 Java 层新功能此前已在定制迭代中吸收并随包发布**：可选 Sileo/Procursus 越狱引导（SileoBootstrap/SileoDownload）、WifiLink 的 Shizuku/Root 权限后端（HostPrivilege/PrivilegeRootServer）、从 GitHub 官网而非限流 API 查新版本（UpdateSite/UpdateFeed）、俄语本地化（values-ru）、安全模式提示、音量键截图、GPU 缓存键等——本次连同基底一并正式归档入库。
+- **保留定制实现、未采纳**官方 0.10 的**设置页分类重构 / UI 框架（Dialogs、Ui）重写**（与深度定制的首页/设置/商店冲突，且不影响底层能力）。这部分纯界面层改动，官方后续版本仍可持续跟进。
+
+## 二、官方 v0.10 更新内容（完整分类整理）
+
+以下为官方 Release 全部变更条目，按主题归类整理，保留 PR 编号与贡献者。
+
+### 2.1 显示、图形与性能（底层，已随基底获得）
+- gpu：基于 12 月 15 日版本 rebase metal2vulkan 与 reims-vgpu（#2242）
+- gpu：降低指针 phi 边上的线程组全局地址（#2413）；Adreno UBWC 缩窄 renderArea 至少对齐 64x32（#2443）
+- gpu：Xcode 26 iOS SDK 支持 guest-audio 与 Metal bundle（#2396）；PanVK 非一致性导入主机内存（#2483）
+- gpu：向 FrameHint 报告停顿 present、降低服务循环锁竞争（#2227）；Core Animation 可变模糊改用 render pass（#2559）
+- gpu：抖音/TikTok 内联采样器与超宽顶点步长（#2772）；无 MDSZ 标签的 metallib 读取 AIR（#2768）
+- gpu：修复 ARM Mali（Immortalis-G925）黑块与快速滚动撕裂（#2258）；BGR10_XR 无 dualSrcBlend 时回退 shader blend（#2887）；CoreVideo matrix 5 视频面（#2741）
+- gpu：消除绘制前 render-pass 重启、复用干净 shadow mip、精简同步/VM 开销（#2836）；绘制间顶点与片段并行（#1835）；减少 memoryless 回写、限制拖动时玻璃通道（#2820）
+- gpu/display：合并 display swap 请求、优先 render/swap worker、新增 app-drag.sh（#1556）
+- gpu-host：延迟/共享 pipeline 与无锁块清零（#2196）；跳过固定期限 surface 的 retire 唤醒（#2256）；vGPU 线程 CPU 放置周期刷新（#2282）；按块偏移查找共享 surface 释放（#2800）
+- gpu-host/kernel：自适应 full-topology CPU 放置与 ADPF 会话（#2648）；隐藏 display present 调速、丢弃被取代的 eventless swap（#2611）
+- panel：APK/bundle/OS 更新时作废旧 GPU shader 缓存（#2388）；fingerprint 戳快速跳过未变的 bundle 安装（#2332）；guest 亮度经 IDPW 共享内存传递并即时应用（#2533）
+- perf：降低动画期 GPU worker 扫描与触摸输入开销（#2476）；削减启动前与 host-link 等待、禁用崩溃循环的 fileindexerd、优化内核启动热路径（#2860）；fwprep/kernel 削减启动 CPU/内存/swap 开销（批次 2，#2888）
+- app/kernel：放宽 ADPF 目标到屏幕实时刷新率（#2612）；提升音频与触摸链线程优先级（#2667）
+
+### 2.2 内核 XNU 兼容性（底层）
+- memobj：在 g->lock 外扫描 /proc maps，修复 map_entry/vm_copy 竞态（#2356）
+- fast_time 支持通用主机计数器频率（#2278）；mach_vm 延迟回收环 ABI 适配 27.2.1（#2245）
+- 填充 THREAD_IDENTIFIER_INFO dispatch_qaddr、实现 vm_read_overwrite、包裹默认 VM range（#2235）
+- 修复 macOS IOService:/ 查找、cpu brand_string、27.3 SwapEnd 偏移（#2259）
+- ipc：接收/销毁时释放目标 send rights（#2448）；每任务接收端口上限与 OOM/通知修复（#2665）
+- iokit：拒绝带 GPU 共享事件或来自 backboardd 的 AppleM2ScalerCSCDriver 调用（#2386）；IOGLES Metal 渲染属性（#2340）；包守护进程应答的 IOKit 服务（#2879）
+- 实现 mach_port_destroy（MIG 3205，#2449）、proc_info(PROC_INFO_CALL_TERMINATE)（#2450）、fchmod_extended（#2349）、task_threads 应答自身线程（#2760）
+- bsd_net：非特权 ICMP、组播选项与 ancillary cmsg 转换（#2231）；本地 socket 报告真实 SO_TYPE（#2209）；Darwin SEEK_HOLE/SEEK_DATA（#2724）；每包 IPv4 TOS 采用 Darwin 首整数语义（#2687）
+- kevent：多处修正（EV_CLEAR 显式重 arm 重采样 #2717、dup2/dup3 陈旧监听 #2719、过期定时器与混合时间单位 #2723、定时器重建 #2792、disabled 周期定时器 #2582、共享描述符 #2775、就绪重查 #2716）
+- 文件系统：扩展属性创建/替换语义（#2726）、按路径与描述符枚举（#2727）、F_PUNCHHOLE（#2729）、fcntl 锁类型校验（#2731）、POSIX 共享内存名分离（#2701）、 Darwin rm 删除 dataless 目录（#2208）
+- vm：固定映射按实际掩码校验（#2562）；事件型 display swap 复用 held layer（#2581）；cryptex 挂载设备名（#2643）
+- codesign：缓存客体路径限制在 MAXPATHLEN（#2874）；futex Lock 取代忙等/yield 锁（#2669）；MIG 决策与凭据更新序列化（#2693）
+- 允许容器 App 在 --sileo 下启动越狱二进制（#2762）；Firefox 多进程 IPC（AF_UNIX SO_SNDBUF、跨任务 Mach 端口权 #2718）
+- 8GB 主机更早回收客体内存（#2541）；CPU topo 离线 CPU 加固与 perflevel sysctl（#2670）；内核线程清零 threadgroup 内存（#1832）
+
+### 2.3 网络与定位
+- wifi：附近网络扫描桥接（IDWS 与 kCmdScan，#2504）；WifiLink 可选 Shizuku/Root 权限后端（#2545）
+- dns/net：dnsproxyd CNAME 排空、不可达 IPv6 快速失败、转发 VPN/IPv4 DNS（#2317）；guest libc 解析器从瞬时 UDP 启动失败恢复（#2565）
+- necp：默认路由设置 global-internet 标志（#2560）；本地 socket 超时与 SO_NREAD（#2721）；延迟 UDP 启动失败的解析器恢复
+- location：iOS 前台把 Android 位置传给定位服务；允许连接 GPS 配件（#2707）；idroid-location 用 futex wait 取代 1Hz 轮询（#2305）
+
+### 2.4 相机、视频与音频（底层）
+- camera：全景帧传递与停止时保存（#2425）；180° 旋转一次反转 8 字节亮度（#2432）；保留最新等待预览、 shedding 延迟取景器工作（#2744）；NV12 帧送到启用的视频输出并保留 VGA 预设（#2842）；为本地 VideoToolbox 会话提供 Android 硬件 AVC（#2746）
+- video：Exynos AVC 解码顺序 display-delay=0（#2279）；交错 NV12 拷贝快速路径与 4MiB 视频 socket（#2313）；全范围 HEVC P010 预计算（#2218）；内建 HEVC 解码器与硬件 HEVC 并存（#2811）；frame_num 重复时绿色 H.264 修复（#2892）
+- audio：为 iOS 客体音频增加「系统音效」开关（默认关，不影响铃声/振动同步，#2310）；macOS 桌面 scrcpy 视频编解码/码率/BT.709 全范围选项（#2821）
+- haptics：Android 17 duchamp 使用 Android 触感（#2341）；macOS 客体跳过触感监听（#2431）
+
+### 2.5 安装器、固件与越狱
+- installer：无签名 IPA 支持显式 app group（#2322）；预检校验的 IPA 成员暂存（#2686）
+- fwprep：homed 按需可用以完成 Home 加载（#2364）；biomed 与 spotlight.IndexAgent 按需（#2387）；App 资料库本地图标模型搜索（#2142）；Clock/Calendar 基础图复用（#2143）；weatherd 后台事件保留（#2592）；StandBy Clock 海报挪开避免 PosterBoard 崩溃（#2514）；macOS 桌面恢复 chronod（#2663）；首个备份前拒绝不完整 launchd 表（#2690）；受损暂存 App 时迁移 launchd 任务（#2698）；禁用 com.apple.lskdd 避免 HLS 卡住 mediaplaybackd（#2733）；保留 remindd/mobiletimerd 的 RunAtLoad（#2255）
+- guest：可选 Sileo 包管理与 tweak 注入（含恢复，#2113）；Sileo 与 Procursus bootstrap 改为按需下载而非内置（#2822）；启动 bootstrap 包的 launch daemon（#2829）；按过滤器命名把 tweak 载入守护进程（#2832）
+- app：固件下载拒绝歧义 Content-Range（#2465）；If-Range 仅用强 ETag（#2550）；每个固件 worker 用更小传输缓冲（#2587）；每个固件 worker 可选连接数（#2382）；未发布 Android 导出保持可重试（#2782）
+- 保存照片壁纸无需 HEVC 编码器（#1137/#2131，#2806）
+
+### 2.6 界面、交互与本地化（Java 层，官方实现，本定制未采纳）
+- app：设置页改为分类分页（#2780）；设置 UI 刷新为主题模式、搜索与自定义对话框（#2810）
+- app：iOS 亮度滑块通过可选窗口覆盖工作（#2355）；顶部状态栏下滑可选细条（#87/#2525，#2552）；iPhone 面板顶部装饰性刘海/灵动岛（#2558）
+- app：CPU 渲染作为用户选项（带定时确认，#2442）；录音时提示先前启动方式（#2784）；CPU 渲染改为小字而非按钮（#2771）；仅在 GPU 绘制处启动 iOS（#2416）
+- app：360 pt 档位适配 1080x2340 原生分辨率（#2540）；像素完美与原生宽度简中翻译（#2886）
+- app：iPad 双指缩放与平移（#2347）；从「最近任务」划走时可选结束 iPhone 会话（#2365）；音量指示不进入 iOS 截图（#2528）；剪贴板传输后恢复先前 iOS 画面（#2138）
+- app：GitHub bug 表单预填设备与版本（#2338）；日志 ZIP 上传失败提供可编辑文本摘录（#2353）；重开分享失败时保留上次 ikernel 日志尾（#2360）；从 GitHub 官网而非限流 API 查找新版本（#2649）
+- app：定位权限被拒后显示说明与恢复路径（#2351）；相机权限被拒后保持 iOS 相机连接（#2409）；手动选择超广角（#2344）；平板/External macOS 显示鼠标坐标归一化（#2241）
+- app：把每个触摸样本按屏幕报告原样交给 iOS（#2605）；丢弃 launchd 死亡后残留的 panel（#2766）；关机所有实例后拒绝迟到启动（#2573）；终端启动结果先于 guest 链接处理（#2212）
+- app：iDroid 前台时 Android 位置传给 iOS；分享表双向文件互传、Android 文件夹只读实验等（承袭 v0.9）
+- i18n：土耳其语（#1987/#2522/#2548）、俄语（#2713）、阿拉伯语（#2816）、韩语补全（#2845）、印尼语（#2803）、日语设置分类（#2885）、Sileo 土耳其语（#2883）翻译
+- macOS：darwin admin 与恢复 setuid sudo（#2457）；顶部快捷下拉手柄开关（#2257）；停止在 power HAL 无 hint 会话处询问（#2334）；跳过 watch pose 探针（#2428）
+- 忽略了与后台/截图相关的多项小修（见官方 Full Changelog）
+
+### 2.7 稳定性与杂项修复
+- app：完成后的 IPA 分享在历史清理后不再重复入队（#2551）；bundle 替换与既有 .new 文件分离（#2574）；避免 stamp 未命中时增长/拷贝 bundle 缓冲（#2469）；写 IPA 载荷前合并短读（#2487）
+- IosFiles 本地存储缓存与空闲预写入跳过（#2666）；跳过关机后的 panel 读取结果（#2429）；首次图像创建 display cursor layer（#2430）
+- 音频：提取卷指示不进入截图；音量/触觉探针移出冷启动 UI 线程（#2362）；复用定时 speaker socket 轮询存储（#2427）
+- 大量 kevent / IPC / Mach / IOKit / IOSurface / net 的边界与竞态修复（见 2.2）
+
+### 2.8 新贡献者
+bitshift256、Soccera1、isletlamp、rulerxs4m、cao5555、Hidiadam、iceBear662、orev7s、rootdavinalfa、WindySha、TuziChan、itsrealkaran、gy363535、Eroideches、wenyaoxuan、basic049、CrossDarkrix、Nik1313132、crazyblog、Mintan-MH、hmascs、abdullahsaad27 共 22 位首次贡献。
+
+## 三、本定制版（custom14）变更
+- 基底 so/assets：官方 0.9-214-beta → **官方 v0.10 正式版**（e8f8d3c），底层内核/GPU/固件/网络/性能全量升级。
+- 版本号：921 / 0.9-214-bt-custom13 → **961 / 0.10-custom14**（与官方 0.10 同 versionCode，便于覆盖与识别）。
+- 保留全部既有定制：iOS 风格首页、IPA 软件商店与后台下载、下载管理、边缘手势/双击返回、息屏保活、满屏拉伸、自定义分辨率与界面大小、定制图标、多语言。
+- 修复（custom13 阶段）：首页秒退（MANAGE_EXTERNAL_STORAGE 权限变更导致系统反复杀进程）、默认启动改回首页、iOS 返回首页 3 秒延迟、商店圈圈空转、设置对话框文字不可见、自定义分辨率/界面大小。

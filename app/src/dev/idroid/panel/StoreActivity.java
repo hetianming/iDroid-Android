@@ -273,6 +273,7 @@ public final class StoreActivity extends Activity {
 
         spinner = new ProgressBar(this);
         spinner.setIndeterminate(true);
+        spinner.setVisibility(View.GONE);  // 默认隐藏：有缓存时秒显列表，绝不空转圈圈
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(dp(26), dp(26));
         pLp.gravity = Gravity.CENTER_HORIZONTAL;
         spinner.setLayoutParams(pLp);
@@ -507,6 +508,9 @@ public final class StoreActivity extends Activity {
             status.setText(getString(R.string.custom_store_merged, currentUrls().size(), all.size()));
         }
 
+        // 无论走哪条路径，都不留一个空转的圈圈。
+        spinner.setVisibility(View.GONE);
+
         // 2) 缓存足够新且非强制刷新：直接用缓存，不再联网等待
         if (!forceRefresh && cachedFresh() && hasCache) return;
 
@@ -530,7 +534,8 @@ public final class StoreActivity extends Activity {
                     } finally { latch.countDown(); }
                 });
             }
-            try { latch.await(40, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            // 最多等 20 秒：网络不友好时也不让用户干等，超时立即用已拿到的结果渲染。
+            try { latch.await(20, TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
             fp.shutdownNow();
 
             final List<App> result = dedupAndRank(merged);
@@ -628,8 +633,8 @@ public final class StoreActivity extends Activity {
             HttpURLConnection conn = null;
             try {
                 conn = (HttpURLConnection) new URL(u).openConnection();
-                conn.setConnectTimeout(7000);
-                conn.setReadTimeout(12000);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(8000);
                 conn.setInstanceFollowRedirects(true);
                 conn.connect();
                 if (conn.getResponseCode() != 200) continue;

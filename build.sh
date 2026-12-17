@@ -1,7 +1,8 @@
 #!/bin/sh
-# 基于官方内测版 beta (0.9-86-gb8ea481) 源码 + 官方 beta so/assets 重建定制版。
-# 官方 beta 新功能全保留：横屏启动/旋转、Apple Pencil、位置桥接、IOSurface 持久化、
-# Safari 图片修复、PanelLink 输入优先、thread_info/counter 内核修复等。
+# 基于官方正式版 v0.10 (e8f8d3c) 的 so/assets 基底 + 本定制分支 Java 源码重建定制版。
+# 官方 0.10 底层全保留：内核/GPU/固件/驱动/网络新特性（CPU 渲染、Sileo、亮度桥接、
+# 大量 kernel/kevent/net/gpu 修复、启动性能优化等）全部随基底 so/assets 更新。
+# JNI 符号已核对：0.10 与 0.9-214 导出完全一致，定制 Java 兼容。
 # 定制全保留：苹果首页（iOS 设置列表风格 UI）、IPA 管理/安装、16 并发下载、息屏保活、
 # 边缘手势、满屏拉伸、iPad 重力、双击返回、双开包名、GitHub 自更新（root 静默安装）。
 # Java 包名保持 dev.idroid.panel（JNI 符号匹配），安装 ID 用 --rename-manifest-package 改成
@@ -26,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.9-86-bt-custom12.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom14.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -47,16 +48,25 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 756 --version-name 0.9-86-bt-custom12 \
+  --version-code 961 --version-name 0.10-custom14 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
-echo "[3/7] javac (beta full source + custom patches + updater)"
-javac --release 8 -Xlint:-options -cp "$JAR" -d "$O/classes" \
+echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
+mkdir -p "$O/hidden"
+if [ -d "$SRC/hidden-api" ]; then
+  javac --release 8 -Xlint:-options -cp "$JAR" -d "$O/hidden" \
+    $(find "$SRC/hidden-api" -name '*.java')
+fi
+RUNTIME_JARS="$(ls "$SRC"/libs/runtime/*.jar 2>/dev/null || true)"
+CP="$JAR:$O/hidden"
+for rj in $RUNTIME_JARS; do CP="$CP:$rj"; done
+javac --release 8 -Xlint:-options -cp "$CP" -d "$O/classes" \
   $(find "$SRC/src" "$O/gen" -name '*.java')
 
 echo "[4/7] d8 -> classes.dex"
-"$BT/d8" --lib "$JAR" --min-api 26 --output "$O/dex" \
-  $(find "$O/classes" -name '*.class')
+find "$O/classes" -name '*.class' > "$O/dex-args.txt"
+for rj in $RUNTIME_JARS; do printf '%s\n' "$rj" >> "$O/dex-args.txt"; done
+"$BT/d8" --lib "$JAR" --min-api 26 --output "$O/dex" "@$O/dex-args.txt"
 
 echo "[5/7] 塞入 dex（只追加，不重压 arsc）"
 (cd "$O/dex" && zip -q -j ../base.apk classes.dex)

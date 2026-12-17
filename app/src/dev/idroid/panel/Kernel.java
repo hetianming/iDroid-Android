@@ -35,6 +35,8 @@ final class Kernel {
     private static Process process;  // the first ikernel process (launchd), if this app process started it
     private static final String AVC_DECODER = "--avc-decoder";
     private static final String HEVC_DECODER = "--hevc-decoder";
+    // Custom A/B test: 关闭宿主硬件视频解码，让客体回退软件解码，验证全屏视频黑屏是否来自硬解链路。
+    private static final boolean FORCE_GUEST_DECODER = true;
     private static VideoDecoderLink video;  // owned by this boot, not by an Activity
     private static volatile int generation;  // one more for each boot, to tell a watcher its boot is gone
     private static final Object bootLock = new Object();  // a boot beginning and a watcher reporting do not cross
@@ -90,7 +92,7 @@ final class Kernel {
         if (panelAnswers(c)) {
             Device current = Device.current(c);
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
-            if ((current == Device.PHONE || current == Device.MAC) && video == null)
+            if ((current == Device.PHONE || current == Device.MAC) && video == null && !FORCE_GUEST_DECODER)
                 video = VideoDecoderLink.reattach(home(c));
             return State.RUNNING;
         }
@@ -220,7 +222,8 @@ final class Kernel {
         final int thisBoot = generation;
         if (device == Device.MAC) decoders.remove("--hevc-decoder");
         if (device == Device.PHONE || device == Device.MAC) {
-            video = VideoDecoderLink.forBoot(home, !decoders.isEmpty());
+            // Custom A/B test: 强制不建立宿主硬解链路，也不把 --avc/--hevc-decoder 传给客体。
+            video = FORCE_GUEST_DECODER ? null : VideoDecoderLink.forBoot(home, !decoders.isEmpty());
             if (video != null) cmd.addAll(beforeExtra, decoders);
         }
         try {

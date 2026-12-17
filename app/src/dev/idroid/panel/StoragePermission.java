@@ -58,8 +58,16 @@ final class StoragePermission {
         if (!RootShell.available(4000)) return false;
         String pkg = c.getPackageName();
         if (Build.VERSION.SDK_INT >= 30) {
-            // AppOps 方式对 MANAGE_EXTERNAL_STORAGE 最可靠，覆盖各家 ROM。
-            RootShell.exec("appops set " + pkg + " MANAGE_EXTERNAL_STORAGE allow", 8000);
+            // [214 修复] 绝不能无条件 appops set MANAGE_EXTERNAL_STORAGE：
+            // Android 12+ 该权限状态每次变化都会立即杀进程；若 appops 读到的与
+            // isExternalStorageManager() 不一致，会造成「设了又变」的无限重启。
+            // 先读当前 appops 状态，只有不是 allow 时才设置一次，避免反复翻转。
+            RootShell.ShellResult cur = RootShell.exec(
+                    "appops get " + pkg + " MANAGE_EXTERNAL_STORAGE", 4000);
+            String out = cur.stdout == null ? "" : cur.stdout;
+            if (!out.contains("allow")) {
+                RootShell.exec("appops set " + pkg + " MANAGE_EXTERNAL_STORAGE allow", 8000);
+            }
             RootShell.exec("pm grant " + pkg + " android.permission.READ_EXTERNAL_STORAGE", 8000);
             RootShell.exec("pm grant " + pkg + " android.permission.WRITE_EXTERNAL_STORAGE", 8000);
         } else {

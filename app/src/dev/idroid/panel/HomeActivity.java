@@ -117,13 +117,18 @@ public final class HomeActivity extends Activity {
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
+        HomeTrace.write(base, "1 attachBaseContext enter");
         super.attachBaseContext(AppLanguage.wrap(base));
+        HomeTrace.write(base, "2 attachBaseContext done");
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        HomeTrace.write(this, "3 onCreate enter");
         super.onCreate(savedInstanceState);
+        HomeTrace.write(this, "4 super.onCreate done");
         palette();
+        HomeTrace.write(this, "5 palette done");
         if (Build.VERSION.SDK_INT >= 23) {
             // 毛玻璃延伸到状态栏下方；浅色模式用深色图标，深色模式用浅色图标。
             int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
@@ -133,8 +138,10 @@ public final class HomeActivity extends Activity {
             getWindow().setNavigationBarColor(GRAY_BG);
         }
 
+        HomeTrace.write(this, "6 before blurredBackdrop");
         // 高模糊毛玻璃背景：柔和的多色光晕，整页铺满。
         Drawable backdrop = blurredBackdrop();
+        HomeTrace.write(this, "7 after blurredBackdrop");
 
         // 一屏布局：不使用 ScrollView，所有内容在一屏内完整显示。
         LinearLayout root = new LinearLayout(this);
@@ -221,10 +228,16 @@ public final class HomeActivity extends Activity {
         startButton.setLayoutParams(startLp);
         root.addView(startButton);
 
+        HomeTrace.write(this, "8 before setContentView");
         setContentView(root);
+        HomeTrace.write(this, "9 after setContentView");
 
-        // 首次启动用 root 静默授予 /sdcard 访问权限，用户无感；失败则等真正选文件时再引导。
-        StoragePermission.ensureSilent(this);
+        // [214 修复] 不要在首页启动时用 root 改 MANAGE_EXTERNAL_STORAGE。
+        // Android 12+ 该权限状态一变化，系统会立即杀掉进程；而 appops 设置的包名与
+        // isExternalStorageManager() 读取不一致时会造成「改了又变回」的死循环，
+        // 表现为首页一打开就秒退并被无限重启（logcat: Killing ... MANAGE_EXTERNAL_STORAGE changed）。
+        // 改为惰性授权：只在用户真正要选 IPA/IPSW 文件时由 FileBrowserActivity 走 ensure() 处理。
+        HomeTrace.write(this, "10 skip ensureSilent (fixed crash loop)");
 
         // Auto-check once per app start (silent unless a newer build exists).
         if (!updateCheckedThisProcess) {
@@ -474,19 +487,29 @@ public final class HomeActivity extends Activity {
         Intent i = new Intent(this, MainActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         startActivity(i);
+        // 立即进入 iOS，不等系统默认的 Activity 切换动画。
+        overridePendingTransition(0, 0);
     }
 
     @Override
     protected void onResume() {
+        HomeTrace.write(this, "11 onResume enter");
         super.onResume();
+        HomeTrace.write(this, "12 after super.onResume");
         // 语言切换后本界面可能被复用（REORDER_TO_FRONT），View 里的文字在
         // onCreate 时已固定，Resources 变了也不会刷新：需要重建整个界面。
         if (!isFinishing() && AppLanguage.needsRefresh(this)) {
+            HomeTrace.write(this, "12b needsRefresh=true -> recreate");
             recreate();
             return;
         }
+        HomeTrace.write(this, "13 before refresh");
         refresh();
+        HomeTrace.write(this, "14 after refresh");
         registerUpdateReceiver();
+        HomeTrace.write(this, "15 after registerUpdateReceiver (HOME OK)");
+        // 首页完整显示过一次：清除打点，避免下次误报。
+        HomeTrace.clear(this);
     }
 
     @Override
