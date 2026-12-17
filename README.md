@@ -6,12 +6,18 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom32 · 隐藏隐藏文件 + 修复本地 IPSW 安装失败）
+## 本次更新（正式版 / 0.10-custom33 · 修复本地 IPSW 安装失败）
+
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 979。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+
+- **修复本地 IPSW 装不上**：逐版对照源码确认，custom32 的直接文件打开仍未解决「open failed: EACCES」。根因是内建文件管理器返回 `file://` 绝对路径，分区存储下无权限。本次回到官方最初正常版本的实现——固件界面「打开本地 IPSW」改用**系统文件选择器**返回带授权的 `content://` Uri，`FirmwareInstall` 用 `ContentResolver.openFileDescriptor()` 打开，能正常安装。custom32 的隐藏文件过滤等其余定制全部保留。
+
+## 上一次更新（正式版 / 0.10-custom32 · 隐藏隐藏文件 + 尝试修复本地 IPSW 安装 EACCES〔该修复无效，见 custom33〕）
 
 > 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 978。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
 - **隐藏文件不再显示**：文件管理器过滤掉以 `.` 开头的隐藏文件/文件夹（如 `.7934039a` / `.csj`），列表更干净，专注挑选固件/IPA。
-- **修复本地 IPSW 装不上**：内建文件管理器选绝对路径固件报 EACCES 的问题已修复（改用直接文件打开，与本地 IPA 安装同源）；系统文件选择器选固件、aria2 完整固件安装不受影响。
+- **本地 IPSW EACCES 修复（无效，已在 custom33 重做）**：当时改用直接文件打开，真机验证仍失败。
 
 ## 上一次更新（正式版 / 0.10-custom31 · 文件管理器新增「从系统文件中选择」）
 

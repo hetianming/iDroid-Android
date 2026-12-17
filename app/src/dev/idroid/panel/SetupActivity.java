@@ -726,10 +726,13 @@ public final class SetupActivity extends Activity {
         if (!DownloadService.running() && !FirmwareDownload.downloaded(this)
                 && FirmwareDownload.have(this) == 0 && Setup.storageOkLocal(this)) {
             button(body, getString(R.string.local_open), v -> {
-                // 用应用内建文件管理器（根目录 /sdcard），只列出 IPSW。
-                Intent pick = new Intent(this, FileBrowserActivity.class);
-                pick.putExtra(FileBrowserActivity.EXTRA_FILTER, "ipsw");
-                pick.putExtra(FileBrowserActivity.EXTRA_TITLE, getString(R.string.local_open));
+                // [custom33] 回到官方最初正常版本的实现：用系统文件选择器拿 content:// Uri。
+                // 之前用的内建文件管理器返回 file:// 绝对路径，ContentResolver 在分区存储下
+                // 打开它必然 EACCES（用户截图"准备失败：open failed: EACCES"），本地 IPSW
+                // 一直装不了。系统选择器带读取授权，FirmwareInstall 能正常 openFileDescriptor。
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE);
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 startActivityForResult(pick, 42);
             });
             text(body, getString(R.string.local_hint), 14, GREY);
@@ -853,17 +856,15 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != 42 || result != RESULT_OK || data == null) return;
-        // 应用内建文件管理器返回绝对路径；旧的系统选择器则返回 content Uri。
-        Uri local = null;
-        String path = data.getStringExtra(FileBrowserActivity.EXTRA_PATH);
-        if (path != null) local = Uri.fromFile(new java.io.File(path));
-        else if (data.getData() != null) local = data.getData();
-        if (local == null || DownloadService.running() || Kernel.hasFirmware(this)
-                || FirmwareDownload.downloaded(this) || FirmwareDownload.have(this) != 0
-                || !Setup.storageOkLocal(this)) return;
-        DownloadService.startLocal(this, local);
-        main.postDelayed(this::render, 100);
+        // [custom33] 对齐官方最初正常版本：系统文件选择器返回带授权的 content:// Uri。
+        // 不再用 Uri.fromFile(绝对路径) 拼 file:// —— 那正是本地 IPSW 安装 EACCES 的根因。
+        if (request == 42 && result == RESULT_OK && data != null && data.getData() != null
+                && !DownloadService.running() && !Kernel.hasFirmware(this)
+                && !FirmwareDownload.downloaded(this) && FirmwareDownload.have(this) == 0
+                && Setup.storageOkLocal(this)) {
+            DownloadService.startLocal(this, data.getData());
+            main.postDelayed(this::render, 100);
+        }
     }
 
     private void updateProgress() {
