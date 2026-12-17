@@ -14,9 +14,9 @@
     <string name="custom_enter_desktop">▶  ホーム画面へ</string>
     <string name="custom_launch_ios_system">▶  iOS を起動</string>
     <string name="custom_launch_system">▶  システムを起動</string>
-    <string name="custom_g_tip">✅ iOS のネイティブジェスチャーがすべて正常に動作します — 上部から下へスワイプで通知センター/コントロールセンター、下部から上へスワイプでホームに戻るなど。Android のナビゲーションバーやステータスバーを誤操作する心配はもうありません。\n\n同梱の NoNavBar モジュールが必要です：LSPosed で有効にし（「システム UI」スコープにチェック）再起動してください。モジュール APK はアプリの更新・起動時に自動インストールされます。</string>
+    <string name="custom_g_tip">iOS のネイティブジェスチャーがすべて正常に動作します — 上部から下へスワイプで通知センター/コントロールセンター、下部から上へスワイプでホームに戻るなど。Android のナビゲーションバーやステータスバーを誤操作する心配はもうありません。\n\n同梱の NoNavBar モジュールが必要です：LSPosed で有効にし（「システム UI」スコープにチェック）再起動してください。モジュール APK はアプリの更新・起動時に自動インストールされます。</string>
     <string name="custom_g_group_top">画面上部</string>
-    <string name="custom_g_group_bottom">画面下部</string>
+    <string name="custom_g_group_bottom">画面下部のジェスチャーでアプリのホーム/Androidシステムに戻る</string>
     <string name="custom_g_group_other">その他</string>
     <string name="custom_g_top_left_down">左上から下にスワイプ</string>
     <string name="custom_g_top_left_down_detail">通知センターを開く</string>
