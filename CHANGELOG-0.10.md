@@ -1,5 +1,13 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom27（versionCode 973）移除桌面图标长按的「设置」快捷方式入口
+
+用户诉求：桌面图标长按弹出的「设置」入口本就进不了设置界面，且首页已有设置入口，用不到图标那个 —— 要求**去掉**该入口（此前 custom26 误修为「修复指向」，方向反了，本次纠正为移除）。
+
+- 移除 launcher Activity 上挂载的 `<meta-data android:name="android.app.shortcuts" .../>`，launcher 不再加载自定义 App Shortcuts，长按图标只剩系统默认菜单，不再出现进不去的「设置」。
+- `shortcuts.xml` 源文件与资源保留（无引用、不生效），遵循官方资源 100% 保留铁律。
+- 除 `libidroidpanel.so`（黑边裁剪）、`libaria2c.so`（aria2）外，其余 so/assets 与官方基底逐字节一致；12 个 JNI 符号一致；签名指纹 `1996…bc47`，可覆盖安装。
+
 ## 0.10-custom26（versionCode 972）新增 aria2 高速下载固件（可选，默认关闭）
 
 用户诉求：多人反馈固件下载慢，集成 aria2c 多线程满速下载固件；且**必须在下载界面可直接调用、默认不使用 aria2**。
