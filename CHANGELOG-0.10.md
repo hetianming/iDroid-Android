@@ -1,5 +1,14 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom35（versionCode 981）无 ROOT 也能用内建文件管理器选固件：补上「所有文件访问」授权引导
+
+用户反馈 custom34 已解决 **ROOT 设备的本地固件安装**；本次参考 `hetianming/Linux-Dsu` 的做法，补齐**无 ROOT 设备**读取 /sdcard 文件的能力。**ROOT 路径一行未动**（`listViaRoot` / `RootShell` / manifest 权限声明 / `FirmwareInstall` / `SetupActivity` 全部保持 custom34 原样）。
+
+- **Linux-Dsu 的机制**：manifest 声明 `MANAGE_EXTERNAL_STORAGE` + 引导用户去系统设置页 `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION` 开启「所有文件访问」+ 拿到权限后用纯 Java `File` API 读写 /sdcard（scoped storage 豁免）。我们 custom34 已声明权限、`StoragePermission.openSettings()` 已能跳设置页，但内建文件管理器此前**从未引导无 root 用户去授权**，空目录时还错误提示「需要 ROOT」——无 root 用户只能退回系统选择器。
+- **本次修复**：① `FileBrowserActivity` 无 root 且无「所有文件访问」权限时，显示引导卡片「开启所有文件访问以浏览文件」+「去设置」按钮（`StoragePermission.openSettings()`），不再误导为需要 ROOT；② 用户从设置页返回后自动重新列目录；③ 无 root 但已授权时，用已有的 `listViaJava()`（Java File API）正常列出 /sdcard 里的 IPSW/IPA；④ 选中后安装链路不变——`FirmwareInstall.openLocal()` 的 `file://` 直接打开在 MANAGE 权限下即可成功（无 root 时 root 授权安全地跳过，无副作用）。新增中英字符串。
+- **保留**：ROOT 设备的全部行为、隐藏文件过滤、系统文件选择入口、aria2、黑边裁剪、双开 authority 等全部不变。
+- 校验：三项存储权限编入最终包；`isExternalStorageManager` / 设置页 action / 新字符串均已编入 DEX；除 `libidroidpanel.so`（黑边裁剪）/ `libaria2c.so`（aria2）外其余 so/assets 与基底逐字节一致；签名 `1996…bc47` 不变，可覆盖安装。
+
 ## 0.10-custom34（versionCode 980）真正修复本地 IPSW 安装：补齐存储权限声明，保留内建文件管理器
 
 用户反馈：① custom32 声称修好的「内建文件管理器选固件安装」仍未修复；② 不接受改回系统文件选择器——正是嫌系统选择器难用才做内建文件管理器。故本次在**保留内建文件管理器**的前提下找到并修复真正根因，不再猜测式改法。

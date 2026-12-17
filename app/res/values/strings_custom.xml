@@ -102,7 +102,9 @@
     <string name="custom_pick_ipa">Select local IPA</string>
     <string name="custom_tip_files">Only folders and %1$s files are shown · tap a file to select</string>
     <string name="custom_cannot_read_dir">Cannot read this folder</string>
-    <string name="custom_grant_all_files">Please grant the &quot;All files access&quot; permission</string>
+    <string name="custom_grant_all_files">Grant &quot;All files access&quot; to browse files</string>
+    <string name="custom_grant_all_files_detail">Without ROOT, iDroid needs the &quot;All files access&quot; permission to read %1$s files from /sdcard. Tap Open settings, turn the switch on, then come back.</string>
+    <string name="custom_go_settings">Open settings</string>
     <string name="custom_no_items">Nothing to show here</string>
     <string name="custom_put_files_hint">Put %1$s files in /sdcard and come back</string>
     <string name="custom_root_needed">ROOT access is required to browse files</string>

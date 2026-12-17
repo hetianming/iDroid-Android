@@ -6,13 +6,19 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom34 · 真正修复本地 IPSW 安装，保留内建文件管理器）
+## 本次更新（正式版 / 0.10-custom35 · 无 ROOT 也能用内建文件管理器选固件）
 
-> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 980。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 981。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
-- **修复本地 IPSW 装不上（真正根因）**：内建文件管理器选固件走绝对路径 `file://`，需要 app 进程有存储权限；但 manifest 从未声明任何存储权限，root 的 `appops/pm grant` 对未声明权限无效，导致「open failed: EACCES」。本次在 manifest 补齐 `READ/MANAGE_EXTERNAL_STORAGE` 声明，让 root 静默授予真正生效，安装前同步确保权限，直接打开绝对路径固件成功。**内建文件管理器入口保留不变**（不改回系统选择器），隐藏文件过滤、系统文件选择、aria2、黑边裁剪、双开等全部定制保留。
+- **无 ROOT 设备也能读 /sdcard 固件**：参考 `hetianming/Linux-Dsu`，内建文件管理器在无 ROOT 且未授予「所有文件访问」时，显示引导卡片并跳系统设置页开启权限（`ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`），返回后自动刷新；授权后用 Java `File` API 正常列出 IPSW/IPA 并安装。**ROOT 设备的本地固件安装（custom34 已解决）一行未动**，全部定制保留。
 
-## 上一次更新（正式版 / 0.10-custom33〔未交付，已由 custom34 取代〕· 曾尝试改回系统文件选择器）
+## 上一次更新（正式版 / 0.10-custom34 · 真正修复 ROOT 设备本地 IPSW 安装，保留内建文件管理器）
+
+> versionCode 980。
+
+- 修复 ROOT 设备本地 IPSW 装不上：manifest 从未声明存储权限导致 root 的 `appops/pm grant` 无效、「open failed: EACCES」；补齐 `READ/MANAGE_EXTERNAL_STORAGE` 声明后 root 静默授予生效，直接打开绝对路径固件成功。内建文件管理器入口、隐藏文件过滤、系统文件选择、aria2、黑边裁剪、双开等全部保留。
+
+## 更早（正式版 / 0.10-custom33〔未交付，已由 custom34 取代〕· 曾尝试改回系统文件选择器）
 
 > 用户不接受放弃内建文件管理器，故撤销，见 custom34。
 

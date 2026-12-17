@@ -67,6 +67,10 @@ public final class FileBrowserActivity extends Activity {
     private int browseToken = 0;
     /** [root 提示] 最近一次列目录时 root 是否可用，用来区分“真空目录”和“没 root 读不到”。 */
     private volatile boolean rootOk = true;
+    /** [无root修复] 最近一次列目录时是否持有“所有文件访问”权限（无root时靠它读 /sdcard）。 */
+    private volatile boolean allFilesOk = false;
+    /** [无root修复] 是否刚跳去设置页授权，返回后需自动重新列目录。 */
+    private boolean pendingPermRefresh = false;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -198,6 +202,12 @@ public final class FileBrowserActivity extends Activity {
             recreate();
             return;
         }
+        // [无root修复] 从“所有文件访问”设置页返回后，若已授权则自动重新列目录。
+        if (pendingPermRefresh) {
+            pendingPermRefresh = false;
+            browse(current == null ? root : current);
+            return;
+        }
         // 从系统设置页返回后直接进入目录（root 读取，不依赖存储权限状态）。
         if (current == null) browse(root);
     }
@@ -315,9 +325,13 @@ public final class FileBrowserActivity extends Activity {
         // 不再阻塞主线程；否则每次进入/切换目录都会卡顿一下。
         new Thread(() -> {
             final boolean hasRoot = RootShell.available(3000);
+            // [无root修复] 参考 Linux-Dsu：无 root 时若能拿到“所有文件访问”权限，
+            // app 进程用 Java File API 就能直接读写 /sdcard（scoped storage 豁免）。
+            final boolean grant = hasRoot || StoragePermission.has(this);
             List<Entry> all = hasRoot ? listViaRoot(dir) : new ArrayList<>();
             // root 不可用或没读出东西时，用普通 Java API 兜底（无副作用、不申请权限）。
-            if (all.isEmpty()) all = listViaJava(dir);
+            // 有“所有文件访问”权限时，Java API 这条路径才是无 root 设备的真正读取方式。
+            if (all.isEmpty() && grant) all = listViaJava(dir);
             final List<Entry> dirs = new ArrayList<>(), files = new ArrayList<>();
             for (Entry e : all) {
                 // [custom] 隐藏文件/文件夹（以 . 开头，如 .7934039a/.csj）一律不显示，
@@ -332,6 +346,7 @@ public final class FileBrowserActivity extends Activity {
             runOnUiThread(() -> {
                 if (isFinishing() || token != browseToken) return; // 过期/已销毁，丢弃
                 rootOk = hasRoot;
+                allFilesOk = grant;
                 renderList(dir, dirs, files);
             });
         }, "file-browse").start();
@@ -355,28 +370,41 @@ public final class FileBrowserActivity extends Activity {
             list.addView(g);
         }
         if (dirs.isEmpty() && files.isEmpty() && isRoot(dir)) {
-            if (!rootOk) {
-                // [root 提示] 没 root 又读不到目录：明确告知需要 ROOT，而不是误导为“空目录”。
+            // [无root修复] 参考 Linux-Dsu：无 ROOT 又没有“所有文件访问”权限时，
+            // 正确引导去系统设置页授权（授权后 Java File API 即可读 /sdcard），
+            // 而不是误导用户去开 ROOT。有 root 或已授权时仍按“空目录”处理。
+            if (!rootOk && !allFilesOk) {
                 LinearLayout c = card();
                 LinearLayout box = new LinearLayout(this);
                 box.setOrientation(LinearLayout.VERTICAL);
                 box.setPadding(dp(16), dp(20), dp(16), dp(20));
                 TextView a = new TextView(this);
-                a.setText(getString(R.string.custom_root_needed));
+                a.setText(getString(R.string.custom_grant_all_files));
                 a.setTextColor(LABEL);
                 a.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
                 a.setTypeface(Typeface.DEFAULT_BOLD);
                 box.addView(a);
                 TextView b = new TextView(this);
-                b.setText(getString(R.string.custom_root_needed_detail, filter.toUpperCase(Locale.ROOT)));
+                b.setText(getString(R.string.custom_grant_all_files_detail, filter.toUpperCase(Locale.ROOT)));
                 b.setTextColor(SECONDARY);
                 b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
                 b.setPadding(0, dp(4), 0, 0);
                 box.addView(b);
                 c.addView(box);
                 list.addView(c);
-                // 重新检测：授予 ROOT 后无需退出，直接重试列目录。
+                // 去系统设置页开启“所有文件访问”，返回后自动重新列目录。
                 LinearLayout action = card();
+                TextView go = new TextView(this);
+                go.setText(getString(R.string.custom_go_settings));
+                go.setTextColor(BLUE);
+                go.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                go.setPadding(dp(16), dp(14), dp(16), dp(14));
+                go.setOnClickListener(v -> {
+                    pendingPermRefresh = true;
+                    StoragePermission.openSettings(this);
+                });
+                action.addView(go);
+                divider(action);
                 TextView retry = new TextView(this);
                 retry.setText(getString(R.string.retry));
                 retry.setTextColor(BLUE);

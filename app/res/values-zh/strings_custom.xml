@@ -102,7 +102,9 @@
     <string name="custom_pick_ipa">选择本地 IPA</string>
     <string name="custom_tip_files">仅显示文件夹与 %1$s 文件 · 点击文件即可选择</string>
     <string name="custom_cannot_read_dir">无法读取此目录</string>
-    <string name="custom_grant_all_files">请确认已授予“所有文件访问”权限</string>
+    <string name="custom_grant_all_files">开启“所有文件访问”以浏览文件</string>
+    <string name="custom_grant_all_files_detail">没有 ROOT 时，iDroid 需要“所有文件访问”权限才能读取 /sdcard 里的 %1$s 文件。点“去设置”打开开关后返回即可。</string>
+    <string name="custom_go_settings">去设置</string>
     <string name="custom_no_items">此目录没有可选项</string>
     <string name="custom_put_files_hint">把 %1$s 文件放到 /sdcard 后再来</string>
     <string name="custom_root_needed">需要 ROOT 权限才能访问文件</string>
