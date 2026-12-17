@@ -61,6 +61,8 @@ public final class FileBrowserActivity extends Activity {
     private String filter, title;
     private LinearLayout list;
     private TextView pathText;
+    /** [延迟修复] 后台列目录的竞态令牌：快速连续切换目录时，丢弃过期结果。 */
+    private int browseToken = 0;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -239,16 +241,27 @@ public final class FileBrowserActivity extends Activity {
         current = dir;
         pathText.setText(dir.getAbsolutePath());
         list.removeAllViews();
-        // [闪退修复] 用 root 列目录，不再用 dir.listFiles()（scoped storage 读不到 /sdcard）。
-        List<Entry> all = listViaRoot(dir);
-        List<Entry> dirs = new ArrayList<>(), files = new ArrayList<>();
-        for (Entry e : all) {
-            if (e.dir) dirs.add(e);
-            else if (e.file.getName().toLowerCase(Locale.ROOT).endsWith("." + filter)) files.add(e);
-        }
-        Comparator<Entry> byName = Comparator.comparing(e -> e.file.getName().toLowerCase(Locale.ROOT));
-        dirs.sort(byName); files.sort(byName);
+        final int token = ++browseToken;
+        // [延迟修复] root shell 列目录（新建 su 进程 + 逐文件 stat）放到后台线程，
+        // 不再阻塞主线程；否则每次进入/切换目录都会卡顿一下。
+        new Thread(() -> {
+            final List<Entry> all = listViaRoot(dir);
+            final List<Entry> dirs = new ArrayList<>(), files = new ArrayList<>();
+            for (Entry e : all) {
+                if (e.dir) dirs.add(e);
+                else if (e.file.getName().toLowerCase(Locale.ROOT).endsWith("." + filter)) files.add(e);
+            }
+            Comparator<Entry> byName = Comparator.comparing(e -> e.file.getName().toLowerCase(Locale.ROOT));
+            dirs.sort(byName); files.sort(byName);
+            runOnUiThread(() -> {
+                if (isFinishing() || token != browseToken) return; // 过期/已销毁，丢弃
+                renderList(dir, dirs, files);
+            });
+        }, "file-browse").start();
+    }
 
+    /** 在主线程把分类好的目录项渲染成列表。 */
+    private void renderList(File dir, List<Entry> dirs, List<Entry> files) {
         // 第一组：返回上级（非根目录时）+ 文件夹。
         if (!dirs.isEmpty() || !isRoot(dir)) {
             LinearLayout g = card();

@@ -1,5 +1,12 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom18（versionCode 964）修复：进入文件管理 / 应用商店延迟卡顿
+
+基于 custom17，修复"进入文件管理、应用商店时延迟卡顿"的体验问题（官方 so/assets 与基底逐字节一致，功能不砍）：
+1. **预测式返回 hook（共性主因）**：首页此前显式关闭了 `enableOnBackInvokedCallback`，但文件管理/商店/下载页继承 application 的 `true`。ColorOS 的 `OplusPredictiveBackController` 会在这些页面挂预测式返回回调，造成进入/返回卡顿。现对 FileBrowserActivity / StoreActivity / DownloadsActivity 一律显式设 `false`，与首页一致。
+2. **转场动画（共性）**：首页进入商店/设置/文件管理用的是裸 `startActivity`，带有页面进出动画，在 ColorOS 上过渡明显迟滞。全部补上 `overridePendingTransition(0,0)`，与进入 iOS 一致，做到秒开。
+3. **文件管理同步 root shell（特有）**：`onCreate` 里同步执行 `listViaRoot()`（新建 su 进程 + 逐文件 stat）阻塞主线程。改为后台线程执行、`runOnUiThread` 回填列表，并加 `browseToken` 防快速切换目录的竞态。
+
 ## 0.10-custom17（versionCode 963）修复：内置文件管理闪退
 
 基于 custom15 的定向修复，**不改动任何官方功能、不重新设计**（官方 so/assets 与基底逐字节一致，已核对 md5）：

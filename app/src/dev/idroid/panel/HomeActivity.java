@@ -210,10 +210,16 @@ public final class HomeActivity extends Activity {
                 getString(R.string.custom_install_from_link), null, true, v -> installFromUrl());
         divider(card2);
         addRow(card2, R.drawable.ic_row_store, ORANGE, Color.WHITE,
-                getString(R.string.custom_store_title), null, true, v -> startActivity(new Intent(this, StoreActivity.class)));
+                getString(R.string.custom_store_title), null, true, v -> {
+                    startActivity(new Intent(this, StoreActivity.class));
+                    overridePendingTransition(0, 0); // [延迟修复] 去掉 ColorOS 转场动画卡顿
+                });
         divider(card2);
         addRow(card2, R.drawable.ic_row_settings, 0xFF8E8E93, Color.WHITE,
-                getString(R.string.custom_idroid_settings), null, true, v -> startActivity(new Intent(this, SettingsActivity.class)));
+                getString(R.string.custom_idroid_settings), null, true, v -> {
+                    startActivity(new Intent(this, SettingsActivity.class));
+                    overridePendingTransition(0, 0);
+                });
         root.addView(card2);
 
         // 弹性空白：把主按钮压到屏幕底部，与上方卡片之间自适应留白。
@@ -572,6 +578,7 @@ public final class HomeActivity extends Activity {
         if (Device.current(this) != Device.PHONE) { toast(getString(R.string.custom_switch_iphone)); return; }
         // 应用内文件管理器，不调用系统文件选择器。
         startActivityForResult(new Intent(this, FileBrowserActivity.class), PICK_IPA);
+        overridePendingTransition(0, 0); // [延迟修复] 去掉 ColorOS 转场动画卡顿
     }
 
     @Override

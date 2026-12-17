@@ -6,7 +6,13 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 963）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom17 · 修复文件管理闪退）
+## 本次更新（正式版 / 0.10-custom18 · 修复进入文件管理 / 商店延迟卡顿）
+
+> 基于 custom17 的体验修复，官方 so/assets 与基底逐字节一致（md5 已核对）、功能一点不砍，签名指纹不变（`1996…bc47`），可直接覆盖先前版本安装。versionCode 964。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+
+- **进入页面延迟卡顿**：给文件管理/商店/下载页显式关闭预测式返回（规避 ColorOS `OplusPredictiveBackController` hook），首页进入这几个页面补 `overridePendingTransition(0,0)` 去转场动画；文件管理列目录从主线程移到后台线程（su + 逐文件 stat 不再阻塞 UI），并防竞态。
+
+## 上一次更新（正式版 / 0.10-custom17 · 修复文件管理闪退）
 
 > 基于 custom15 的定向修复，官方 so/assets 与基底逐字节一致（md5 已核对）、功能一点不砍，签名指纹不变（`1996…bc47`），可直接覆盖 custom15/custom16 安装。versionCode 963。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 

@@ -74,6 +74,7 @@
             android:name=".FileBrowserActivity"
             android:exported="false"
             android:screenOrientation="portrait"
+            android:enableOnBackInvokedCallback="false"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
             android:theme="@style/Theme.Idroid" />
         <!-- [本地定制] 第三方 IPA 软件商店：从公开软件源下载已签名 IPA 并安装到 iOS。 -->
@@ -81,6 +82,7 @@
             android:name=".StoreActivity"
             android:exported="false"
             android:screenOrientation="portrait"
+            android:enableOnBackInvokedCallback="false"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
             android:theme="@style/Theme.Idroid" />
         <!-- [本地定制] IPA 商店的下载管理页。 -->
@@ -88,6 +90,7 @@
             android:name=".DownloadsActivity"
             android:exported="false"
             android:screenOrientation="portrait"
+            android:enableOnBackInvokedCallback="false"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
             android:theme="@style/Theme.Idroid" />
         <!-- The settings, in a task of their own: opening them from the launcher's shortcut
