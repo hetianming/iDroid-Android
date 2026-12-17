@@ -6,9 +6,15 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom28 · 修复与官方版安装冲突，双开共存）
+## 本次更新（正式版 / 0.10-custom29 · 两个下载按钮同行左右分布）
 
-> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 974。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 975。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+
+- **下载界面按钮排版**：「下载」与「高速下载(aria2)」两个按钮改为同一行、左右各占一半，功能不变。
+
+## 上一次更新（正式版 / 0.10-custom28 · 修复与官方版安装冲突，双开共存）
+
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 974。
 
 - **修复与官方版共存**：官方版和定制版曾因 provider authority 同名（`dev.idroid.panel.logs` 等）报 `INSTALL_FAILED_CONFLICTING_PROVIDER` 无法共存。已把全部 5 个 provider authority 统一改为 `dev.idroid.panel.custom1.*`，两版可同时安装。
 

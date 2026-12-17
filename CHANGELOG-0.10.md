@@ -1,5 +1,13 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom29（versionCode 975）固件下载界面：两个下载按钮同行左右分布
+
+用户反馈：「下载」和「高速下载(aria2)」两个按钮上下排列占空间，要求放到同一行、靠左右。
+
+- SetupActivity 新增 `buttonRow()`：横向 LinearLayout，两个按钮各 weight=1 等宽、左右贴边（left/right 各留 4dp 间隙）。
+- render 的下载按钮区用 buttonRow 把「下载/继续」与「高速下载(aria2)/继续高速下载」放同一行；aria2 不可用时仍只显示单个主按钮。点击逻辑完全不变。
+- 校验：其余 so/assets 与基底逐字节一致；5 个 authority 仍全为 custom1（共存不回归）；12 JNI 符号一致；签名 `1996…bc47` 不变。
+
 ## 0.10-custom28（versionCode 974）修复与官方版无法共存：全部 provider authority 加 custom1 后缀
 
 用户报错：`INSTALL_FAILED_CONFLICTING_PROVIDER` — `dev.idroid.panel.logs`（in `dev.idroid.panel.custom1`）已被官方版 `dev.idroid.panel` 占用，两个包无法共存。

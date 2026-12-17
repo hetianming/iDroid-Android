@@ -783,7 +783,7 @@ public final class SetupActivity extends Activity {
             button(body, getString(R.string.retry), v -> render());
         } else {
             // [custom] The main button obeys the aria2 default switch; it is OFF normally.
-            button(body, getString(started ? R.string.firmware_resume : R.string.firmware_download), v -> {
+            android.view.View.OnClickListener normalClick = v -> {
                 if (Build.VERSION.SDK_INT >= 33
                         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
@@ -793,11 +793,12 @@ public final class SetupActivity extends Activity {
                 // The last install's failure is acted on now: do not show it beside the download.
                 FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE;
                 main.postDelayed(this::render, 100);
-            });
+            };
+            String normalLabel = getString(started ? R.string.firmware_resume : R.string.firmware_download);
             // [custom] A dedicated aria2 button right in the firmware screen, so aria2 can be
             // called on demand without changing any setting. Always visible when it is available.
             if (Aria2Download.available(this)) {
-                button(body, getString(ariaHave > 0 ? R.string.aria2_resume : R.string.aria2_download), v -> {
+                android.view.View.OnClickListener ariaClick = v -> {
                     if (!Aria2Download.spaceOk(this)) {
                         android.widget.Toast.makeText(this,
                                 getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
@@ -812,8 +813,18 @@ public final class SetupActivity extends Activity {
                     FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING;
                     FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE;
                     main.postDelayed(this::render, 100);
-                });
+                };
+                // [custom] both download buttons on one row, left / right.
+                LinearLayout row = buttonRow(normalLabel, normalClick,
+                        getString(ariaHave > 0 ? R.string.aria2_resume : R.string.aria2_download), ariaClick);
+                LinearLayout.LayoutParams rowLp =
+                        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT);
+                rowLp.topMargin = dp(8);
+                body.addView(row, rowLp);
                 text(body, getString(R.string.aria2_hint), 14, GREY);
+            } else {
+                button(body, normalLabel, normalClick);
             }
         }
         // Whatever the room: where it is too little, this is what frees it.
@@ -949,6 +960,27 @@ public final class SetupActivity extends Activity {
 
     private Button button(LinearLayout parent, String label, View.OnClickListener click) {
         return ui.button(parent, label, click);
+    }
+
+    /**
+     * [custom] Two download buttons on one row, one hugging each side (equal half width).
+     * Ui.button() adds its own WRAP_CONTENT params + margins, so replace them here.
+     */
+    private LinearLayout buttonRow(String leftLabel, View.OnClickListener leftClick,
+                                   String rightLabel, View.OnClickListener rightClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button left = button(row, leftLabel, leftClick);
+        Button right = button(row, rightLabel, rightClick);
+        LinearLayout.LayoutParams lpL =
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lpL.rightMargin = dp(4);
+        left.setLayoutParams(lpL);
+        LinearLayout.LayoutParams lpR =
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lpR.leftMargin = dp(4);
+        right.setLayoutParams(lpR);
+        return row;
     }
 
     private void primary(Button b) {
