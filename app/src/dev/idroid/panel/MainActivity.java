@@ -52,10 +52,12 @@ public final class MainActivity extends Activity {
     private HomeReady homeReady;
     private OrientationLockSync orientationLock;
     private int appliedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
-    // [定制·手动旋转] 手机画面默认锁竖屏，点悬浮按钮才翻横屏（不默认跟传感器转）。
+    // [定制·手动旋转] 手机画面默认锁竖屏，跟随传感器：物理横屏时才弹出悬浮按钮提示翻转。
     private android.widget.ImageView rotateButton;
+    private android.view.OrientationEventListener rotateOrientation;
     private boolean manualLandscape = false;   // 用户点按钮选择的横竖（持久化）
     private boolean manualRotateDevice = false; // 仅手机：watch/mac/pad 走官方方向逻辑
+    private boolean physicalLandscape = false;  // 传感器检测到的物理方向是否横屏
     private DisplayManager displayManager;
     private android.os.PowerManager powerManager;
     private Object thermalListener;
@@ -359,8 +361,9 @@ public final class MainActivity extends Activity {
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
         overlayParams.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
         root.addView(performance, overlayParams);
-        // [定制·手动旋转] 左下角悬浮转向按钮（手机）：半透明黑底圆 + 白色屏幕旋转图标，
-        // 与系统浏览器的一致。默认隐藏，进入 iOS 后显示；点一下在竖/横屏间翻转。
+        // [定制·手动旋转] 左下角悬浮转向按钮（手机）：半透明黑底圆 + 白色屏幕旋转图标。
+        // 跟随传感器：默认隐藏，只有物理方向与当前画面方向不一致（手机横过来/竖回来）时才
+        // 弹出提示用户点击；点一下翻转画面，方向一致后自动隐藏。与系统浏览器交互一致。
         if (manualRotateDevice) {
             rotateButton = new android.widget.ImageView(this);
             rotateButton.setImageResource(R.drawable.ic_rotate_screen);
@@ -378,17 +381,21 @@ public final class MainActivity extends Activity {
             rlp.leftMargin = margin;
             rlp.bottomMargin = margin;
             rotateButton.setAlpha(0.85f);
+            rotateButton.setVisibility(android.view.View.GONE); // 默认隐藏，跟随传感器
             rotateButton.setOnClickListener(v -> toggleManualRotation());
             root.addView(rotateButton, rlp);
-            // 首次进入提示一次这个按钮的用途。
-            if (!getSharedPreferences("rotation", MODE_PRIVATE).getBoolean("hint", false)) {
-                rotateButton.postDelayed(() -> {
-                    if (!isFinishing() && !isDestroyed())
-                        android.widget.Toast.makeText(this, R.string.custom_rotate_first_hint,
-                                android.widget.Toast.LENGTH_LONG).show();
-                }, 2500);
-                getSharedPreferences("rotation", MODE_PRIVATE).edit().putBoolean("hint", true).apply();
-            }
+            // 物理方向传感器：横屏(45°~135° / 225°~315°)时更新提示按钮可见性。
+            rotateOrientation = new android.view.OrientationEventListener(this) {
+                @Override public void onOrientationChanged(int orientation) {
+                    if (orientation == ORIENTATION_UNKNOWN) return;
+                    boolean land = (orientation >= 45 && orientation <= 135)
+                            || (orientation >= 225 && orientation <= 315);
+                    if (land != physicalLandscape) {
+                        physicalLandscape = land;
+                        refreshRotateButton();
+                    }
+                }
+            };
         }
         setContentView(root);
         if (device == Device.PHONE && hasPip(this)) panel.onLayout(this::updatePip);
@@ -918,7 +925,25 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** [定制·手动旋转] 点悬浮按钮：在竖屏/横屏间翻转并记住选择。 */
+    /** [定制·手动旋转] 物理方向与画面方向不一致时才显示提示按钮，一致时隐藏。 */
+    private void refreshRotateButton() {
+        if (rotateButton == null || !manualRotateDevice) return;
+        // physicalLandscape=手机物理横屏；manualLandscape=当前画面是否已翻成横屏。
+        // 两者不一致 → 用户物理横过来(画面还竖)或竖回来(画面还横) → 提示可点击翻转。
+        boolean mismatch = physicalLandscape != manualLandscape;
+        boolean show = mismatch && !isInPictureInPictureMode() && !isFinishing() && !isDestroyed();
+        rotateButton.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+        if (show && !getSharedPreferences("rotation", MODE_PRIVATE).getBoolean("hint", false)) {
+            getSharedPreferences("rotation", MODE_PRIVATE).edit().putBoolean("hint", true).apply();
+            rotateButton.postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed() && rotateButton.getVisibility() == android.view.View.VISIBLE)
+                    android.widget.Toast.makeText(this, R.string.custom_rotate_first_hint,
+                            android.widget.Toast.LENGTH_LONG).show();
+            }, 500);
+        }
+    }
+
+    /** [定制·手动旋转] 点悬浮按钮：在竖屏/横屏间翻转并记住选择；翻转后方向一致，按钮自动隐藏。 */
     private void toggleManualRotation() {
         if (rotateButton == null) return;
         manualLandscape = !manualLandscape;
@@ -930,6 +955,7 @@ public final class MainActivity extends Activity {
         android.widget.Toast.makeText(this,
                 getString(manualLandscape ? R.string.custom_rotate_landscape : R.string.custom_rotate_portrait),
                 android.widget.Toast.LENGTH_SHORT).show();
+        refreshRotateButton(); // 翻转后画面方向=物理方向，按钮自动隐藏
     }
 
     private void syncPerformanceOverlay(boolean inPip) {
@@ -945,8 +971,11 @@ public final class MainActivity extends Activity {
         if (mic != null) mic.focus(!small && resumed && hasWindowFocus());
         if (panel == null) return;
         if (quickActions != null) quickActions.setActive(resumed && !small);
-        // [定制·手动旋转] 画中画小窗里不显示转向按钮，退出后恢复。
-        if (rotateButton != null) rotateButton.setVisibility(small ? android.view.View.GONE : android.view.View.VISIBLE);
+        // [定制·手动旋转] 画中画小窗里不显示转向按钮，退出后按传感器状态恢复。
+        if (rotateButton != null) {
+            if (small) rotateButton.setVisibility(android.view.View.GONE);
+            else refreshRotateButton();
+        }
         // The panel and audio stay connected until onStop. Release capture while minimized.
         if (small) {
             if (bootHelp != null) bootHelp.hide();
@@ -1025,6 +1054,8 @@ public final class MainActivity extends Activity {
         applyPanelBrightness();
         applyImmersiveMode();
         syncPerformanceOverlay(isInPictureInPictureMode());
+        // [定制·手动旋转] 前台时启用物理方向监听，按需弹出转向按钮。
+        if (rotateOrientation != null) rotateOrientation.enable();
     }
 
     @Override
@@ -1043,6 +1074,8 @@ public final class MainActivity extends Activity {
         View decor = getWindow().peekDecorView();
         if (decor != null) decor.removeCallbacks(reapplyImmersive);
         if (mic != null) mic.focus(false);
+        // [定制·手动旋转] 退后台停掉物理方向监听，省电并避免误触发。
+        if (rotateOrientation != null) rotateOrientation.disable();
         pendingQuickActions = false;
         if (quickActions != null) quickActions.setActive(false);
         super.onPause();

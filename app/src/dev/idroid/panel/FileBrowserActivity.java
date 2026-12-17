@@ -160,26 +160,6 @@ public final class FileBrowserActivity extends Activity {
         scroll.addView(list, new LinearLayout.LayoutParams(-1, -2));
         rootView.addView(scroll, new LinearLayout.LayoutParams(-1, -1, 1f));
 
-        // [系统文件选择] 无 root / scoped storage 下内建管理器读不到外部下载的文件，
-        // 提供系统文件选择器入口（content Uri，无需权限，能选任意来源）。
-        TextView systemPick = new TextView(this);
-        systemPick.setText(getString(R.string.custom_open_system));
-        systemPick.setTextColor(BLUE);
-        systemPick.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        systemPick.setGravity(Gravity.CENTER);
-        systemPick.setPadding(dp(12), dp(12), dp(12), dp(4));
-        systemPick.setOnClickListener(v -> openSystemPicker());
-        rootView.addView(systemPick, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView tip = new TextView(this);
-        tip.setText(getString(R.string.custom_tip_files, filter.toUpperCase(Locale.ROOT)) + "\n"
-                + getString(R.string.custom_open_system_hint));
-        tip.setTextColor(SECONDARY);
-        tip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        tip.setGravity(Gravity.CENTER);
-        tip.setPadding(0, dp(4), 0, dp(14));
-        rootView.addView(tip, new LinearLayout.LayoutParams(-1, -2));
-
         setContentView(rootView);
 
         // [闪退修复] 绝不在这里改 MANAGE_EXTERNAL_STORAGE：Android 12+ 会因权限状态变化
