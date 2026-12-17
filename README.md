@@ -6,13 +6,19 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom35 · 无 ROOT 也能用内建文件管理器选固件）
+## 本次更新（正式版 / 0.10-custom36 · 画面不再默认跟传感器转，加悬浮旋转按钮）
 
-> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 981。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 982。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
-- **无 ROOT 设备也能读 /sdcard 固件**：参考 `hetianming/Linux-Dsu`，内建文件管理器在无 ROOT 且未授予「所有文件访问」时，显示引导卡片并跳系统设置页开启权限（`ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`），返回后自动刷新；授权后用 Java `File` API 正常列出 IPSW/IPA 并安装。**ROOT 设备的本地固件安装（custom34 已解决）一行未动**，全部定制保留。
+- **手动旋转屏幕**：进入 iOS 后画面默认固定竖屏，不再随手机自动横竖转；屏幕左下角新增一个圆形转向按钮（与系统浏览器同款），点一下才翻转到横屏、再点回竖屏，横屏下仍可跟随物理左右转。方向会记住，画中画中自动隐藏。仅手机模式生效，watch/Mac/平板及官方方向锁逻辑不变。
 
-## 上一次更新（正式版 / 0.10-custom34 · 真正修复 ROOT 设备本地 IPSW 安装，保留内建文件管理器）
+## 上一次更新（正式版 / 0.10-custom35 · 无 ROOT 也能用内建文件管理器选固件）
+
+> versionCode 981。
+
+- 参考 `hetianming/Linux-Dsu`，无 ROOT 且未授予「所有文件访问」时，内建文件管理器显示引导卡片跳系统设置页授权，返回后自动刷新；授权后用 Java `File` API 列出 IPSW/IPA 并安装。ROOT 设备的本地固件安装（custom34 已解决）一行未动。
+
+## 更早（正式版 / 0.10-custom34 · 真正修复 ROOT 设备本地 IPSW 安装，保留内建文件管理器）
 
 > versionCode 980。
 

@@ -52,6 +52,10 @@ public final class MainActivity extends Activity {
     private HomeReady homeReady;
     private OrientationLockSync orientationLock;
     private int appliedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    // [定制·手动旋转] 手机画面默认锁竖屏，点悬浮按钮才翻横屏（不默认跟传感器转）。
+    private android.widget.ImageView rotateButton;
+    private boolean manualLandscape = false;   // 用户点按钮选择的横竖（持久化）
+    private boolean manualRotateDevice = false; // 仅手机：watch/mac/pad 走官方方向逻辑
     private DisplayManager displayManager;
     private android.os.PowerManager powerManager;
     private Object thermalListener;
@@ -306,6 +310,9 @@ public final class MainActivity extends Activity {
         Device device = Device.current(this);
         watch = device == Device.WATCH;
         mac = device == Device.MAC;
+        // [定制·手动旋转] 仅手机启用：读取上次点按钮选择的横竖方向。
+        manualRotateDevice = device == Device.PHONE;
+        manualLandscape = getSharedPreferences("rotation", MODE_PRIVATE).getBoolean("landscape", false);
         lastDensityDpi = getResources().getConfiguration().densityDpi;
         if (mac) {
             syncMacDisplay();
@@ -352,6 +359,37 @@ public final class MainActivity extends Activity {
                 android.widget.FrameLayout.LayoutParams.WRAP_CONTENT);
         overlayParams.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
         root.addView(performance, overlayParams);
+        // [定制·手动旋转] 左下角悬浮转向按钮（手机）：半透明黑底圆 + 白色屏幕旋转图标，
+        // 与系统浏览器的一致。默认隐藏，进入 iOS 后显示；点一下在竖/横屏间翻转。
+        if (manualRotateDevice) {
+            rotateButton = new android.widget.ImageView(this);
+            rotateButton.setImageResource(R.drawable.ic_rotate_screen);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            bg.setColor(0x99000000);
+            rotateButton.setBackground(bg);
+            int pad = Math.round(13 * getResources().getDisplayMetrics().density);
+            rotateButton.setPadding(pad, pad, pad, pad);
+            int size = Math.round(52 * getResources().getDisplayMetrics().density);
+            android.widget.FrameLayout.LayoutParams rlp =
+                    new android.widget.FrameLayout.LayoutParams(size, size);
+            rlp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
+            int margin = Math.round(20 * getResources().getDisplayMetrics().density);
+            rlp.leftMargin = margin;
+            rlp.bottomMargin = margin;
+            rotateButton.setAlpha(0.85f);
+            rotateButton.setOnClickListener(v -> toggleManualRotation());
+            root.addView(rotateButton, rlp);
+            // 首次进入提示一次这个按钮的用途。
+            if (!getSharedPreferences("rotation", MODE_PRIVATE).getBoolean("hint", false)) {
+                rotateButton.postDelayed(() -> {
+                    if (!isFinishing() && !isDestroyed())
+                        android.widget.Toast.makeText(this, R.string.custom_rotate_first_hint,
+                                android.widget.Toast.LENGTH_LONG).show();
+                }, 2500);
+                getSharedPreferences("rotation", MODE_PRIVATE).edit().putBoolean("hint", true).apply();
+            }
+        }
         setContentView(root);
         if (device == Device.PHONE && hasPip(this)) panel.onLayout(this::updatePip);
         if (Build.VERSION.SDK_INT >= 30) installImmersiveInsetsListener();
@@ -864,11 +902,34 @@ public final class MainActivity extends Activity {
 
     private void applyRequestedOrientation(int orientation) {
         if (watch || mac || isFinishing() || isDestroyed() || isInPictureInPictureMode()) return;
+        // [定制·手动旋转] 手机不再默认跟传感器转：由悬浮按钮的用户选择决定方向。
+        // 竖屏固定 PORTRAIT；横屏用 SENSOR_LANDSCAPE（横屏状态下仍可跟随物理左右转）。
+        // 客体 iOS 的画面方向由 Android Display 旋转自动同步（PanelView.syncRotation），
+        // 因此这里改 Activity 方向即可让画面与系统方向一起正确翻转。
+        if (manualRotateDevice) {
+            orientation = manualLandscape
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        }
         if (orientation != appliedOrientation) {
             appliedOrientation = orientation;
             panel.setPortraitLocked(orientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             setRequestedOrientation(orientation);
         }
+    }
+
+    /** [定制·手动旋转] 点悬浮按钮：在竖屏/横屏间翻转并记住选择。 */
+    private void toggleManualRotation() {
+        if (rotateButton == null) return;
+        manualLandscape = !manualLandscape;
+        getSharedPreferences("rotation", MODE_PRIVATE).edit()
+                .putBoolean("landscape", manualLandscape).apply();
+        applyRequestedOrientation(manualLandscape
+                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        android.widget.Toast.makeText(this,
+                getString(manualLandscape ? R.string.custom_rotate_landscape : R.string.custom_rotate_portrait),
+                android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void syncPerformanceOverlay(boolean inPip) {
@@ -884,6 +945,8 @@ public final class MainActivity extends Activity {
         if (mic != null) mic.focus(!small && resumed && hasWindowFocus());
         if (panel == null) return;
         if (quickActions != null) quickActions.setActive(resumed && !small);
+        // [定制·手动旋转] 画中画小窗里不显示转向按钮，退出后恢复。
+        if (rotateButton != null) rotateButton.setVisibility(small ? android.view.View.GONE : android.view.View.VISIBLE);
         // The panel and audio stay connected until onStop. Release capture while minimized.
         if (small) {
             if (bootHelp != null) bootHelp.hide();

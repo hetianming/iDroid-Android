@@ -1,5 +1,14 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom36（versionCode 982）画面不再默认跟传感器转：加左下角悬浮旋转按钮，点一下才翻转
+
+用户反馈：进入 iOS 后画面默认跟着传感器自动横竖转，希望像系统浏览器那样——默认固定竖屏、屏幕左下角给一个圆形转向图标，用户主动点它才翻转。参考用户提供的录屏（浏览器左下角半透明黑底 + 白色「手机+环形箭头」旋转按钮）实现。
+
+- **方向控制（仅手机）**：在 `MainActivity.applyRequestedOrientation()` 最终出口，手机模式不再采用官方 `FULL_SENSOR/FULL_USER`（跟传感器转）的计算结果，改为由用户按钮选择决定——竖屏固定 `PORTRAIT`，横屏用 `SENSOR_LANDSCAPE`（横屏下仍可跟随物理左右转）。客体 iOS 画面方向本就跟随 Android Display 旋转自动同步（`PanelView.syncRotation` → `setDisplayQuarterTurns`），故改 Activity 方向即可让画面与系统方向一起正确翻转。方向选择持久化（`rotation` prefs），重启后保持。
+- **悬浮旋转按钮**：手机模式在画面左下角加圆形半透明黑底 + 白色 `ic_rotate_screen`（手机+环形箭头）图标，与系统浏览器一致；点一下在竖屏/横屏间翻转并 Toast 提示当前方向；首次进入提示一次按钮用途；画中画小窗中隐藏，退出后恢复。
+- **不动的部分**：watch / Mac / 平板继续走官方方向逻辑；官方 `OrientationLockSync` 状态机、方向锁文件同步、resync 逻辑全部保留不改；custom35 的无 root「所有文件访问」引导、root 本地安装、隐藏文件、aria2、黑边裁剪、双开 authority 等全部保留。
+- 校验：除 `libidroidpanel.so` / `libaria2c.so` 外其余 so/assets 与基底逐字节一致；旋转按钮逻辑、图标资源、新字符串均编入最终包；签名 `1996…bc47` 不变，可覆盖安装。
+
 ## 0.10-custom35（versionCode 981）无 ROOT 也能用内建文件管理器选固件：补上「所有文件访问」授权引导
 
 用户反馈 custom34 已解决 **ROOT 设备的本地固件安装**；本次参考 `hetianming/Linux-Dsu` 的做法，补齐**无 ROOT 设备**读取 /sdcard 文件的能力。**ROOT 路径一行未动**（`listViaRoot` / `RootShell` / manifest 权限声明 / `FirmwareInstall` / `SetupActivity` 全部保持 custom34 原样）。
