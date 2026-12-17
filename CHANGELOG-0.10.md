@@ -1,5 +1,20 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom28（versionCode 974）修复与官方版无法共存：全部 provider authority 加 custom1 后缀
+
+用户报错：`INSTALL_FAILED_CONFLICTING_PROVIDER` — `dev.idroid.panel.logs`（in `dev.idroid.panel.custom1`）已被官方版 `dev.idroid.panel` 占用，两个包无法共存。
+
+根因：跟随官方 0.10 更新时，Manifest 的 provider `android:authorities` 被覆盖回官方值，而双开要求包名和所有**全局唯一标识**都必须与官方不同。authority 是设备全局唯一的，两个包声明同名 authority 即安装冲突。
+
+修复：把全部 5 个 provider authority 统一加 `custom1` 后缀（与包名 `dev.idroid.panel.custom1` 一致），并同步 Java 常量：
+- `LogProvider`: `dev.idroid.panel.logs` → `dev.idroid.panel.custom1.logs`
+- `PrivilegeBinderProvider`: `dev.idroid.panel.privilege` → `dev.idroid.panel.custom1.privilege`（Manifest + Java `AUTHORITY` 常量）
+- `ShizukuProvider`: `dev.idroid.panel.shizuku` → `dev.idroid.panel.custom1.shizuku`（rikka 库按包名自动解析，无需改 Java）
+- `IosFiles`: `dev.idroid.panel.files` → `dev.idroid.panel.custom1.files`
+- `UpdateFileProvider`: 原本已是 `custom1.updateprovider`，无需动。
+
+aapt2 dump 验证编译产物 5 个 authority 全部含 custom1、无裸官方值残留。无自定义 permission、无 sharedUserId 其它冲突项。校验：其余 so/assets 与基底逐字节一致，12 JNI 符号一致，签名 `1996…bc47` 不变。
+
 ## 0.10-custom27（versionCode 973）移除桌面图标长按的「设置」快捷方式入口
 
 用户诉求：桌面图标长按弹出的「设置」入口本就进不了设置界面，且首页已有设置入口，用不到图标那个 —— 要求**去掉**该入口（此前 custom26 误修为「修复指向」，方向反了，本次纠正为移除）。

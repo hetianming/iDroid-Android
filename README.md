@@ -6,9 +6,15 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom27 · 移除桌面图标长按的「设置」快捷方式入口）
+## 本次更新（正式版 / 0.10-custom28 · 修复与官方版安装冲突，双开共存）
 
-> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 973。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 974。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+
+- **修复与官方版共存**：官方版和定制版曾因 provider authority 同名（`dev.idroid.panel.logs` 等）报 `INSTALL_FAILED_CONFLICTING_PROVIDER` 无法共存。已把全部 5 个 provider authority 统一改为 `dev.idroid.panel.custom1.*`，两版可同时安装。
+
+## 上一次更新（正式版 / 0.10-custom27 · 移除桌面图标长按的「设置」快捷方式入口）
+
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 973。
 
 - **去掉图标设置入口**：桌面图标长按弹出的「设置」快捷方式本就进不了设置界面，首页已有设置入口即可，故移除 launcher 上的 `android.app.shortcuts` 挂载，长按图标只剩系统默认菜单。（custom26 曾误「修复指向」，本次纠正为直接移除。）
 
