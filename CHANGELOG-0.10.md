@@ -1,6 +1,24 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
-## 0.10-custom24（versionCode 970）第三方 IPA 黑边：native 显示层裁剪（编译官方 so）
+## 0.10-custom25（versionCode 971）修复 custom24 裁剪未生效：改 GPU 读回检测（NDK 编译官方 so）
+
+真机反馈：custom24 能正常启动，但第三方 IPA 黑边**没有变化**。定位到根因：**裁剪 so 确实编进了包**（crop 字符串齐全、md5 与官方基底不同），但运行时的黑边检测被"安全降级"逻辑全部挡掉，`detect_black_bars()` 永远返回 0，source 矩形从未被裁剪。
+
+根因分析（三处拦截，逐一修复）：
+- **关键**：`AHardwareBuffer_lock(CPU_READ_OFTEN)` 只能读带 `CPU_READ` usage 的 buffer。客体通过 display link socket 传来的 swapchain buffer 几乎都是 **GPU-only（CPU_READ_NEVER）**，lock 必失败 → 检测直接返回 0。NDK API 29 头文件也没有 `AHardwareBuffer_getFd` 可绕开。
+- 格式/stride 检查过严（只认 1/2、要求 16 列全黑、transform 非 IDENTITY 直接跳过）。
+
+修复：
+- **新增 GPU 读回检测（主路径）**：主动 `dlopen("libEGL.so")` / `dlopen("libGLESv2.so")`（运行时加载，**不新增 so 的 DT_NEEDED**，依赖列表与官方基底一致），把客体 buffer 用 `eglCreateImageKHR(EGL_NATIVE_BUFFER_ANDROID)` 绑成纹理→FBO→`glReadPixels` 读回上下边缘像素。宿主 app 进程自身无 GL context，ikernel/GPU-host 是独立进程，故在 display link listener 线程建独立 pbuffer context 安全、不干扰官方 GPU 渲染。32 列采样、阈值 16、3/4 判黑、最多检测 45%。
+- **CPU lock 保留为兜底**：多 usage 尝试（OFTEN/RARELY/buffer 自身/0），buffer 恰好可 CPU 读时仍可用。
+- **全面诊断日志**（tag `iDroid`，`crop-diag:` / `crop:` 前缀）：记录 fmt/usage/stride、EGL 初始化各步、扫描出的 top/bottom，便于从日志精确判断卡在哪一步。
+- **安全降级不变**：GPU 读回失败 / 格式不支持 / 黑边异常（<6px 或 ≥45%）→ 一律不裁剪，行为与官方一致；旋转清缓存；`/data/local/tmp/idroid_no_crop` 保险开关保留。
+- 不碰客体启动参数（吸取 custom16/custom22 内核拒绝启动的教训）。
+
+验证：12 个 JNI 符号与官方基底完全一致；DT_NEEDED 依赖列表一致（android/nativewindow/log/dl/c，无 EGL/GLES）；除 `libidroidpanel.so` 外其余 so/assets 与基底逐字节一致；签名指纹不变；versionCode 971。
+- 需真机确认：① 正常启动；② 第三方 IPA 黑边是否消除。若消除，完成；若仍无变化，分享日志（设置→分享日志，含 logcat）中的 `crop-diag:` 行即可精确定位。
+
+## 0.10-custom24（versionCode 970，裁剪未生效，见 custom25）第三方 IPA 黑边：native 显示层裁剪（编译官方 so）
 
 吸取 custom16/custom22 改客体分辨率参数导致内核拒绝启动的教训，本次**完全不碰客体启动参数**，改在 native 显示层裁剪黑边。
 

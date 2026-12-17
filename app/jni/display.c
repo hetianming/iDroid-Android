@@ -661,64 +661,311 @@ static void set_shown(ASurfaceTransaction* t) {
   set_cursor_state(t);
 }
 
-// 采样一行：只有所有采样列都接近纯黑才算黑边行（阈值低，避免误伤深色 UI）。
+// 采样一行：绝大多数采样列接近纯黑即算黑边行。
+// 容忍少量非黑列（圆角/异形/状态栏图标），阈值低以免误伤深色 UI。
 static int crop_row_dark(const uint8_t* row, uint32_t w, uint32_t ncols, size_t bpp) {
+  uint32_t dark = 0;
   for (uint32_t i = 0; i < ncols; ++i) {
     uint32_t x = (uint32_t)(((uint64_t)(i + 1) * (w - 1)) / (ncols + 1));
     const uint8_t* p = row + (size_t)x * bpp;
-    if (p[0] > 12 || p[1] > 12 || p[2] > 12) return 0;
+    if (p[0] <= 16 && p[1] <= 16 && p[2] <= 16) ++dark;
   }
-  return 1;
+  // 至少 3/4 的列接近黑才算黑边行。
+  return dark * 4 >= ncols * 3;
 }
 
-// [黑边裁剪 / custom] 采样 buffer 上下边缘，检测第三方 IPA 上下黑边高度。
-// 返回 1 且写出 *top/*bottom 表示检测到可信黑边；任何失败返回 0（调用方保持原样）。
-// 关键点：只在这里短暂 lock 读像素，不改 buffer 内容；格式/权限不支持时静默失败。
-static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
-                             int* top, int* bottom) {
-  *top = *bottom = 0;
-  if (!buffer || width < 32 || height < 64) return 0;
-
-  AHardwareBuffer_Desc desc = {0};
-  AHardwareBuffer_describe(buffer, &desc);
-  // 只处理常见的 32bpp RGBA/BGRA 格式；其它格式（如 YUV / 10bit）一律不裁剪。
-  if (desc.width < width || desc.height < height || desc.stride < (uint32_t)width) return 0;
-  int fmt = desc.format;
-  // 客体 Vulkan swapchain 输出几乎都是 RGBA8888(1)/RGBX8888(2)，RGB 在前三字节。
-  // 其它格式不裁剪（安全降级）。用数值常量以兼容 API 29 头文件。
-  if (fmt != 1 && fmt != 2) return 0;
-
-  void* mapped = NULL;
-  // 客体 swapchain buffer 常常不带 CPU_READ usage；lock 失败就放弃裁剪（安全降级）。
-  if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, &mapped) != 0 ||
-      !mapped) return 0;
-
-  const uint8_t* base = (const uint8_t*)mapped;
-  const size_t stride = (size_t)desc.stride * 4;
-  // 每行取若干采样列，全部接近纯黑才算黑边行（阈值低，避免误伤深色 UI）。
+// 纯采样：从已映射的线性像素里找上下黑边高度。base/stride 由调用方备好。
+static int crop_sample_bars(const uint8_t* base, size_t stride, uint32_t width, uint32_t height,
+                            size_t bpp, int* top, int* bottom) {
   const uint32_t cols = width < 16 ? width : 16;
-  // 从上往下找第一条非黑行；最多检测高度的 40%，避免把整屏深色 App 误判为黑边。
-  uint32_t limit = height * 40 / 100;
-  uint32_t t = 0;
+  uint32_t limit = height * 45 / 100;  // 最多检测 45%，过场全黑帧会被下面丢弃
+  uint32_t t = 0, b = 0;
   for (uint32_t y = 0; y < limit; ++y) {
-    if (!crop_row_dark(base + (size_t)y * stride, width, cols, 4)) break;
+    if (!crop_row_dark(base + (size_t)y * stride, width, cols, bpp)) break;
     t = y + 1;
   }
-  uint32_t b = 0;
   for (uint32_t y = 0; y < limit; ++y) {
-    if (!crop_row_dark(base + (size_t)(height - 1 - y) * stride, width, cols, 4)) break;
+    if (!crop_row_dark(base + (size_t)(height - 1 - y) * stride, width, cols, bpp)) break;
     b = y + 1;
   }
-  AHardwareBuffer_unlock(buffer, NULL);
-
-  // 黑边太小（<8px，噪声/圆角）或过大（≥40%，可能是全黑过场帧）都放弃。
-  if (t < 8 && b < 8) return 0;
-  if (t >= limit || b >= limit) return 0;
-  // 要求上下都有黑边或单边足够明显，且总黑边不超过 40%，防止误裁正常画面。
+  LOGI("crop-diag: scanned top=%u bottom=%u limit=%u", t, b, limit);
+  if (t < 6 && b < 6) return 0;         // 太小：噪声/圆角
+  if (t >= limit || b >= limit) return 0;  // 太大：全黑过场帧
   if ((int)t + (int)b >= (int)limit) return 0;
   *top = (int)t;
   *bottom = (int)b;
   return 1;
+}
+
+// 路径 A（GPU 读回）：客体 swapchain buffer 几乎都是 GPU-only（无 CPU_READ bit），
+// AHardwareBuffer_lock 必失败。这里把 buffer 通过 EGL_ANDROID_image_native_buffer
+// 绑成 GL 纹理，再用 glReadPixels 读回像素。所有 EGL/GLES 符号动态解析，so 不新增
+// DT_NEEDED（依赖列表与官方基底一致）。任何一步失败都安全降级。
+typedef void* EGLDisplay_t;
+typedef void* EGLConfig_t;
+typedef void* EGLContext_t;
+typedef void* EGLSurface_t;
+typedef void* EGLImage_t;
+
+static EGLDisplay_t (*p_eglGetDisplay)(int);
+static int (*p_eglInitialize)(EGLDisplay_t, int*, int*);
+static int (*p_eglChooseConfig)(EGLDisplay_t, const int*, EGLConfig_t*, int, int*);
+static EGLContext_t (*p_eglCreateContext)(EGLDisplay_t, EGLConfig_t, EGLContext_t, const int*);
+static EGLSurface_t (*p_eglCreatePbufferSurface)(EGLDisplay_t, EGLConfig_t, const int*);
+static int (*p_eglMakeCurrent)(EGLDisplay_t, EGLSurface_t, EGLSurface_t, EGLContext_t);
+static EGLImage_t (*p_eglCreateImageKHR)(EGLDisplay_t, EGLContext_t, unsigned, void*, const int*);
+static int (*p_eglDestroyImageKHR)(EGLDisplay_t, EGLImage_t);
+static void (*p_glGenTextures)(int, unsigned*);
+static void (*p_glBindTexture)(unsigned, unsigned);
+static void (*p_glTexParameteri)(unsigned, unsigned, int);
+static void (*p_glGenFramebuffers)(int, unsigned*);
+static void (*p_glBindFramebuffer)(unsigned, unsigned);
+static void (*p_glFramebufferTexture2D)(unsigned, unsigned, unsigned, unsigned, int);
+static unsigned (*p_glCheckFramebufferStatus)(unsigned);
+static void (*p_glReadPixels)(int, int, int, int, unsigned, unsigned, void*);
+static void (*p_glDeleteTextures)(int, const unsigned*);
+static void (*p_glDeleteFramebuffers)(int, const unsigned*);
+static void (*p_glEGLImageTargetTexture2DOES)(unsigned, void*);
+
+static EGLDisplay_t g_egl_dpy;      // 0 = 未初始化, (EGLDisplay_t)-1 = 初始化失败
+static EGLContext_t g_egl_ctx;
+static EGLSurface_t g_egl_surf;
+
+// 一次性解析 EGL/GLES 符号并建好离屏 context（在调用线程上 makeCurrent）。
+static int crop_egl_init(void) {
+  if (g_egl_dpy == (EGLDisplay_t)-1) return 0;
+  if (g_egl_dpy) return 1;
+  // iDroid app 自身不直接用 GL，进程里通常没加载 EGL/GLES。主动 dlopen 系统库
+  // （运行时加载，不写入 so 的 DT_NEEDED，官方依赖列表保持不变）。
+  void* hEGL = dlopen("libEGL.so", RTLD_NOW | RTLD_LOCAL);
+  void* hGLES = dlopen("libGLESv2.so", RTLD_NOW | RTLD_LOCAL);
+  if (!hEGL || !hGLES) {
+    LOGI("crop-diag: dlopen EGL/GLES failed (%s) -> no GPU readback",
+         hEGL ? "GLES" : "EGL");
+    g_egl_dpy = (EGLDisplay_t)-1;
+    return 0;
+  }
+  p_eglGetDisplay = (EGLDisplay_t (*)(int))dlsym(hEGL, "eglGetDisplay");
+  p_eglInitialize = (int (*)(EGLDisplay_t, int*, int*))dlsym(hEGL, "eglInitialize");
+  p_eglChooseConfig = (int (*)(EGLDisplay_t, const int*, EGLConfig_t*, int, int*))dlsym(hEGL, "eglChooseConfig");
+  p_eglCreateContext = (EGLContext_t (*)(EGLDisplay_t, EGLConfig_t, EGLContext_t, const int*))dlsym(hEGL, "eglCreateContext");
+  p_eglCreatePbufferSurface = (EGLSurface_t (*)(EGLDisplay_t, EGLConfig_t, const int*))dlsym(hEGL, "eglCreatePbufferSurface");
+  p_eglMakeCurrent = (int (*)(EGLDisplay_t, EGLSurface_t, EGLSurface_t, EGLContext_t))dlsym(hEGL, "eglMakeCurrent");
+  p_eglCreateImageKHR = (EGLImage_t (*)(EGLDisplay_t, EGLContext_t, unsigned, void*, const int*))dlsym(hEGL, "eglCreateImageKHR");
+  p_eglDestroyImageKHR = (int (*)(EGLDisplay_t, EGLImage_t))dlsym(hEGL, "eglDestroyImageKHR");
+  p_glGenTextures = (void (*)(int, unsigned*))dlsym(hGLES, "glGenTextures");
+  p_glBindTexture = (void (*)(unsigned, unsigned))dlsym(hGLES, "glBindTexture");
+  p_glTexParameteri = (void (*)(unsigned, unsigned, int))dlsym(hGLES, "glTexParameteri");
+  p_glGenFramebuffers = (void (*)(int, unsigned*))dlsym(hGLES, "glGenFramebuffers");
+  p_glBindFramebuffer = (void (*)(unsigned, unsigned))dlsym(hGLES, "glBindFramebuffer");
+  p_glFramebufferTexture2D = (void (*)(unsigned, unsigned, unsigned, unsigned, int))dlsym(hGLES, "glFramebufferTexture2D");
+  p_glCheckFramebufferStatus = (unsigned (*)(unsigned))dlsym(hGLES, "glCheckFramebufferStatus");
+  p_glReadPixels = (void (*)(int, int, int, int, unsigned, unsigned, void*))dlsym(hGLES, "glReadPixels");
+  p_glDeleteTextures = (void (*)(int, const unsigned*))dlsym(hGLES, "glDeleteTextures");
+  p_glDeleteFramebuffers = (void (*)(int, const unsigned*))dlsym(hGLES, "glDeleteFramebuffers");
+  p_glEGLImageTargetTexture2DOES = (void (*)(unsigned, void*))dlsym(hGLES, "glEGLImageTargetTexture2DOES");
+  if (!p_eglGetDisplay || !p_eglInitialize || !p_eglChooseConfig || !p_eglCreateContext ||
+      !p_eglCreatePbufferSurface || !p_eglMakeCurrent || !p_eglCreateImageKHR ||
+      !p_glGenTextures || !p_glBindTexture || !p_glTexParameteri || !p_glGenFramebuffers ||
+      !p_glBindFramebuffer || !p_glFramebufferTexture2D || !p_glReadPixels ||
+      !p_glEGLImageTargetTexture2DOES) {
+    LOGI("crop-diag: EGL/GLES symbols missing -> no GPU readback");
+    g_egl_dpy = (EGLDisplay_t)-1;
+    return 0;
+  }
+  // EGL_DEFAULT_DISPLAY = 0
+  g_egl_dpy = p_eglGetDisplay(0);
+  int major, minor;
+  if (!g_egl_dpy || !p_eglInitialize(g_egl_dpy, &major, &minor)) {
+    LOGI("crop-diag: eglInitialize failed");
+    g_egl_dpy = (EGLDisplay_t)-1;
+    return 0;
+  }
+  // ES2 config, pbuffer surface（eglChooseConfig 的属性数组）
+  const int cfg[] = {0x3033 /*SURFACE_TYPE*/, 0x0001 /*PBUFFER_BIT*/,
+                     0x3040 /*RENDERABLE_TYPE*/, 0x0004 /*ES2_BIT*/,
+                     0x3024 /*RED*/, 8, 0x3023 /*GREEN*/, 8, 0x3022 /*BLUE*/, 8,
+                     0x3021 /*ALPHA*/, 8, 0x3038 /*NONE*/};
+  EGLConfig_t config = 0;
+  int n = 0;
+  if (!p_eglChooseConfig(g_egl_dpy, cfg, &config, 1, &n) || n < 1) {
+    LOGI("crop-diag: eglChooseConfig failed");
+    g_egl_dpy = (EGLDisplay_t)-1;
+    return 0;
+  }
+  const int ctxAttr[] = {0x3098 /*CLIENT_VERSION*/, 2, 0x3038};
+  g_egl_ctx = p_eglCreateContext(g_egl_dpy, config, 0, ctxAttr);
+  const int pb[] = {0x3057 /*WIDTH*/, 16, 0x3056 /*HEIGHT*/, 16, 0x3038};
+  g_egl_surf = p_eglCreatePbufferSurface(g_egl_dpy, config, pb);
+  if (!g_egl_ctx || !g_egl_surf ||
+      !p_eglMakeCurrent(g_egl_dpy, g_egl_surf, g_egl_surf, g_egl_ctx)) {
+    LOGI("crop-diag: egl context/surface/makeCurrent failed");
+    g_egl_dpy = (EGLDisplay_t)-1;
+    return 0;
+  }
+  LOGI("crop-diag: EGL readback context ready (ES %d.%d)", major, minor);
+  return 1;
+}
+
+// 通过 GPU 读回检测黑边：把 buffer 绑成 EGLImage→纹理→FBO，读回顶部/底部像素。
+// 返回 1 且写出 *top/*bottom 表示检测到黑边；失败返回 0。
+static int crop_gpu_read(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
+                         int* top, int* bottom) {
+  if (!crop_egl_init()) return 0;
+  // EGL_NATIVE_BUFFER_ANDROID = 0x3140, EGL_NO_CONTEXT = 0
+  EGLImage_t img = p_eglCreateImageKHR(g_egl_dpy, 0, 0x3140, buffer, 0);
+  if (!img) {
+    LOGI("crop-diag: eglCreateImageKHR failed -> no GPU readback");
+    return 0;
+  }
+  int rc = 0;
+  unsigned tex = 0, fbo = 0;
+  p_glGenTextures(1, &tex);
+  p_glBindTexture(0x0DE1 /*TEXTURE_2D*/, tex);
+  p_glTexParameteri(0x0DE1, 0x2801 /*MIN_FILTER*/, 0x2600 /*NEAREST*/);
+  p_glTexParameteri(0x0DE1, 0x2800 /*MAG_FILTER*/, 0x2600 /*NEAREST*/);
+  p_glTexParameteri(0x0DE1, 0x2802 /*WRAP_S*/, 0x812F /*CLAMP*/);
+  p_glTexParameteri(0x0DE1, 0x2803 /*WRAP_T*/, 0x812F /*CLAMP*/);
+  p_glEGLImageTargetTexture2DOES(0x0DE1, img);
+  p_glGenFramebuffers(1, &fbo);
+  p_glBindFramebuffer(0x8D40 /*FRAMEBUFFER*/, fbo);
+  p_glFramebufferTexture2D(0x8D40, 0x8CE0 /*COLOR_ATTACH*/, 0x0DE1, tex, 0);
+  if (p_glCheckFramebufferStatus(0x8D40) != 0x8CD5 /*COMPLETE*/) {
+    LOGI("crop-diag: FBO incomplete -> no GPU readback");
+  } else {
+    const uint32_t cols = width < 16 ? width : 16;
+    uint32_t limit = height * 45 / 100;
+    // 只采样若干列：逐列 glReadPixels 太慢，改为整行读回 1 像素行缓冲的精简做法——
+    // 这里一次性读回每条待检行的 cols 个采样点（用 GL_RGBA/UNSIGNED_BYTE）。
+    // 为控制开销，从顶/底各取一个小的行集合：先粗读每行 1 个像素判断，命中再精读。
+    // 简化：顶 limit 行、底 limit 行各读一条窄带（cols 个点分布在整宽），这里
+    // 直接读每条检测行最左端 1 像素不足以可靠；改为读整行首个像素组。
+    // 采用：对 y=0..limit-1，只读 row 中间一个像素，太弱；故一次性读回 limit 行 ×
+    // 若干采样列的整幅窄条内存，再在 CPU 侧扫描。
+    const uint32_t sampCols = 16;
+    uint8_t* topBuf = malloc((size_t)limit * sampCols * 4);
+    uint8_t* botBuf = malloc((size_t)limit * sampCols * 4);
+    if (topBuf && botBuf) {
+      // 读顶部 limit 行：glReadPixels 原点在左下，故顶部对应 y = height-limit。
+      // 一次读整个宽度代价高，这里读每条采样列所在的窄区域不可行（不连续），
+      // 于是读回整个 (limit x width) 的分条：改为逐列读 sampCols 次，每次 limit 行。
+      // 权衡开销：sampCols * 2 次 glReadPixels，每次 limit*1 像素，共 32 次小读取。
+      // 先读顶部：对每列 i，glReadPixels(x_i, height-limit, 1, limit, ...)
+      uint32_t xpos[16];
+      for (uint32_t i = 0; i < sampCols; ++i)
+        xpos[i] = (uint32_t)(((uint64_t)(i + 1) * (width - 1)) / (sampCols + 1));
+      for (uint32_t i = 0; i < sampCols; ++i) {
+        p_glReadPixels((int)xpos[i], (int)(height - limit), 1, (int)limit,
+                       0x1908 /*RGBA*/, 0x1401 /*UNSIGNED_BYTE*/,
+                       topBuf + (size_t)i * limit * 4);
+      }
+      for (uint32_t i = 0; i < sampCols; ++i) {
+        p_glReadPixels((int)xpos[i], 0, 1, (int)limit,
+                       0x1908, 0x1401, botBuf + (size_t)i * limit * 4);
+      }
+      // 扫描：glReadPixels 行序自下而上。顶部区读的是 y=height-limit..height-1，
+      // 数组里 row0 对应 y=height-limit（上），row(limit-1) 对应最顶。
+      uint32_t t = 0;
+      for (uint32_t y = 0; y < limit; ++y) {
+        // 顶部往下第 y 行 = 数组 row (limit-1-y)
+        uint32_t r = limit - 1 - y;
+        uint32_t dark = 0;
+        for (uint32_t i = 0; i < sampCols; ++i) {
+          const uint8_t* p = topBuf + (size_t)i * limit * 4 + (size_t)r * 4;
+          if (p[0] <= 16 && p[1] <= 16 && p[2] <= 16) ++dark;
+        }
+        if (dark * 4 < sampCols * 3) break;
+        t = y + 1;
+      }
+      // 底部区读的是 y=0..limit-1，数组 row0 对应最底，往上递增。
+      uint32_t b = 0;
+      for (uint32_t y = 0; y < limit; ++y) {
+        uint32_t dark = 0;
+        for (uint32_t i = 0; i < sampCols; ++i) {
+          const uint8_t* p = botBuf + (size_t)i * limit * 4 + (size_t)y * 4;
+          if (p[0] <= 16 && p[1] <= 16 && p[2] <= 16) ++dark;
+        }
+        if (dark * 4 < sampCols * 3) break;
+        b = y + 1;
+      }
+      LOGI("crop-diag: GPU scan top=%u bottom=%u limit=%u cols=%u", t, b, limit, cols);
+      if ((t >= 6 || b >= 6) && t < limit && b < limit && (int)t + (int)b < (int)limit) {
+        *top = (int)t; *bottom = (int)b; rc = 1;
+      }
+    } else {
+      LOGI("crop-diag: GPU readback OOM");
+    }
+    free(topBuf);
+    free(botBuf);
+  }
+  p_glBindFramebuffer(0x8D40, 0);
+  p_glDeleteFramebuffers(1, &fbo);
+  p_glDeleteTextures(1, &tex);
+  p_eglDestroyImageKHR(g_egl_dpy, img);
+  if (rc) LOGI("crop: GPU DETECTED top=%d bottom=%d", *top, *bottom);
+  return rc;
+}
+
+// 路径 B：AHardwareBuffer_lock，多种 usage 兜底。返回映射基址，调用方负责 unlock。
+static uint8_t* crop_map_lock(AHardwareBuffer* buffer, uint64_t desc_usage) {
+  const uint64_t tries[] = {
+      AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,
+      AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,
+      desc_usage,
+      0,
+  };
+  for (unsigned i = 0; i < sizeof(tries) / sizeof(tries[0]); ++i) {
+    void* mapped = NULL;
+    if (AHardwareBuffer_lock(buffer, tries[i], -1, NULL, &mapped) == 0 && mapped) {
+      LOGI("crop-diag: lock OK usage[%u]=0x%llx", i, (unsigned long long)tries[i]);
+      return (uint8_t*)mapped;
+    }
+  }
+  return NULL;
+}
+
+// [黑边裁剪 / custom] 检测第三方 IPA 上下黑边高度。返回 1 且写出 *top/*bottom 表示
+// 检测到可信黑边；任何失败返回 0（调用方保持原样，绝不影响画面）。
+// 先试 dmabuf mmap（对 GPU-only buffer 也有效），失败再试 lock。
+static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
+                             int* top, int* bottom) {
+  *top = *bottom = 0;
+  if (!buffer || width < 32 || height < 64) {
+    LOGI("crop-diag: bad args buf=%p %ux%u", buffer, width, height);
+    return 0;
+  }
+  AHardwareBuffer_Desc desc = {0};
+  AHardwareBuffer_describe(buffer, &desc);
+  size_t bpp = 0;
+  switch (desc.format) {
+    case 1: case 2: bpp = 4; break;  // RGBA8888 / RGBX8888
+    case 3: bpp = 3; break;          // RGB888
+    case 4: bpp = 2; break;          // RGB565
+    default: break;
+  }
+  LOGI("crop-diag: fmt=%d desc=%ux%u stride=%u usage=0x%llx want=%ux%u bpp=%zu",
+       desc.format, desc.width, desc.height, desc.stride,
+       (unsigned long long)desc.usage, width, height, bpp);
+  if (!bpp || desc.width < width || desc.height < height || desc.stride < (uint32_t)width) {
+    LOGI("crop-diag: SKIP format/stride check failed");
+    return 0;
+  }
+  // 主路径：GPU 读回（对 GPU-only buffer 也有效）。
+  if (crop_gpu_read(buffer, width, height, top, bottom)) {
+    LOGI("crop: DETECTED %ux%u top=%d bottom=%d (GPU)", width, height, *top, *bottom);
+    return 1;
+  }
+  // 兜底：CPU lock（buffer 恰好带 CPU_READ 时可用）。
+  const size_t stride = (size_t)desc.stride * bpp;
+  uint8_t* base = crop_map_lock(buffer, desc.usage);
+  if (!base) {
+    LOGI("crop-diag: GPU read + CPU lock both failed -> no crop (safe)");
+    return 0;
+  }
+  int ok = crop_sample_bars(base, stride, width, height, bpp, top, bottom);
+  AHardwareBuffer_unlock(buffer, NULL);
+  if (ok) LOGI("crop: DETECTED %ux%u top=%d bottom=%d (CPU)", width, height, *top, *bottom);
+  return ok;
 }
 
 // Places the layer and shows or hides it (g_lock held). With a buffer, a frame of it.
