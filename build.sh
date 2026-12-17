@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom31.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom32.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 977 --version-name 0.10-custom31 \
+  --version-code 978 --version-name 0.10-custom32 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"

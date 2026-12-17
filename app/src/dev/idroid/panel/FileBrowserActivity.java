@@ -320,8 +320,12 @@ public final class FileBrowserActivity extends Activity {
             if (all.isEmpty()) all = listViaJava(dir);
             final List<Entry> dirs = new ArrayList<>(), files = new ArrayList<>();
             for (Entry e : all) {
+                // [custom] 隐藏文件/文件夹（以 . 开头，如 .7934039a/.csj）一律不显示，
+                // 避免缓存/配置目录干扰用户选择 IPSW/IPA。root 与 Java 两条读取路径统一在此过滤。
+                String name = e.file.getName();
+                if (name.startsWith(".")) continue;
                 if (e.dir) dirs.add(e);
-                else if (e.file.getName().toLowerCase(Locale.ROOT).endsWith("." + filter)) files.add(e);
+                else if (name.toLowerCase(Locale.ROOT).endsWith("." + filter)) files.add(e);
             }
             Comparator<Entry> byName = Comparator.comparing(e -> e.file.getName().toLowerCase(Locale.ROOT));
             dirs.sort(byName); files.sort(byName);

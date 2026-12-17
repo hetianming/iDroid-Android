@@ -1,5 +1,13 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom32（versionCode 978）文件管理器隐藏隐藏文件 + 修复本地 IPSW 安装 EACCES
+
+用户反馈两项：① 内建文件管理器把以 `.` 开头的隐藏目录（如 `.7934039a` / `.7934039b` / `.csj`）也列出来，干扰挑选固件；② 有 root 时用内建管理器选固件安装报「准备失败：open failed: EACCES (Permission denied)」。
+
+- **隐藏隐藏文件**：`FileBrowserActivity.browse()` 分类循环统一跳过名字以 `.` 开头的条目，root shell 与 Java 兜底两条路径都覆盖；「返回上级」单独渲染不受影响。仅隐藏展示，零副作用。
+- **本地 IPSW EACCES 修复**：内建文件管理器返回绝对路径 → `Uri.fromFile`（`file://`），`FirmwareInstall` 原用 `ContentResolver.openFileDescriptor(file://)` 打开，在 scoped storage 下无存储权限即 EACCES（系统文件选择器的 `content://` 路本来就正常）。新增 `openLocal()`：`content://` 仍走 ContentResolver；`file://` 改用 `ParcelFileDescriptor.open(new File(path))`（与 Installer 读本地 IPA 的 `FileInputStream` 同源、直接以进程 uid 打开，iDroid 跑在 root 环境可读 /sdcard）。不碰 appops / MANAGE_EXTERNAL_STORAGE（规避历史 SIGKILL）、不复制 10GB 文件。aria2 完整 IPSW 也在 app 私有目录，同样受益。
+- 校验：除 `libidroidpanel.so` / `libaria2c.so` 外其余 so/assets 与基底逐字节一致；5 个 authority 全 custom1；12 JNI 符号一致；签名 `1996…bc47` 不变。
+
 ## 0.10-custom31（versionCode 977）文件管理器：新增「从系统文件中选择」，彻底解决无 root 识别不了 IPSW/IPA
 
 用户反馈：无 root 时内建文件管理器能列目录，但不显示其它应用下载的 `.ipsw` / `.ipa`（MT管理器可见同目录有 2 个 ipsw + 1 个 ipa）。误以为"格式识别"问题。
