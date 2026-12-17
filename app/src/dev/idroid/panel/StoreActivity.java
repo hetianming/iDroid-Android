@@ -360,6 +360,12 @@ public final class StoreActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, 0); // [延迟修复] 返回首页去掉 ColorOS 关闭窗口动画
+    }
+
     private void palette() {
         night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;

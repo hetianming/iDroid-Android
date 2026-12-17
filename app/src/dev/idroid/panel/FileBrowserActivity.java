@@ -169,6 +169,12 @@ public final class FileBrowserActivity extends Activity {
     }
 
     @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, 0); // [延迟修复] 返回首页去掉 ColorOS 关闭窗口动画
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         // 语言切换后语言变更后重建本界面，确保所有文案用新语言Resources。

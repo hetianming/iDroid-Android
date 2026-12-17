@@ -68,6 +68,12 @@ public final class DownloadsActivity extends Activity {
     }
 
     @Override
+    public void finish() {
+        super.finish();
+        overridePendingTransition(0, 0); // [延迟修复] 返回去掉 ColorOS 关闭窗口动画
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         palette();

@@ -1,5 +1,10 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom20（versionCode 966）修复：从文件管理 / 商店返回首页延迟
+
+基于 custom19，修复"从文件管理、应用商店等页面返回首页有轻微延迟"（官方 so/assets 与基底逐字节一致，功能不砍）：
+- 这些页面此前返回时调用 `finish()` 但未关闭窗口转场动画，ColorOS 上关闭动画明显迟滞。为 FileBrowserActivity / StoreActivity / DownloadsActivity / SettingsActivity 统一覆盖 `finish()` 并调用 `overridePendingTransition(0,0)`，返回首页做到秒切，与进入动画处理对称。
+
 ## 0.10-custom19（versionCode 965）优化：文件管理列表 2 秒空白
 
 基于 custom18，进一步消除"进入文件管理后约 2 秒才显示文件夹列表"的空白等待（官方 so/assets 与基底逐字节一致）：
