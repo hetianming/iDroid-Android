@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  Sistemi başlat</string>
     <string name="custom_g_tip">Tüm yerel iOS hareketleri gerçek iPhone\'daki gibi normal çalışır — üstten aşağı kaydırınca Bildirim Merkezi/Kontrol Merkezi, alttan yukarı kaydırınca Ana Ekran — Android gezinme çubuğuna veya durum çubuğuna yanlışlıkla dokunma endişesi kalmaz.\n\nYerleşik NoNavBar modülü gerekir: LSPosed\'da etkinleştirin (System UI kapsamını işaretleyin) ve yeniden başlatın. Modül APK\'sı uygulama güncellemesinde veya başlangıçta otomatik kurulur.</string>
     <string name="custom_g_group_top">Ekranın üstü</string>
-    <string name="custom_g_group_bottom">Ekranın altından uygulama ana sayfasına/Android sistemine dönün</string>
+    <string name="custom_g_group_bottom">Ekran kenarını basılı tutarak uygulama ana sayfasına/Android sistemine dönün</string>
     <string name="custom_g_group_other">Diğer</string>
     <string name="custom_g_top_left_down">Soldan yukarıdan aşağı kaydır</string>
     <string name="custom_g_top_left_down_detail">Bildirim Merkezi\'ni aç</string>
     <string name="custom_g_top_right_down">Sağdan yukarıdan aşağı kaydır</string>
     <string name="custom_g_top_right_down_detail">Kontrol Merkezi\'ni aç (ses / parlaklık / el feneri)</string>
-    <string name="custom_g_edge_down">Alt kenardan aşağı kaydır</string>
-    <string name="custom_g_edge_down_detail">Bu uygulamaya dön; iOS arka planda çalışmaya devam eder</string>
+    <string name="custom_g_edge_down">Ekran kenarını basılı tutun</string>
+    <string name="custom_g_edge_down_detail">iOS sisteminde ekran kenarını uzun basılı tutun, uygulama ana sayfasına döner (Android hareket durumu)</string>
     <string name="custom_g_edge_up">Alt kenardan yukarı kaydır</string>
     <string name="custom_g_edge_up_detail">iOS Ana Ekranına dön (Home)</string>
     <string name="custom_g_edge_double">Kenara iki kez dokun</string>

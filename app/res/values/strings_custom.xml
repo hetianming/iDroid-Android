@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  Start system</string>
     <string name="custom_g_tip">All native iOS gestures work exactly as on a real iPhone — pull down from the top for Notification Center / Control Center, swipe up from the bottom for Home — with no more mis-touches of Android\'s navigation bar or status bar.\n\nRequires the bundled NoNavBar module: enable it in LSPosed (check the System UI scope) and reboot. The module APK is installed automatically on app update or startup.</string>
     <string name="custom_g_group_top">Top of screen</string>
-    <string name="custom_g_group_bottom">Swipe from the bottom to return to app home / Android system</string>
+    <string name="custom_g_group_bottom">Long-press the screen edge to return to app home / Android system</string>
     <string name="custom_g_group_other">More</string>
     <string name="custom_g_top_left_down">Swipe down from top-left</string>
     <string name="custom_g_top_left_down_detail">Open Notification Center</string>
     <string name="custom_g_top_right_down">Swipe down from top-right</string>
     <string name="custom_g_top_right_down_detail">Open Control Center (volume / brightness / flashlight)</string>
-    <string name="custom_g_edge_down">Swipe down from bottom edge</string>
-    <string name="custom_g_edge_down_detail">Back to this app; iOS keeps running in the background</string>
+    <string name="custom_g_edge_down">Long-press the screen edge</string>
+    <string name="custom_g_edge_down_detail">In the iOS system, long-press the screen edge to return to the app home (Android gesture state)</string>
     <string name="custom_g_edge_up">Swipe up from bottom edge</string>
     <string name="custom_g_edge_up_detail">Back to the iOS Home Screen (Home)</string>
     <string name="custom_g_edge_double">Double-tap edge</string>

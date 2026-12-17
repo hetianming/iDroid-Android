@@ -2126,31 +2126,32 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     static final int EDGE_NONE = 0, EDGE_LEFT = 1, EDGE_RIGHT = 2;
 
-    // ---- Custom edge gestures: long-press lock, double tap, swipe up/down ----
-    // A finger on either edge is held back from iOS until we know what it is: a long hold on
-    // the LEFT edge locks/unlocks pinning; a swipe up is iOS Home; a swipe DOWN leaves iOS and
-    // returns to the app's home screen; two quick taps open the App Switcher. Both edges are
-    // excluded from the system gesture (updateGestureExclusion) so these reach this view.
-    private static final long EDGE_LOCK_MS = 1500;
+    // ---- Custom edge gestures: long-press returns to the app's home screen ----
+    // A finger on either edge is held back from iOS until we know what it is: holding it still
+    // for EDGE_LOCK_MS leaves iOS and returns to the app's home screen (Android side). A swipe
+    // or a quick tap is an ordinary touch, replayed to iOS. Both edges are excluded from the
+    // system gesture (updateGestureExclusion) so these reach this view.
+    private static final long EDGE_LOCK_MS = 1200;
     // [本地定制] 收窄边缘手势锁定区：原 28dp 太宽，打字时键盘最边缘那列按键落入其中被当作
     // 边缘候选手势扣押、短点击被吞，导致边缘键要点两次/无反应。收窄后键盘按键落在区外，
     // 输入恢复正常；手指真正贴边下滑/上滑仍能触发各边缘手势（起点更靠近物理边缘）。
     private static final float EDGE_LOCK_WIDTH_DP = 14f, EDGE_LOCK_MOVE_DP = 12f;
     private static final long EDGE_TAP_MAX_MS = 300;
-    private static final float EDGE_SWIPE_UP_DP = 60f, EDGE_SWIPE_DOWN_DP = 60f;
     private static final float EDGE_SWIPE_SLOP_DP = 14f;
     private int edgeLockSide = EDGE_NONE;
     private boolean edgeLockArmed;
     private int edgeLockPointer = -1;
     private float edgeLockX, edgeLockY, edgeLockRimY;
     private long edgeLockNanos, edgeLockDownAt;
-    // [v14.1] 边缘手势只保留一个：下滑返回软件首页（edgeBackAction）。
-    // 其余（长按锁定 / 上滑 Home / 双击切换器）已撤销，长按与短按均按普通触摸回放给 iOS。
+    // [v15] 边缘手势只保留一个：长按左右边缘 1.2 秒返回软件首页（edgeBackAction）。
+    // 移动/短按/多指均按普通触摸回放给 iOS。
     private Runnable edgeBackAction;
 
     private final Runnable edgeLockTimeout = () -> {
         edgeLockArmed = false;
-        flushEdgeLock();  // held past the long-press time: an ordinary touch, replay to iOS
+        edgeLockPointer = -1;
+        Runnable back = edgeBackAction;
+        if (back != null) back.run();  // held still past 1.2s: leave iOS for the app's home
     };
 
     void setEdgeBackAction(Runnable action) { edgeBackAction = action; }
@@ -2466,14 +2467,6 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 dx = e.getX(idx) - edgeLockX;
                 dy = e.getY(idx) - edgeLockY;
                 moved = dx * dx + dy * dy > slop * slop;
-            }
-            if (tracked && dy > EDGE_SWIPE_DOWN_DP * density && dy > Math.abs(dx) * 1.2f) {
-                removeCallbacks(edgeLockTimeout);
-                edgeLockArmed = false;
-                edgeLockPointer = -1;
-                Runnable back = edgeBackAction;
-                if (back != null) back.run();
-                return true;
             }
             boolean maybeUp = tracked && dy < -EDGE_SWIPE_SLOP_DP * density && -dy > Math.abs(dx);
             boolean maybeDown = tracked && dy > EDGE_SWIPE_SLOP_DP * density && dy > Math.abs(dx);

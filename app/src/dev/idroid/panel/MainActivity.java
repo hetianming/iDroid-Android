@@ -467,7 +467,7 @@ public final class MainActivity extends Activity {
         overridePendingTransition(0, 0);
     }
 
-    /** Swipe down on either edge: leave iOS for our home screen (IPA install etc); iOS stays in the background. */
+    /** Long-press (1.2s) on either edge: leave iOS for our home screen (IPA install etc); iOS stays in the background. */
     private void edgeBackToHome() {
         android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
         if (am != null && am.isInLockTaskMode()) {

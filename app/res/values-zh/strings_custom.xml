@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  启动系统</string>
     <string name="custom_g_tip">完全正常使用原生 iOS 全部手势——顶部下拉通知中心/控制中心、底部上滑回主屏等，再也不用担心误触安卓导航栏和状态栏。\n\n前提：在 LSPosed 中激活 NoNavBar 模块（勾选「系统界面」作用域后重启手机）。模块 APK 已内置本软件，更新或启动时会自动安装。</string>
     <string name="custom_g_group_top">屏幕上方</string>
-    <string name="custom_g_group_bottom">屏幕下方手势返回软件首页/安卓系统</string>
+    <string name="custom_g_group_bottom">屏幕边缘长按返回软件首页/安卓系统</string>
     <string name="custom_g_group_other">其他</string>
     <string name="custom_g_top_left_down">左上角下滑</string>
     <string name="custom_g_top_left_down_detail">展开通知中心</string>
     <string name="custom_g_top_right_down">右上角下滑</string>
     <string name="custom_g_top_right_down_detail">展开控制中心（音量 / 亮度 / 手电筒）</string>
-    <string name="custom_g_edge_down">底部边缘下滑</string>
-    <string name="custom_g_edge_down_detail">返回本软件，iOS 留在后台继续运行</string>
+    <string name="custom_g_edge_down">长按屏幕边缘</string>
+    <string name="custom_g_edge_down_detail">进入 iOS 系统界面长按屏幕边缘返回软件首页（安卓手势状态）</string>
     <string name="custom_g_edge_up">底部边缘上滑</string>
     <string name="custom_g_edge_up_detail">回到 iOS 主屏（Home）</string>
     <string name="custom_g_edge_double">边缘双击</string>
