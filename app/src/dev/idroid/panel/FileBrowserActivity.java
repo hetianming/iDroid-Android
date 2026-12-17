@@ -160,8 +160,10 @@ public final class FileBrowserActivity extends Activity {
 
         setContentView(rootView);
 
-        // 优先尝试 root 静默授权；失败则首次弹窗引导去设置页。
-        StoragePermission.ensure(this, () -> browse(root));
+        // [闪退修复] 绝不在这里改 MANAGE_EXTERNAL_STORAGE：Android 12+ 会因权限状态变化
+        // 立即 SIGKILL 进程（logcat: signal 9 Killed，与首页秒退同一个根因）。iDroid 本就跑在
+        // root 环境，直接用 root shell 列目录即可，无需任何运行时存储权限。
+        browse(root);
     }
 
     @Override
@@ -172,8 +174,8 @@ public final class FileBrowserActivity extends Activity {
             recreate();
             return;
         }
-        // 从系统设置页返回后，若已授权则直接进入目录。
-        if (current == null && StoragePermission.has(this)) browse(root);
+        // 从系统设置页返回后直接进入目录（root 读取，不依赖存储权限状态）。
+        if (current == null) browse(root);
     }
 
     @Override
@@ -191,21 +193,60 @@ public final class FileBrowserActivity extends Activity {
         browse(current.getParentFile());
     }
 
+    /** root 列目录得到的条目：路径 + 是否目录 + 字节数（都不经过 Java File API 的权限检查）。 */
+    private static final class Entry {
+        final File file;
+        final boolean dir;
+        final long size;
+        Entry(File file, boolean dir, long size) { this.file = file; this.dir = dir; this.size = size; }
+    }
+
+    /**
+     * [闪退修复] 用 root shell 列目录，完全绕开 scoped storage 与 MANAGE_EXTERNAL_STORAGE。
+     * targetSdk 37 下普通 Java 的 File.listFiles()/isDirectory()/length() 读不到 /sdcard，
+     * 且用 appops 改 MANAGE_EXTERNAL_STORAGE 会让 Android 12+ 立即强杀进程。iDroid 本就跑在
+     * root 环境，这是唯一稳妥且不会触发权限变化的读取方式。
+     *
+     * 一次 shell 调用输出所有条目：每行 "类型<TAB>字节数<TAB>绝对路径"。类型 d=目录, f=文件。
+     */
+    private List<Entry> listViaRoot(File dir) {
+        List<Entry> out = new ArrayList<>();
+        String path = RootShell.shEscape(dir.getAbsolutePath());
+        String script = "for x in " + path + "/* " + path + "/.[!.]* " + path + "/..?*; do "
+                + "[ -e \"$x\" ] || continue; "
+                + "if [ -d \"$x\" ]; then t=d; else t=f; fi; "
+                + "s=$(stat -c %s \"$x\" 2>/dev/null || echo 0); "
+                + "printf '%s\\t%s\\t%s\\n' \"$t\" \"$s\" \"$x\"; done";
+        RootShell.ShellResult r = RootShell.exec(script, 8000);
+        if (r.stdout == null) return out;
+        for (String line : r.stdout.split("\n")) {
+            int p1 = line.indexOf('\t');
+            if (p1 < 0) continue;
+            int p2 = line.indexOf('\t', p1 + 1);
+            if (p2 < 0) continue;
+            boolean dirEntry = "d".equals(line.substring(0, p1));
+            long size;
+            try { size = Long.parseLong(line.substring(p1 + 1, p2).trim()); }
+            catch (NumberFormatException ignored) { size = 0; }
+            String abs = line.substring(p2 + 1).trim();
+            if (abs.isEmpty()) continue;
+            out.add(new Entry(new File(abs), dirEntry, size));
+        }
+        return out;
+    }
+
     private void browse(File dir) {
         current = dir;
         pathText.setText(dir.getAbsolutePath());
         list.removeAllViews();
-        File[] all = dir.listFiles();
-        if (all == null) {
-            list.addView(infoCard(getString(R.string.custom_cannot_read_dir), getString(R.string.custom_grant_all_files)));
-            return;
+        // [闪退修复] 用 root 列目录，不再用 dir.listFiles()（scoped storage 读不到 /sdcard）。
+        List<Entry> all = listViaRoot(dir);
+        List<Entry> dirs = new ArrayList<>(), files = new ArrayList<>();
+        for (Entry e : all) {
+            if (e.dir) dirs.add(e);
+            else if (e.file.getName().toLowerCase(Locale.ROOT).endsWith("." + filter)) files.add(e);
         }
-        List<File> dirs = new ArrayList<>(), files = new ArrayList<>();
-        for (File f : all) {
-            if (f.isDirectory()) dirs.add(f);
-            else if (f.getName().toLowerCase(Locale.ROOT).endsWith("." + filter)) files.add(f);
-        }
-        Comparator<File> byName = Comparator.comparing(f -> f.getName().toLowerCase(Locale.ROOT));
+        Comparator<Entry> byName = Comparator.comparing(e -> e.file.getName().toLowerCase(Locale.ROOT));
         dirs.sort(byName); files.sort(byName);
 
         // 第一组：返回上级（非根目录时）+ 文件夹。
@@ -213,14 +254,14 @@ public final class FileBrowserActivity extends Activity {
             LinearLayout g = card();
             if (!isRoot(dir)) addRow(g, null, getString(R.string.custom_parent_dir), dir.getParentFile().getAbsolutePath(),
                     R.drawable.ic_folder, true, true);
-            for (File d : dirs) addRow(g, d, d.getName(), null, R.drawable.ic_folder, true, false);
+            for (Entry d : dirs) addRow(g, d.file, d.file.getName(), null, R.drawable.ic_folder, true, false);
             list.addView(g);
         }
         // 第二组：匹配的文件。
         if (!files.isEmpty()) {
             LinearLayout g = card();
-            for (File f : files) addRow(g, f, f.getName(),
-                    Formatter.formatFileSize(this, f.length()), R.drawable.ic_file, false, false);
+            for (Entry f : files) addRow(g, f.file, f.file.getName(),
+                    Formatter.formatFileSize(this, f.size), R.drawable.ic_file, false, false);
             list.addView(g);
         }
         if (dirs.isEmpty() && files.isEmpty() && isRoot(dir))

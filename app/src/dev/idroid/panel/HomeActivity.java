@@ -236,7 +236,8 @@ public final class HomeActivity extends Activity {
         // Android 12+ 该权限状态一变化，系统会立即杀掉进程；而 appops 设置的包名与
         // isExternalStorageManager() 读取不一致时会造成「改了又变回」的死循环，
         // 表现为首页一打开就秒退并被无限重启（logcat: Killing ... MANAGE_EXTERNAL_STORAGE changed）。
-        // 改为惰性授权：只在用户真正要选 IPA/IPSW 文件时由 FileBrowserActivity 走 ensure() 处理。
+        // 文件访问改为一律走 root shell（FileBrowserActivity.listViaRoot），彻底不碰
+        // MANAGE_EXTERNAL_STORAGE：否则 Android 12+ 权限状态变化会立即 SIGKILL 进程。
         HomeTrace.write(this, "10 skip ensureSilent (fixed crash loop)");
 
         // Auto-check once per app start (silent unless a newer build exists).

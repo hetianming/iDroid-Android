@@ -50,12 +50,15 @@ final class BlackBarCropper {
         for (int i = 0; i < SAMPLE_COLS; i++) cols[i] = Math.min(w - 1, (w - 1) * i / (SAMPLE_COLS - 1));
         int limit = (int) (h * MAX_CROP);
         int blackRows = 0;
-        int[] px = new int[cols.length];
+        // [修复] getPixels 一次读一行全部列，再按 cols[] 取样；原来从 x=0 连读 SAMPLE_COLS
+        // 个像素，采样点全挤在左边缘，右边的内容/黑边判断都会失真。
+        int[] row = new int[w];
         for (int r = 0; r < rows; r++) {
             int y = fromTop ? r : h - 1 - r;
-            frame.getPixels(px, 0, cols.length, 0, y, cols.length, 1);
+            frame.getPixels(row, 0, w, 0, y, w, 1);
             boolean allDark = true;
-            for (int v : px) {
+            for (int c : cols) {
+                int v = row[c];
                 int rr = (v >> 16) & 0xFF, gg = (v >> 8) & 0xFF, bb = v & 0xFF;
                 if (rr > BLACK || gg > BLACK || bb > BLACK) { allDark = false; break; }
             }
