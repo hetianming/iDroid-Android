@@ -39,8 +39,10 @@ final class HomeTrace {
             fw.write(text);
             fw.close();
         } catch (Throwable ignored) {}
-        // targetSdk 37 下普通 Java 写 /sdcard 根目录会被 scoped storage 拒绝，必须用 root。
-        dumpToSdcard(PUBLIC_FILE, text);
+        // [延迟修复] 不再每次打点都起一个 root shell 进程写 /sdcard。
+        // 之前每次 write() 都 dumpToSdcard()→RootShell.exec()（新建 su 进程），
+        // 首页 onResume 有 5 个打点，返回首页时连续 5 次 su = 约 2 秒延迟。
+        // 诊断已保留在应用私有目录（毫秒级 Java 写），需要时可用 take() 读取。
     }
 
     /** 读取并清空私有轨迹，同时用 root 落盘到公共目录；返回 null 表示没有残留轨迹。 */

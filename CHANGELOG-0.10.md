@@ -1,5 +1,12 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom21（versionCode 967）修复：返回首页约 2 秒延迟（真正根因）
+
+基于 custom20，找到并返回延迟的真正根因（此前 custom20 只加了无动画 finish，未命中）：
+- 根因：`HomeTrace.write()` 每次打点都调 `dumpToSdcard()` → `RootShell.exec()` **新建 su 进程**写文件。首页 `onResume()` 有 5 个打点（11→15），每次从子页面返回首页就连续起 5 次 su，实测约 2 秒；冷启动 onCreate 还有 10 次。这与转场动画无关，是早期排查首页闪退留下的诊断残留。
+- 修复：`HomeTrace.write()` 去掉每次的 su 落盘，只写应用私有目录（毫秒级 Java 文件写）。诊断能力保留（私有文件 + take() 可读），但不再起进程。无任何类依赖 /sdcard 打点文件，安全。
+- 官方 so/assets 与基底逐字节一致，功能不砍。
+
 ## 0.10-custom20（versionCode 966）修复：从文件管理 / 商店返回首页延迟
 
 基于 custom19，修复"从文件管理、应用商店等页面返回首页有轻微延迟"（官方 so/assets 与基底逐字节一致，功能不砍）：
