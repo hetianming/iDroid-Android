@@ -286,6 +286,30 @@ final class Installer {
         installLocal(c, file, null);
     }
 
+    /** [系统文件选择] Installs a local IPA given as a content Uri (system file picker).
+     *  Reuses the Uri-capable install() path so no large file copy into private storage is needed. */
+    static void installLocal(Context c, Uri uri) {
+        Context app = c.getApplicationContext();
+        Device device = Device.current(app);
+        if (!device.ios()) return;
+        File home = device.home(app);
+        worker.execute(() -> {
+            try {
+                InstallJobs store = new InstallJobs(home);
+                try { store.recover(); }
+                catch (IOException e) { Log.w(TAG, "Cannot recover earlier IPA jobs", e); }
+                String name = displayName(app, uri);
+                InstallJobs.Job j = new InstallJobs.Job(InstallJobs.newId(), name);
+                store.save(j, "queued", "");
+                install(app, store, j, uri);  // Uri-capable: openFileDescriptor via ContentResolver
+                store.recover();
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "Cannot queue local IPA (uri)", e);
+                toast(app, app.getString(R.string.ipa_status_error));
+            }
+        });
+    }
+
     /** Installs a local file (from the in-app browser or a URL download), reusing the InstallJobs
      *  queue so it gets the same progress/history as a shared IPA. */
     static void installLocal(Context c, File file, InstallDone onDone) {

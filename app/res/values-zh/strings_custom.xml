@@ -107,6 +107,8 @@
     <string name="custom_put_files_hint">把 %1$s 文件放到 /sdcard 后再来</string>
     <string name="custom_root_needed">需要 ROOT 权限才能访问文件</string>
     <string name="custom_root_needed_detail">未能读取 /sdcard，因为本应用没有获得 ROOT 权限。请在 Magisk / KernelSU / APatch 中授予 iDroid ROOT 权限后点“重新检测”；也可以把 %1$s 文件放到 /sdcard 后再回来。</string>
+    <string name="custom_open_system">从系统文件中选择</string>
+    <string name="custom_open_system_hint">这里看不到文件？用系统文件选择器打开（无需 ROOT，支持任意来源）。</string>
     <string name="custom_parent_dir">返回上级</string>
     <string name="custom_install_firmware">安装固件</string>
     <string name="custom_firmware_confirm">使用 %1$s 安装 iOS 固件？

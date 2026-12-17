@@ -41,6 +41,8 @@ public final class FileBrowserActivity extends Activity {
     public static final String EXTRA_FILTER = "filter";
     /** 顶部标题，默认按 filter 生成。 */
     public static final String EXTRA_TITLE = "title";
+    /** [系统文件选择] ACTION_OPEN_DOCUMENT 的请求码。 */
+    private static final int REQ_SYSTEM_FILE = 909;
 
     // 语义色：按 uiMode 取，跟随系统浅色/深色。
     private int BLUE, GRAY_BG, CARD, LABEL, SECONDARY, SEPARATOR, PRESSED, CHEVRON;
@@ -154,12 +156,24 @@ public final class FileBrowserActivity extends Activity {
         scroll.addView(list, new LinearLayout.LayoutParams(-1, -2));
         rootView.addView(scroll, new LinearLayout.LayoutParams(-1, -1, 1f));
 
+        // [系统文件选择] 无 root / scoped storage 下内建管理器读不到外部下载的文件，
+        // 提供系统文件选择器入口（content Uri，无需权限，能选任意来源）。
+        TextView systemPick = new TextView(this);
+        systemPick.setText(getString(R.string.custom_open_system));
+        systemPick.setTextColor(BLUE);
+        systemPick.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        systemPick.setGravity(Gravity.CENTER);
+        systemPick.setPadding(dp(12), dp(12), dp(12), dp(4));
+        systemPick.setOnClickListener(v -> openSystemPicker());
+        rootView.addView(systemPick, new LinearLayout.LayoutParams(-1, -2));
+
         TextView tip = new TextView(this);
-        tip.setText(getString(R.string.custom_tip_files, filter.toUpperCase(Locale.ROOT)));
+        tip.setText(getString(R.string.custom_tip_files, filter.toUpperCase(Locale.ROOT)) + "\n"
+                + getString(R.string.custom_open_system_hint));
         tip.setTextColor(SECONDARY);
         tip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         tip.setGravity(Gravity.CENTER);
-        tip.setPadding(0, dp(6), 0, dp(14));
+        tip.setPadding(0, dp(4), 0, dp(14));
         rootView.addView(tip, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(rootView);
@@ -495,6 +509,43 @@ public final class FileBrowserActivity extends Activity {
             })
             .setNegativeButton(getString(R.string.custom_cancel), null)
             .show();
+    }
+
+    /** [系统文件选择] 用系统文件选择器挑任意来源的 IPSW/IPA，绕开 scoped storage 限制。 */
+    private void openSystemPicker() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            // 尽量按扩展名过滤，但保留 */* 以便用户切换；MIME 类型因 ROM/来源而异，不强求。
+            String[] mime = "ipsw".equals(filter)
+                    ? new String[]{"application/zip", "application/octet-stream", "*/*"}
+                    : new String[]{"application/zip", "application/octet-stream", "*/*"};
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, mime);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(intent, REQ_SYSTEM_FILE);
+        } catch (Exception e) {
+            toast(getString(R.string.custom_cannot_read_dir));
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQ_SYSTEM_FILE || result != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        // 持久化读取权限，避免调用方（service / installer）拿不到Uri授权。
+        try {
+            getContentResolver().takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {
+        }
+        Intent r = new Intent();
+        r.setData(uri);
+        r.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        setResult(RESULT_OK, r);  // 调用方按 data.getData() 处理（IPSW/IPA 均已支持 Uri）
+        finish();
     }
 
     private GradientDrawable round(int color, float radius, int stroke, int w) {

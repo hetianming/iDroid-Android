@@ -6,9 +6,15 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom30 · 文件管理器无 root 提示 + 兜底读取）
+## 本次更新（正式版 / 0.10-custom31 · 文件管理器新增「从系统文件中选择」）
 
-> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 976。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 977。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+
+- **解决无 root 识别不了 IPSW/IPA**：无 root 时 scoped storage 读不到其它应用下载的文件，内建管理器只列文件夹。文件选择器底部新增「**从系统文件中选择**」，用系统文件选择器（content Uri，无需 root、任意来源）挑固件/IPA。IPSW 直接走已有的 Uri 安装路径（10GB 文件不复制）；IPA 新增 Uri 安装重载。两版共存、签名不变。
+
+## 上一次更新（正式版 / 0.10-custom30 · 文件管理器无 root 提示 + 兜底读取）
+
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 976。
 
 - **文件管理器 root 提示**：打开本地 IPSW/IPA 时若没拿到 root，卡片会明确提示「需要 ROOT 权限才能访问文件」并给出授权指引 + 「重新检测」按钮，不再误导为「空目录」；同时用普通 Java 文件读取做兜底，系统已给存储权限时无需 root 也能挑文件。
 

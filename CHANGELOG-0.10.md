@@ -1,5 +1,16 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom31（versionCode 977）文件管理器：新增「从系统文件中选择」，彻底解决无 root 识别不了 IPSW/IPA
+
+用户反馈：无 root 时内建文件管理器能列目录，但不显示其它应用下载的 `.ipsw` / `.ipa`（MT管理器可见同目录有 2 个 ipsw + 1 个 ipa）。误以为"格式识别"问题。
+
+- 根因：不是格式过滤写错，而是 Android 11+ scoped storage 下 `File.listFiles()`/`isFile()` 读不到其它 app 写入公共目录的文件（app 自己建的文件夹可见，外部下载的文件不可见）。内建管理器靠 root shell 或 Java File API，无 root 时对外部文件无能为力。
+- 修复（不复制大文件、不碰权限状态）：在文件选择器加「**从系统文件中选择**」入口，用 `ACTION_OPEN_DOCUMENT` + `CATEGORY_OPENABLE` 选任意来源文件，拿到 content Uri 后 `takePersistableUriPermission` 持久化读取权限，再以 `data.setData(uri)` + `FLAG_GRANT_READ_URI_PERMISSION` 返回调用方。
+  - **IPSW**：SetupActivity.onActivityResult 本就支持 `data.getData()`，且 `FirmwareInstall` 用 `ContentResolver.openFileDescriptor()` 直接读 Uri 传给 fwprep（`-local-ipsw-socket`），零改动即支持。10GB 固件无需复制。
+  - **IPA**：HomeActivity.onActivityResult 加 Uri 分支 → 新增 `Installer.installLocal(Context, Uri)`，复用已有的 Uri-capable `install()`（`unpack(Uri)` 经 `/proc/self/fd` 读入 inbox），同样无需复制。
+- 新字符串 `custom_open_system` / `custom_open_system_hint`（中英）。按钮在文件选择器底部，提示无 root 也能用。
+- 校验：其余 so/assets 与基底逐字节一致；5 个 authority 全 custom1；12 JNI 符号一致；签名 `1996…bc47` 不变。
+
 ## 0.10-custom30（versionCode 976）文件管理器：无 root 时明确提示需要 ROOT + Java 兜底读取
 
 用户反馈：打开本地 IPSW 的文件管理界面显示「此目录没有可选项 / 把 IPSW 放到 /sdcard 后再来」，误导——实际是没拿到 root 导致 root shell 列不出目录。要求卡片提示需要 root，或直接支持无 root 访问。

@@ -586,8 +586,12 @@ public final class HomeActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (req != PICK_IPA || res != RESULT_OK || data == null) return;
         String path = data.getStringExtra(FileBrowserActivity.EXTRA_PATH);
-        if (path == null) return;
-        Installer.installLocal(this, new File(path));
+        if (path != null) {
+            Installer.installLocal(this, new File(path));
+        } else if (data.getData() != null) {
+            // [系统文件选择] content Uri（无需 ROOT，任意来源）
+            Installer.installLocal(this, data.getData());
+        } else return;
         toast(getString(R.string.custom_queued_install));
     }
 
