@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom37.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom40.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 983 --version-name 0.10-custom37 \
+  --version-code 984 --version-name 0.10-custom40 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
@@ -101,6 +101,15 @@ if [ -f "$ROOT_DIR/app/prebuilt/libaria2c.so" ]; then
   chmod 644 "$O/extract/lib/arm64-v8a/libaria2c.so"
 else
   echo "  警告：未找到 app/prebuilt/libaria2c.so，跳过 aria2 集成"
+fi
+# [NoNavBar / v14.1 定制] 内置 LSPosed 模块 APK 到 assets，软件启动/更新时自动安装。
+# HookModuleInstaller 从 assets/NoNavBar.apk 读取并 pm install -r 静默安装。
+if [ -f "$ROOT_DIR/app/prebuilt/NoNavBar.apk" ]; then
+  echo "[6e/7] 注入 NoNavBar 模块 APK 到 assets"
+  mkdir -p "$O/extract/assets"
+  cp "$ROOT_DIR/app/prebuilt/NoNavBar.apk" "$O/extract/assets/NoNavBar.apk"
+else
+  echo "  警告：未找到 app/prebuilt/NoNavBar.apk，跳过模块集成"
 fi
 (cd "$O/extract" && zip -q -r ../base.apk lib assets)
 

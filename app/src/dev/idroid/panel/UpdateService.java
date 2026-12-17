@@ -205,6 +205,14 @@ public final class UpdateService extends Service {
                 phase = "done";
                 phaseMsg = getString(R.string.custom_update_restarting);
                 Log.i(TAG, "更新安装成功: " + version);
+                // [v14.1 定制] 自更新成功后，顺手把内置 NoNavBar LSPosed 模块也静默装上
+                //（root 已可用才会走到这里；失败不影响更新结果）。
+                try {
+                    if (HookModuleInstaller.ensureInstalled(this)) {
+                        Log.i(TAG, "NoNavBar 模块已随更新自动安装");
+                    }
+                } catch (Throwable ignored) {
+                }
             } else {
                 // Root silent install unavailable (no ROOT / pm install refused):
                 // fall back to Android's own installer, handing over the verified APK.

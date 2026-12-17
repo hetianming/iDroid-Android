@@ -14,7 +14,7 @@
     <string name="custom_enter_desktop">▶  홈 화면으로</string>
     <string name="custom_launch_ios_system">▶  iOS 실행</string>
     <string name="custom_launch_system">▶  시스템 실행</string>
-    <string name="custom_g_tip">위쪽 제스처는 상태 표시줄 아래에서 시작하세요. 화면 맨 위를 누르면 Android 알림창이 내려옵니다.</string>
+    <string name="custom_g_tip">✅ iOS의 네이티브 제스처가 모두 정상적으로 작동합니다 — 상단을 아래로 스와이프하면 알림 센터/제어 센터, 하단을 위로 스와이프하면 홈으로 — 안드로이드 내비게이션 바나 상태 표시줄을 잘못 건드릴 걱정이 없습니다.\n\n내장된 NoNavBar 모듈이 필요합니다: LSPosed에서 활성화하고(시스템 UI 범위 체크) 재부팅하세요. 모듈 APK는 앱 업데이트 또는 시작 시 자동 설치됩니다.</string>
     <string name="custom_g_group_top">화면 위쪽</string>
     <string name="custom_g_group_bottom">화면 아래쪽</string>
     <string name="custom_g_group_other">기타</string>

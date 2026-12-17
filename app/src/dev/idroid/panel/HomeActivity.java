@@ -127,6 +127,10 @@ public final class HomeActivity extends Activity {
         HomeTrace.write(this, "3 onCreate enter");
         super.onCreate(savedInstanceState);
         HomeTrace.write(this, "4 super.onCreate done");
+        // [v14.1 定制] 后台自动安装/更新内置 NoNavBar LSPosed 模块（root 静默 pm install；
+        // 无 root 静默跳过——没有 root 就没有 LSPosed）。不阻塞首页 UI。
+        new Thread(() -> HookModuleInstaller.ensureInstalled(getApplicationContext()),
+                "nonavbar-install").start();
         palette();
         HomeTrace.write(this, "5 palette done");
         if (Build.VERSION.SDK_INT >= 23) {
@@ -347,13 +351,13 @@ public final class HomeActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(14), dp(16), dp(4));
 
-        // 顶部起手提示条：强调顶部手势要从状态栏下方起手，贴边会拉下安卓通知栏。
+        // 顶部提示条：激活 NoNavBar 模块后，原生 iOS 全部手势完全正常，不再误触安卓导航栏/状态栏。
         LinearLayout note = new LinearLayout(this);
         note.setOrientation(LinearLayout.HORIZONTAL);
         note.setBackground(round(WARN_BG, dp(10), WARN_BORDER, dp(1)));
         note.setPadding(dp(10), dp(9), dp(10), dp(9));
         TextView noteIcon = new TextView(this);
-        noteIcon.setText("⚠");
+        noteIcon.setText("✅");
         noteIcon.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         noteIcon.setTextColor(WARN_FG);
         noteIcon.setPadding(0, 0, dp(8), 0);
@@ -369,30 +373,16 @@ public final class HomeActivity extends Activity {
 
         // 每个分组：标题 + 圆角卡片卡片内若干行（彩色图标 / 标题 / 说明）。
         // 行数据：{图标字符, 图标色, 标题, 说明}
+        // [v14.1] 手势只保留「下滑返回软件首页」一个；iOS 内部的全部手势均为原生，
+        // 由 NoNavBar 模块隔离安卓导航栏/状态栏后自然可用，不再需要应用层分流手势。
         String[][][] groups = {
-                {
-                        {"↙", String.valueOf(BLUE),
-                                getString(R.string.custom_g_top_left_down), getString(R.string.custom_g_top_left_down_detail)},
-                        {"↘", String.valueOf(ORANGE),
-                                getString(R.string.custom_g_top_right_down), getString(R.string.custom_g_top_right_down_detail)},
-                },
                 {
                         {"↓", String.valueOf(GREEN),
                                 getString(R.string.custom_g_edge_down), getString(R.string.custom_g_edge_down_detail)},
-                        {"↑", String.valueOf(CYAN),
-                                getString(R.string.custom_g_edge_up), getString(R.string.custom_g_edge_up_detail)},
-                },
-                {
-                        {"◇", String.valueOf(PURPLE),
-                                getString(R.string.custom_g_edge_double), getString(R.string.custom_g_edge_double_detail)},
-                        {"⌾", String.valueOf(ICON_GRAY),
-                                getString(R.string.custom_g_edge_long), getString(R.string.custom_g_edge_long_detail)},
                 },
         };
         String[] groupCaps = {
-                getString(R.string.custom_g_group_top),
                 getString(R.string.custom_g_group_bottom),
-                getString(R.string.custom_g_group_other),
         };
         for (int g = 0; g < groups.length; ++g) {
             TextView cap = new TextView(this);

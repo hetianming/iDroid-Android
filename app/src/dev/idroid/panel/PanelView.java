@@ -2071,65 +2071,6 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     // Use a pointer outside Android's ID range so cancelTouches() also releases this swipe.
     private int switcherPointer = 32;
-    private static final int SYNTHETIC_NOTIF = -4;
-    private static final int SYNTHETIC_CONTROL = -5;
-
-    /**
-     * [本地定制] 合成一次从 iOS 屏幕顶端左侧下滑的手势，展开通知中心（苹果从状态栏下拉的效果）。
-     * 用独立的手指槽，与真实触摸的 pointer id 不冲突；整段序列自带时间戳，与 App 切换器同理。
-     */
-    void notificationCenter() {
-        if (!showsIos()) return;
-        int f = fingerOf(SYNTHETIC_NOTIF, true);
-        if (f < 0) return;
-        final int finger = f;
-        final int steps = 18, stepMs = 16;
-        float x = 0.12f;  // 偏左：iOS 判定为通知中心
-        link.touch(0, finger, PanelLink.DOWN, x, 0f, false);
-        for (int s = 1; s <= steps; ++s) {
-            final int step = s;
-            postDelayed(() -> {
-                if (pointerOfFinger[finger] != SYNTHETIC_NOTIF) return;
-                float y = 0.75f * step / steps;  // 顶端 → 75% 处，足够 iOS 判定展开
-                link.touch(step * stepMs * 1000000L, finger, PanelLink.MOVE, x, y, false);
-            }, step * stepMs);
-        }
-        postDelayed(() -> {
-            if (pointerOfFinger[finger] != SYNTHETIC_NOTIF) return;
-            link.touch((steps + 1) * stepMs * 1000000L, finger, PanelLink.UP, x, 0.75f, false);
-            pointerOfFinger[finger] = -1;
-        }, (steps + 1) * stepMs);
-    }
-
-    /**
-     * [本地定制] 合成一次从 iOS 屏幕右半屏（不贴最边缘）下滑的手势，直接展开控制中心
-     * 的收藏页（音量/亮度/手电筒/计算器那页）。起点 x=0.85 是关键：贴到最右边缘时 iOS
-     * 会当成连接页快捷入口而先弹连接页，略微内收则直接落到收藏页（真机 A/B 验证）。
-     * iOS 按起点 x 区分：顶部左侧下滑是通知中心，右半屏下滑是控制中心。
-     */
-    void controlCenter() {
-        if (!showsIos()) return;
-        int f = fingerOf(SYNTHETIC_CONTROL, true);
-        if (f < 0) return;
-        final int finger = f;
-        final int steps = 18, stepMs = 16;
-        float x = 0.85f;  // 右半屏但不贴最边缘：iOS 直接展开控制中心收藏页
-        link.touch(0, finger, PanelLink.DOWN, x, 0f, false);
-        for (int s = 1; s <= steps; ++s) {
-            final int step = s;
-            postDelayed(() -> {
-                if (pointerOfFinger[finger] != SYNTHETIC_CONTROL) return;
-                float y = 0.7f * step / steps;
-                link.touch(step * stepMs * 1000000L, finger, PanelLink.MOVE, x, y, false);
-            }, step * stepMs);
-        }
-        final long openDoneMs = (steps + 1) * stepMs;
-        postDelayed(() -> {
-            if (pointerOfFinger[finger] != SYNTHETIC_CONTROL) return;
-            link.touch(openDoneMs * 1000000L, finger, PanelLink.UP, x, 0.7f, false);
-            pointerOfFinger[finger] = -1;
-        }, openDoneMs);
-    }
 
     void appSwitcher() {
         if (!showsIos()) return;
@@ -2195,40 +2136,23 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     // 边缘候选手势扣押、短点击被吞，导致边缘键要点两次/无反应。收窄后键盘按键落在区外，
     // 输入恢复正常；手指真正贴边下滑/上滑仍能触发各边缘手势（起点更靠近物理边缘）。
     private static final float EDGE_LOCK_WIDTH_DP = 14f, EDGE_LOCK_MOVE_DP = 12f;
-    private static final long EDGE_TAP_MAX_MS = 300, EDGE_DOUBLE_MS = 350;
+    private static final long EDGE_TAP_MAX_MS = 300;
     private static final float EDGE_SWIPE_UP_DP = 60f, EDGE_SWIPE_DOWN_DP = 60f;
-    // [本地定制] 下滑返回宿主只在屏幕底部这一段（红框区）的边缘生效，上半屏边缘下滑不再
-    // 退出 iOS。取值是红框顶部占屏高的比例：手指按下点低于此线才认可下滑返回。
-    private static final float EDGE_BACK_BOTTOM_FRACTION = 0.64f;
-    // [本地定制] 顶部红框区（状态栏下方一段）左右边缘下滑 → 把 DOWN 重放到 iOS 屏幕顶端，
-    // 让 iOS 识别为「从顶部边缘下拉」而打开通知中心；起点不在系统状态栏上，安卓通知栏不弹。
-    private static final float EDGE_NOTIF_TOP_FRACTION = 0.36f;
     private static final float EDGE_SWIPE_SLOP_DP = 14f;
-    private static final float SWITCH_END_MIN = 0.32f, SWITCH_END_MAX = 0.62f;
     private int edgeLockSide = EDGE_NONE;
     private boolean edgeLockArmed;
     private int edgeLockPointer = -1;
     private float edgeLockX, edgeLockY, edgeLockRimY;
-    private long edgeLockNanos, edgeLockDownAt, lastEdgeTapAt;
-    private Runnable edgeLockAction, edgeHomeAction, edgeSwitchAction, edgeBackAction;
-    private static final int SYNTHETIC_SWITCH = -3;
+    private long edgeLockNanos, edgeLockDownAt;
+    // [v14.1] 边缘手势只保留一个：下滑返回软件首页（edgeBackAction）。
+    // 其余（长按锁定 / 上滑 Home / 双击切换器）已撤销，长按与短按均按普通触摸回放给 iOS。
+    private Runnable edgeBackAction;
 
     private final Runnable edgeLockTimeout = () -> {
-        boolean left = edgeLockSide == EDGE_LEFT;
         edgeLockArmed = false;
-        lastEdgeTapAt = 0;
-        if (left) {
-            edgeLockPointer = -1;
-            Runnable action = edgeLockAction;
-            if (action != null) action.run();  // long press on the left edge: lock/unlock
-        } else {
-            flushEdgeLock();  // right edge held: an ordinary touch, replay to iOS
-        }
+        flushEdgeLock();  // held past the long-press time: an ordinary touch, replay to iOS
     };
 
-    void setEdgeLockAction(Runnable action) { edgeLockAction = action; }
-    void setEdgeHomeAction(Runnable action) { edgeHomeAction = action; }
-    void setEdgeSwitchAction(Runnable action) { edgeSwitchAction = action; }
     void setEdgeBackAction(Runnable action) { edgeBackAction = action; }
 
     /** Kept for MainActivity's lock/unlock call: the panel already fills the screen, no inset. */
@@ -2236,7 +2160,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     /** Arm a candidate for a lone finger on either edge; iOS does not see this finger yet. */
     private boolean armEdgeLock(MotionEvent e) {
-        if (edgeLockAction == null || mac || watch || zoomButton != null) return false;
+        if (edgeBackAction == null || mac || watch || zoomButton != null) return false;
         if (e.getPointerCount() != 1) return false;
         float x = e.getX(0), y = e.getY(0);
         float strip = EDGE_LOCK_WIDTH_DP * getResources().getDisplayMetrics().density;
@@ -2264,30 +2188,6 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int f = fingerOf(edgeLockPointer, true);
         if (f >= 0) send(edgeLockNanos, f, PanelLink.DOWN, edgeLockX, edgeLockRimY);
         edgeLockPointer = -1;
-    }
-
-    /** iOS's App Switcher via a synthesised bottom-edge swipe, held at the middle, then lift. */
-    void appSwitcher(float endY) {
-        if (!showsIos()) return;
-        int f = fingerOf(SYNTHETIC_SWITCH, true);
-        if (f < 0) return;
-        final int finger = f;
-        final float midY = Math.max(SWITCH_END_MIN, Math.min(SWITCH_END_MAX, endY));
-        final int steps = 10, stepMs = 20;
-        link.touch(0, finger, PanelLink.DOWN, 0.5f, 1f, false);
-        for (int s = 1; s <= steps; ++s) {
-            final int step = s;
-            postDelayed(() -> {
-                if (pointerOfFinger[finger] != SYNTHETIC_SWITCH) return;
-                float y = 1f + (midY - 1f) * step / steps;
-                link.touch(step * stepMs * 1000000L, finger, PanelLink.MOVE, 0.5f, y, false);
-            }, step * stepMs);
-        }
-        postDelayed(() -> {
-            if (pointerOfFinger[finger] != SYNTHETIC_SWITCH) return;
-            link.touch((steps + 1) * stepMs * 1000000L, finger, PanelLink.UP, 0.5f, midY, false);
-            pointerOfFinger[finger] = -1;
-        }, (steps + 2) * stepMs);
     }
 
     /** How far from a side edge a finger comes down for Android's back gesture, at most. */
@@ -2567,37 +2467,12 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 dy = e.getY(idx) - edgeLockY;
                 moved = dx * dx + dy * dy > slop * slop;
             }
-            if (tracked && dy < -EDGE_SWIPE_UP_DP * density && -dy > Math.abs(dx) * 1.2f) {
+            if (tracked && dy > EDGE_SWIPE_DOWN_DP * density && dy > Math.abs(dx) * 1.2f) {
                 removeCallbacks(edgeLockTimeout);
                 edgeLockArmed = false;
                 edgeLockPointer = -1;
-                Runnable home = edgeHomeAction;
-                if (home != null) home.run();
-                return true;
-            }
-            boolean inBottomBand = edgeLockY >= getHeight() * EDGE_BACK_BOTTOM_FRACTION;
-            boolean inTopBand = edgeLockY <= getHeight() * EDGE_NOTIF_TOP_FRACTION;
-            boolean swipeDown = tracked && dy > EDGE_SWIPE_DOWN_DP * density && dy > Math.abs(dx) * 1.2f;
-            if (swipeDown && inBottomBand) {
-                removeCallbacks(edgeLockTimeout);
-                edgeLockArmed = false;
-                edgeLockPointer = -1;
-                lastEdgeTapAt = 0;
                 Runnable back = edgeBackAction;
                 if (back != null) back.run();
-                return true;
-            }
-            if (swipeDown && inTopBand) {
-                // [本地定制] 顶部红框区边缘下滑 → 模拟 iOS 从状态栏下拉。
-                // 左边→通知中心，右边→控制中心（iOS 按起点 x 区分二者）。
-                // 合成完整下滑手势发给 iOS（同 App 切换器做法），起点在状态栏下方，
-                // 安卓状态栏不会弹。
-                removeCallbacks(edgeLockTimeout);
-                edgeLockArmed = false;
-                edgeLockPointer = -1;
-                lastEdgeTapAt = 0;
-                if (edgeLockSide == EDGE_RIGHT) controlCenter();
-                else notificationCenter();
                 return true;
             }
             boolean maybeUp = tracked && dy < -EDGE_SWIPE_SLOP_DP * density && -dy > Math.abs(dx);
@@ -2610,25 +2485,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 flushEdgeLock();
             } else if (action == MotionEvent.ACTION_UP) {
                 long now = SystemClock.uptimeMillis();
-                long held = now - edgeLockDownAt;
-                if (held <= EDGE_TAP_MAX_MS && edgeSwitchAction != null
-                        && lastEdgeTapAt > 0 && now - lastEdgeTapAt <= EDGE_DOUBLE_MS) {
-                    lastEdgeTapAt = 0;
+                if (now - edgeLockDownAt <= EDGE_TAP_MAX_MS) {
+                    // a quick tap on the edge: swallowed (it was never iOS's)
                     removeCallbacks(edgeLockTimeout);
                     edgeLockArmed = false;
                     edgeLockPointer = -1;
-                    edgeSwitchAction.run();
-                    return true;
+                } else {
+                    flushEdgeLock();
                 }
-                if (held <= EDGE_TAP_MAX_MS) {
-                    lastEdgeTapAt = now;
-                    removeCallbacks(edgeLockTimeout);
-                    edgeLockArmed = false;
-                    edgeLockPointer = -1;
-                    return true;
-                }
-                lastEdgeTapAt = 0;
-                flushEdgeLock();
             } else {
                 return true;
             }

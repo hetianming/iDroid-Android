@@ -14,7 +14,7 @@
     <string name="custom_enter_desktop">▶  Ana Ekrana gir</string>
     <string name="custom_launch_ios_system">▶  iOS sistemini başlat</string>
     <string name="custom_launch_system">▶  Sistemi başlat</string>
-    <string name="custom_g_tip">Üst hareketlerde durum çubuğunun biraz altından başlayın, en üst kenardan değil — kenara dokunmak Android bildirim panelini açar.</string>
+    <string name="custom_g_tip">✅ Tüm yerel iOS hareketleri gerçek iPhone\'daki gibi normal çalışır — üstten aşağı kaydırınca Bildirim Merkezi/Kontrol Merkezi, alttan yukarı kaydırınca Ana Ekran — Android gezinme çubuğuna veya durum çubuğuna yanlışlıkla dokunma endişesi kalmaz.\n\nYerleşik NoNavBar modülü gerekir: LSPosed\'da etkinleştirin (System UI kapsamını işaretleyin) ve yeniden başlatın. Modül APK\'sı uygulama güncellemesinde veya başlangıçta otomatik kurulur.</string>
     <string name="custom_g_group_top">Ekranın üstü</string>
     <string name="custom_g_group_bottom">Ekranın altı</string>
     <string name="custom_g_group_other">Diğer</string>

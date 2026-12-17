@@ -332,11 +332,8 @@ public final class MainActivity extends Activity {
         }
         link = new PanelLink(panel, this);
         panel.setLink(link);
-        // [本地定制] 边缘手势：长按锁定 / 上滑Home / 下滑回首页 / 双击切换器
-        panel.setEdgeLockAction(this::toggleScreenLock);
-        panel.setEdgeHomeAction(this::edgeHome);
+        // [v14.1] 边缘手势只保留一个：下滑返回软件首页（其余长按锁定/上滑Home/双击切换器已撤销）
         panel.setEdgeBackAction(this::edgeBackToHome);
-        panel.setEdgeSwitchAction(this::edgeAppSwitcher);
         if (device.ios()) LocationLink.ask(this);  // where it is, for iOS's Location Services (asked once)
         if (device.ios()) {
             homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this)), () -> {
@@ -470,15 +467,6 @@ public final class MainActivity extends Activity {
         overridePendingTransition(0, 0);
     }
 
-    /** An upward swipe on either edge: iOS Home, as a real HID key (no gesture ambiguity). */
-    private void edgeHome() {
-        PanelLink l = link;
-        if (l == null) return;
-        l.key(PanelLink.USAGE_HOME, true);
-        l.key(PanelLink.USAGE_HOME, false);
-        buzz(25);
-    }
-
     /** Swipe down on either edge: leave iOS for our home screen (IPA install etc); iOS stays in the background. */
     private void edgeBackToHome() {
         android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
@@ -486,21 +474,6 @@ public final class MainActivity extends Activity {
             try { stopLockTask(); } catch (Exception ignored) { }
         }
         backToHome();
-        buzz(25);
-    }
-
-    /** Double tap on an edge: iOS App Switcher via the system's double-Home shortcut. */
-    private void edgeAppSwitcher() {
-        PanelLink l = link;
-        if (l == null) return;
-        l.key(PanelLink.USAGE_HOME, true);
-        l.key(PanelLink.USAGE_HOME, false);
-        panel.postDelayed(() -> {
-            PanelLink l2 = link;
-            if (l2 == null) return;
-            l2.key(PanelLink.USAGE_HOME, true);
-            l2.key(PanelLink.USAGE_HOME, false);
-        }, 180);
         buzz(25);
     }
 
@@ -512,32 +485,6 @@ public final class MainActivity extends Activity {
                         android.os.VibrationEffect.DEFAULT_AMPLITUDE));
             else vib.vibrate(ms);
         }
-    }
-
-    /** Android screen pinning: long press the left edge to lock/unlock, so a bottom swipe cannot
-     *  drop out to the host's desktop. The same gesture always unlocks, so it never traps. */
-    private void toggleScreenLock() {
-        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        boolean locked = am != null && am.isInLockTaskMode();
-        try {
-            if (locked) {
-                stopLockTask();
-                locked = false;
-            } else {
-                startLockTask();
-                locked = am != null && am.isInLockTaskMode();
-            }
-        } catch (Exception e) {
-            android.util.Log.w("iDroid", "screen pinning unavailable", e);
-            locked = false;
-        }
-        getWindow().getDecorView().post(() -> {
-            applyImmersiveMode();
-            panel.setLockBottomInset(0);
-        });
-        String msg = locked ? "已锁定 · 左右边缘双击均可回主屏，长按 1.5 秒解锁" : "已解锁";
-        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show();
-        buzz(45);
     }
 
     /**

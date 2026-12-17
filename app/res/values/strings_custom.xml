@@ -14,7 +14,7 @@
     <string name="custom_enter_desktop">▶  Enter Home Screen</string>
     <string name="custom_launch_ios_system">▶  Start iOS</string>
     <string name="custom_launch_system">▶  Start system</string>
-    <string name="custom_g_tip">For top gestures, start just below the status bar, not at the very top edge — starting at the edge pulls down Android\'s notification shade.</string>
+    <string name="custom_g_tip">✅ All native iOS gestures work exactly as on a real iPhone — pull down from the top for Notification Center / Control Center, swipe up from the bottom for Home — with no more mis-touches of Android\'s navigation bar or status bar.\n\nRequires the bundled NoNavBar module: enable it in LSPosed (check the System UI scope) and reboot. The module APK is installed automatically on app update or startup.</string>
     <string name="custom_g_group_top">Top of screen</string>
     <string name="custom_g_group_bottom">Bottom of screen</string>
     <string name="custom_g_group_other">More</string>

@@ -14,7 +14,7 @@
     <string name="custom_enter_desktop">▶  进入桌面</string>
     <string name="custom_launch_ios_system">▶  启动 iOS系统</string>
     <string name="custom_launch_system">▶  启动系统</string>
-    <string name="custom_g_tip">顶部手势请从状态栏下方一点起手下滑，不要贴着屏幕最顶端——贴边会拉下安卓通知栏。</string>
+    <string name="custom_g_tip">✅ 完全正常使用原生 iOS 全部手势——顶部下拉通知中心/控制中心、底部上滑回主屏等，再也不用担心误触安卓导航栏和状态栏。\n\n前提：在 LSPosed 中激活 NoNavBar 模块（勾选「系统界面」作用域后重启手机）。模块 APK 已内置本软件，更新或启动时会自动安装。</string>
     <string name="custom_g_group_top">屏幕上方</string>
     <string name="custom_g_group_bottom">屏幕下方</string>
     <string name="custom_g_group_other">其他</string>
