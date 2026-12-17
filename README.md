@@ -4,14 +4,14 @@
 > **基于官方最新正式版的完整源码，加入我们全部独有定制；官方功能一点不能砍；我们重复的实现若官方已修复就撤掉用官方的。目标是「官方完整功能 + 我们全部定制」的去重叠加。**
 > 详见 [CUSTOMIZATION_RULES.md](CUSTOMIZATION_RULES.md)。历史教训：custom14 曾只换 so 未融合官方 Java 新功能，已列为反面案例，绝不再犯。
 
-基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 962）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
+基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 963）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom16 · 修复文件管理闪退 + 第三方黑边）
+## 本次更新（正式版 / 0.10-custom17 · 修复文件管理闪退）
 
-> 基于 custom15 的两处定向修复，官方 so/assets 与基底逐字节一致（md5 已核对）、功能一点不砍，签名指纹不变（`1996…bc47`），可直接覆盖 custom15 安装。versionCode 962。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 基于 custom15 的定向修复，官方 so/assets 与基底逐字节一致（md5 已核对）、功能一点不砍，签名指纹不变（`1996…bc47`），可直接覆盖 custom15/custom16 安装。versionCode 963。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
-- **内置文件管理闪退**：日志确认是打开文件时被 `signal 9` 强杀——`appops set MANAGE_EXTERNAL_STORAGE` 触发 Android 12+ 立即杀进程（首页秒退的同一根因，文件管理入口漏改）。改为**全程 root shell 列目录/读大小**，彻底不碰该权限，不再闪退。
-- **第三方 IPA 上下黑边**：黑边是客体 iOS 按标准 19.5:9 渲染第三方 App 时画进画面的；GPU 图层路径下 Java 裁剪从未生效。改为让 CUSTOM 模式客体逻辑屏用标准 19.5:9（第三方满屏），物理分辨率与设置显示值仍是 720x1584 / 1440x3168，纵向仅约 1.5% 拉伸；并修复 CPU 路径裁剪采样 bug 作为双保险。
+- **内置文件管理闪退**：日志确认是打开文件时被 `signal 9` 强杀——`appops set MANAGE_EXTERNAL_STORAGE` 触发 Android 12+ 立即杀进程（首页秒退的同一根因，文件管理入口漏改）。改为**全程 root shell 列目录/读大小**，彻底不碰该权限，不再闪退。真机已验证可正常进入。
+- **第三方 IPA 上下黑边**：custom16 曾尝试把客体逻辑屏改成标准 19.5:9 消黑边，但真机导致 **iOS 无法启动**（客体内核拒绝 `--phone-display` 与 `--mode` 比例不一致），已**彻底回退**、恢复 custom15 行为以确保正常启动。黑边暂未解决，后续另寻稳妥方案。
 
 ## 上一次更新（正式版 / 0.10-custom15 · 完整融合）
 

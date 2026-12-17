@@ -1,14 +1,12 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
-## 0.10-custom16（versionCode 962）修复：内置文件管理闪退 + 第三方 IPA 黑边
+## 0.10-custom17（versionCode 963）修复：内置文件管理闪退
 
-基于 custom15 的两处定向修复，**不改动任何官方功能、不重新设计**（官方 so/assets 与基底逐字节一致，已核对 md5）：
+基于 custom15 的定向修复，**不改动任何官方功能、不重新设计**（官方 so/assets 与基底逐字节一致，已核对 md5）：
 
-1. **内置文件管理闪退（根因确定）**：日志铁证——点开文件管理后进程 `signal 9 (Killed)` 被系统强杀，无 native tombstone、无 Java 异常栈。根因是 `FileBrowserActivity.onCreate()` 调用 `StoragePermission.ensure()` → 后台 `appops set MANAGE_EXTERNAL_STORAGE allow`，而 Android 12+ 对该权限状态每一次变化都会立即 SIGKILL 进程（与之前首页秒退同一机制，首页当时已修，文件管理入口漏改）。
-   - 修复：文件管理**一律用 root shell 列目录/读文件大小**（`listViaRoot`），彻底不碰 `MANAGE_EXTERNAL_STORAGE`；surface 层 `HomeActivity` 惰性授权也同步移除。不再弹权限框、不再被强杀。
-2. **第三方 IPA 上下黑边（"还是不行"的根因）**：黑边是客体 iOS 渲染时就画进画面的——第三方 IPA 按标准 iPhone 19.5:9 渲染，被放进 2.2:1 的自定义逻辑屏（720x1584 / 1440x3168）里，上下补黑。GPU 硬件图层路径下 Java 拿不到帧像素（`frame=null`），`BlackBarCropper` 从未真正执行；而 so 为官方预编译、无法重编裁剪。
-   - 修复：CUSTOM 模式下让 `--phone-display`（客体逻辑屏）按标准 19.5:9 计算高度，第三方 IPA 满屏渲染、不再留黑边；`--mode`（GPU buffer）与设置显示仍用用户设定的物理分辨率（720x1584 / 1440x3168），纵向仅约 1.5% 拉伸、肉眼几乎不可见。
-   - 同时修复 `BlackBarCropper` 采样 bug（原来采样点全挤在左边缘），作为 CPU 渲染路径的双保险。
+1. **内置文件管理闪退（根因确定，已修复）**：日志铁证——点开文件管理后进程 `signal 9 (Killed)` 被系统强杀，无 native tombstone、无 Java 异常栈。根因是 `FileBrowserActivity.onCreate()` 调用 `StoragePermission.ensure()` → 后台 `appops set MANAGE_EXTERNAL_STORAGE allow`，而 Android 12+ 对该权限状态每一次变化都会立即 SIGKILL 进程（与之前首页秒退同一机制，首页当时已修，文件管理入口漏改）。
+   - 修复：文件管理**一律用 root shell 列目录/读文件大小**（`listViaRoot`），彻底不碰 `MANAGE_EXTERNAL_STORAGE`；surface 层 `HomeActivity` 惰性授权也同步移除。不再弹权限框、不再被强杀。**真机已验证：文件管理可正常进入。**
+2. **第三方 IPA 上下黑边（未解决，已回退）**：custom16 曾尝试让客体逻辑屏（`--phone-display`）改用标准 19.5:9 以消除黑边，但**真机验证导致 iOS 无法启动**（`ikernel` 打印 usage 退出——客体内核校验 `--phone-display` 与 `--mode` 比例不一致而拒绝启动）。已**彻底回退**该黑边改动，`PhoneDisplay` / `BlackBarCropper` 恢复为 custom15 版本，确保系统正常启动。第三方 IPA 黑边问题保持现状，待后续在客体侧寻求稳妥方案。
 
 > 基线：官方正式版 `v0.10`，构建提交 [`e8f8d3c`](https://github.com/tiann/iDroid/commit/e8f8d3c0f891f1e9f5610ba3733294df0a3aa63c)，发布于 2026-12-17。
 > 本定制版：`0.10-custom15`，versionCode **961**（官方 0.10 同号），包名 `dev.idroid.panel.custom1`（可与官方双开），release 密钥签名、不可调试。
