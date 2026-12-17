@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom23.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom24.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 969 --version-name 0.10-custom23 \
+  --version-code 970 --version-name 0.10-custom24 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
@@ -73,6 +73,24 @@ echo "[5/7] 塞入 dex（只追加，不重压 arsc）"
 
 echo "[6/7] 沿用官方 beta so/assets（GPU/驱动/固件/网络/内核新特性全保留）"
 (cd "$O/extract" && unzip -q "$BASE_APK" 'lib/*' 'assets/*')
+
+# [黑边裁剪 / custom] 用官方同款 NDK 29 + 官方编译参数重编 libidroidpanel.so。
+# 源码 = 官方 display.c + 仅叠加 native 层黑边裁剪（只改 setGeometry 的 source 矩形）。
+# 其余 so/assets 仍逐字节沿用官方基底，官方功能一点不砍。
+# 可用 SKIP_NATIVE_CROP=1 跳过（回退为纯官方 so）。
+if [ "${SKIP_NATIVE_CROP:-0}" != "1" ]; then
+  NDK="${ANDROID_NDK:-$SDK/ndk/29.0.14206865}"
+  CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+  if [ -x "$CC" ] && [ -f "$ROOT_DIR/app/jni/display.c" ]; then
+    echo "[6c/7] NDK 重编 libidroidpanel.so（官方源码 + native 黑边裁剪）"
+    "$CC" -O2 -Wall -Wextra -shared -fPIC \
+      -o "$O/extract/lib/arm64-v8a/libidroidpanel.so" \
+      "$ROOT_DIR/app/jni/display.c" -landroid -lnativewindow -llog -ldl
+    echo "  panel so md5: $(md5sum "$O/extract/lib/arm64-v8a/libidroidpanel.so" | cut -d' ' -f1)"
+  else
+    echo "  警告：未找到 NDK 29 或 display.c，沿用官方 so（无黑边裁剪）"
+  fi
+fi
 (cd "$O/extract" && zip -q -r ../base.apk lib assets)
 
 echo "[6b/7] zipalign -p 4（resources.arsc 保持 Stored + 对齐）"

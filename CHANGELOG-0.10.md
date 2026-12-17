@@ -1,5 +1,17 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom24（versionCode 970）第三方 IPA 黑边：native 显示层裁剪（编译官方 so）
+
+吸取 custom16/custom22 改客体分辨率参数导致内核拒绝启动的教训，本次**完全不碰客体启动参数**，改在 native 显示层裁剪黑边。
+
+- 工具链：安装官方同款 **NDK 29.0.14206865**，用官方 `build-apk.sh` 相同的编译命令（`aarch64-linux-android29-clang -O2 -Wall -Wextra -shared -fPIC ... -landroid -lnativewindow -llog -ldl`）重编 `libidroidpanel.so`。已验证重编原版与基底 12 个 JNI 符号完全一致、依赖库一致。
+- 基于官方 `app/jni/display.c` 源码，**只叠加** native 黑边裁剪：在 `apply()` / `setPanel()` 的 `ASurfaceTransaction_setGeometry` 里，把 source 矩形的上/下黑边裁掉，dest 保持不变 → 内容铺满宿主屏，物理分辨率数值不变、不变形。
+- 黑边检测：`AHardwareBuffer_lock(CPU_READ_OFTEN)` 采样上下边缘像素（仅 RGBA8888/RGBX8888，16 列采样，阈值 12），算出黑边高度。低频检测（尺寸变化或每 1.5 秒一次），避免每帧 lock 卡顿。
+- **安全降级（关键）**：buffer 不可 CPU 读 / 格式不支持 / 黑边异常（<8px 或 ≥40%）→ 一律不裁剪，行为与官方完全一致，绝不更糟、绝不启动失败。旋转时清除缓存。
+- **保险开关**：`/data/local/tmp/idroid_no_crop` 文件存在即禁用裁剪（无需重装即可回退官方行为）。
+- 验证：只有 `libidroidpanel.so` 用新编译版，其余 13 个 so 与基底逐字节一致（内核/GPU/驱动/固件/网络官方功能一点不砍）；assets 39 项一致；launcher=HomeActivity；签名指纹不变。
+- 需真机确认：① 系统正常启动；② 第三方 App 黑边是否消除。若 lock 被拒（客体 buffer 无 CPU_READ），则保持现状无副作用。
+
 ## 0.10-custom23（versionCode 969）回退：撤销导致 iOS 无法启动的 custom22 黑边改动
 
 - custom22 在 CUSTOM 模式下把高度规范化为 19.5:9（720x1558 / 1440x3116），真机再次导致客体内核拒绝启动、iOS 无法进入。

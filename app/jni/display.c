@@ -82,6 +82,18 @@ static int g_hidden;                          // the host hid the layer until it
 static uint32_t g_on_screen_seq;
 static uint32_t g_frame_width, g_frame_height;  // of the frame on the screen
 static int g_size_changed;                     // the frames' size is not the one last told
+
+// [黑边裁剪 / custom] 在显示层去掉第三方 IPA 上下黑边。
+// 铁律：不碰客体启动参数、不改 buffer 内容、只改 setGeometry 的 source 矩形。
+// 任何检测失败都保持原样（g_crop_valid=0），最差与官方行为一致，绝不会更糟。
+static int g_crop_valid;                 // 是否检测到可信的上下黑边
+static int g_crop_top, g_crop_bottom;    // 上下黑边像素高度
+static uint32_t g_crop_w, g_crop_h;      // 检测对应的 buffer 尺寸
+static int64_t g_crop_last_ns;           // 上次检测时间
+
+// 保险开关：该文件存在即禁用裁剪（无需重装 APK 即可回退到官方行为）。
+#define CROP_DISABLE_FILE "/data/local/tmp/idroid_no_crop"
+
 static struct Buffer g_buffers[kBuffers];
 static int g_started;
 static float g_rate;      // the pictures a second the layer gets at most (0: not said)
@@ -649,6 +661,66 @@ static void set_shown(ASurfaceTransaction* t) {
   set_cursor_state(t);
 }
 
+// 采样一行：只有所有采样列都接近纯黑才算黑边行（阈值低，避免误伤深色 UI）。
+static int crop_row_dark(const uint8_t* row, uint32_t w, uint32_t ncols, size_t bpp) {
+  for (uint32_t i = 0; i < ncols; ++i) {
+    uint32_t x = (uint32_t)(((uint64_t)(i + 1) * (w - 1)) / (ncols + 1));
+    const uint8_t* p = row + (size_t)x * bpp;
+    if (p[0] > 12 || p[1] > 12 || p[2] > 12) return 0;
+  }
+  return 1;
+}
+
+// [黑边裁剪 / custom] 采样 buffer 上下边缘，检测第三方 IPA 上下黑边高度。
+// 返回 1 且写出 *top/*bottom 表示检测到可信黑边；任何失败返回 0（调用方保持原样）。
+// 关键点：只在这里短暂 lock 读像素，不改 buffer 内容；格式/权限不支持时静默失败。
+static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
+                             int* top, int* bottom) {
+  *top = *bottom = 0;
+  if (!buffer || width < 32 || height < 64) return 0;
+
+  AHardwareBuffer_Desc desc = {0};
+  AHardwareBuffer_describe(buffer, &desc);
+  // 只处理常见的 32bpp RGBA/BGRA 格式；其它格式（如 YUV / 10bit）一律不裁剪。
+  if (desc.width < width || desc.height < height || desc.stride < (uint32_t)width) return 0;
+  int fmt = desc.format;
+  // 客体 Vulkan swapchain 输出几乎都是 RGBA8888(1)/RGBX8888(2)，RGB 在前三字节。
+  // 其它格式不裁剪（安全降级）。用数值常量以兼容 API 29 头文件。
+  if (fmt != 1 && fmt != 2) return 0;
+
+  void* mapped = NULL;
+  // 客体 swapchain buffer 常常不带 CPU_READ usage；lock 失败就放弃裁剪（安全降级）。
+  if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, &mapped) != 0 ||
+      !mapped) return 0;
+
+  const uint8_t* base = (const uint8_t*)mapped;
+  const size_t stride = (size_t)desc.stride * 4;
+  // 每行取若干采样列，全部接近纯黑才算黑边行（阈值低，避免误伤深色 UI）。
+  const uint32_t cols = width < 16 ? width : 16;
+  // 从上往下找第一条非黑行；最多检测高度的 40%，避免把整屏深色 App 误判为黑边。
+  uint32_t limit = height * 40 / 100;
+  uint32_t t = 0;
+  for (uint32_t y = 0; y < limit; ++y) {
+    if (!crop_row_dark(base + (size_t)y * stride, width, cols, 4)) break;
+    t = y + 1;
+  }
+  uint32_t b = 0;
+  for (uint32_t y = 0; y < limit; ++y) {
+    if (!crop_row_dark(base + (size_t)(height - 1 - y) * stride, width, cols, 4)) break;
+    b = y + 1;
+  }
+  AHardwareBuffer_unlock(buffer, NULL);
+
+  // 黑边太小（<8px，噪声/圆角）或过大（≥40%，可能是全黑过场帧）都放弃。
+  if (t < 8 && b < 8) return 0;
+  if (t >= limit || b >= limit) return 0;
+  // 要求上下都有黑边或单边足够明显，且总黑边不超过 40%，防止误裁正常画面。
+  if ((int)t + (int)b >= (int)limit) return 0;
+  *top = (int)t;
+  *bottom = (int)b;
+  return 1;
+}
+
 // Places the layer and shows or hides it (g_lock held). With a buffer, a frame of it.
 static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int fence, uint32_t seq,
                   uint32_t flags) {
@@ -689,7 +761,30 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
     }
     ASurfaceTransaction_setBufferTransparency(t, g_layer->control, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
     ASurfaceTransaction_setBufferDataSpace(t, g_layer->control, ADATASPACE_SRGB);
-    ARect source = {0, 0, (int32_t)width, (int32_t)height};
+
+    // [黑边裁剪 / custom] 低频检测黑边：尺寸变化或每隔约 1.5 秒才 lock 读一次像素，
+    // 避免每帧 lock 造成卡顿。禁用文件存在时一律不裁剪。
+    int size_changed = (width != g_crop_w || height != g_crop_h);
+    int64_t now_ns = mono_ns();
+    if (access(CROP_DISABLE_FILE, F_OK) == 0) {
+      g_crop_valid = 0;
+    } else if (size_changed || now_ns - g_crop_last_ns >= 1500000000LL) {
+      int ct = 0, cb = 0;
+      if (g_transform == ANATIVEWINDOW_TRANSFORM_IDENTITY &&
+          detect_black_bars(buffer, width, height, &ct, &cb)) {
+        g_crop_top = ct, g_crop_bottom = cb;
+        g_crop_valid = 1;
+        LOGI("crop: %ux%u blackbars top=%d bottom=%d", width, height, ct, cb);
+      } else {
+        g_crop_valid = 0;
+      }
+      g_crop_w = width, g_crop_h = height;
+      g_crop_last_ns = now_ns;
+    }
+
+    // 只从 source 矩形裁掉上下黑边；dest 保持不变 -> 内容铺满宿主屏，分辨率数值不变。
+    ARect source = {0, g_crop_valid ? g_crop_top : 0, (int32_t)width,
+                    (int32_t)height - (g_crop_valid ? g_crop_bottom : 0)};
     ARect dest = {g_left, g_top, g_left + g_width, g_top + g_height};
     if (g_width > 0 && g_height > 0)
       ASurfaceTransaction_setGeometry(t, g_layer->control, &source, &dest, g_transform);
@@ -1141,12 +1236,16 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setPanel(JNIEnv* env, j
   pthread_mutex_lock(&g_lock);
   g_left = left, g_top = top, g_width = width, g_height = height;
   g_transform = transform_for_quarter_turns(quarter_turns);
+  // [黑边裁剪 / custom] 旋转后黑边方向变化，清掉旧缓存，等 apply 重新检测。
+  if (g_transform != ANATIVEWINDOW_TRANSFORM_IDENTITY) g_crop_valid = 0;
   g_shown = on;
   if (!on) pace(0, 0, 0);
   if (g_layer) {
     ASurfaceTransaction* t = ASurfaceTransaction_create();
     if (g_on_screen && g_width > 0 && g_height > 0) {
-      ARect source = {0, 0, (int32_t)g_frame_width, (int32_t)g_frame_height};
+      // [黑边裁剪 / custom] 与 apply() 共用缓存的黑边值；旋转时 g_crop_valid 应为 0。
+      ARect source = {0, g_crop_valid ? g_crop_top : 0, (int32_t)g_frame_width,
+                      (int32_t)g_frame_height - (g_crop_valid ? g_crop_bottom : 0)};
       ARect dest = {g_left, g_top, g_left + g_width, g_top + g_height};
       ASurfaceTransaction_setGeometry(t, g_layer->control, &source, &dest, g_transform);
     }

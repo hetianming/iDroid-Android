@@ -4,13 +4,18 @@
 > **基于官方最新正式版的完整源码，加入我们全部独有定制；官方功能一点不能砍；我们重复的实现若官方已修复就撤掉用官方的。目标是「官方完整功能 + 我们全部定制」的去重叠加。**
 > 详见 [CUSTOMIZATION_RULES.md](CUSTOMIZATION_RULES.md)。历史教训：custom14 曾只换 so 未融合官方 Java 新功能，已列为反面案例，绝不再犯。
 
-基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 969）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
+基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom23 · 回退撤销启动失败改动）
+## 本次更新（正式版 / 0.10-custom24 · native 显示层裁剪第三方 App 黑边）
 
-> 官方 so/assets 与基底逐字节一致、功能一点不砍，签名指纹不变（`1996…bc47`），可直接覆盖先前版本安装。versionCode 969。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 安装官方同款 NDK 29 重编 `libidroidpanel.so`（官方 display.c + 仅叠加黑边裁剪），其余 so/assets 与基底逐字节一致、官方功能一点不砍，签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 970。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
-- **回退 custom22**：custom22 的 19.5:9 高度规范化再次导致 iOS 无法启动，已把 PhoneDisplay 100% 回退到 custom21。当前版本 = custom21 的全部修复（文件管理正常、启动正常、返回首页不卡），第三方 App 黑边暂时保持现状，不再改动分辨率参数。
+- **第三方 App 黑边**：吸取 custom16/custom22 改客体分辨率参数导致内核拒绝启动的教训，本次**完全不碰启动参数**，在 native 显示层把 `setGeometry` 的 source 矩形上下黑边裁掉、dest 铺满 → 保留分辨率、不变形。安全降级：buffer 不可读/格式不支持/黑边异常时一律不裁剪（行为同官方、绝不启动失败）。保险开关 `/data/local/tmp/idroid_no_crop` 存在即禁用裁剪。需真机验证效果。
+- 继承 custom21 的全部修复（文件管理正常、启动正常、返回首页不卡）。
+
+## 上一次更新（正式版 / 0.10-custom23 · 回退撤销启动失败改动）
+
+> versionCode 969。custom22 的 19.5:9 高度规范化再次导致 iOS 无法启动，已回退到 custom21。
 
 ## 上一次更新（正式版 / 0.10-custom21 · 修复返回首页约 2 秒延迟）
 
