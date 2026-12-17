@@ -1,7 +1,8 @@
-# 更新日记：跟随官方 v0.10 正式版（custom14）
+# 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
 > 基线：官方正式版 `v0.10`，构建提交 [`e8f8d3c`](https://github.com/tiann/iDroid/commit/e8f8d3c0f891f1e9f5610ba3733294df0a3aa63c)，发布于 2026-12-17。
-> 本定制版：`0.10-custom14`，versionCode **961**（官方 0.10 同号），包名 `dev.idroid.panel.custom1`（可与官方双开），release 密钥签名、不可调试。
+> 本定制版：`0.10-custom15`，versionCode **961**（官方 0.10 同号），包名 `dev.idroid.panel.custom1`（可与官方双开），release 密钥签名、不可调试。
+> **custom15 是遵从《升级铁律》重做的完整融合版**：官方 0.10 完整源码 + 全部独有定制的去重叠加。下方"一、升级策略"中 custom14 的旧策略已被 custom15 取代，以本节及文末 custom15 章节为准。
 > 官方完整变更：[tiann/iDroid compare v0.9...v0.10](https://github.com/tiann/iDroid/compare/v0.9...v0.10)。
 
 ## 一、本次升级策略（重要说明）
@@ -98,3 +99,35 @@ bitshift256、Soccera1、isletlamp、rulerxs4m、cao5555、Hidiadam、iceBear662
 - 版本号：921 / 0.9-214-bt-custom13 → **961 / 0.10-custom14**（与官方 0.10 同 versionCode，便于覆盖与识别）。
 - 保留全部既有定制：iOS 风格首页、IPA 软件商店与后台下载、下载管理、边缘手势/双击返回、息屏保活、满屏拉伸、自定义分辨率与界面大小、定制图标、多语言。
 - 修复（custom13 阶段）：首页秒退（MANAGE_EXTERNAL_STORAGE 权限变更导致系统反复杀进程）、默认启动改回首页、iOS 返回首页 3 秒延迟、商店圈圈空转、设置对话框文字不可见、自定义分辨率/界面大小。
+
+---
+
+## 四、custom15：遵从升级铁律的完整融合（本次）
+
+> 依据项目新增的 [CUSTOMIZATION_RULES.md](CUSTOMIZATION_RULES.md)「升级铁律」，用户明确要求：**跟随官方完整功能 + 我们全部定制，去重叠加；官方已修复的撤掉我们的；不许砍官方更新**。custom14 只换 so 未融合官方 Java 新功能，不符合铁律，故重做。
+
+### 4.1 融合方法
+以三方合并精确融合（base=官方 0.9-214 源码 / ours=定制分支 / theirs=官方 v0.10 源码），git 自动合并绝大多数文件（含官方新增 `ThemePrefs`、`VideoEncoderLink` 等），10 个冲突文件人工逐块决策。全程遵循"官方改动优先、独有定制保留、重复去重"。
+
+### 4.2 官方 0.10 的 Java 层新功能：本次全部纳入（custom14 缺失，custom15 补齐）
+- **设置页 HyperOS 风格分类重构**：主页搜索、Device/Display/Controls/Apps/Hardware/Language/Support/About 分类页、带色块图标的 leadingRow、页面切换动画。
+- **主题选择器**（ThemePrefs + themePicker + 主题切换动画）、灵动岛/刘海设置（PanelView.cutoutStyle / NOTCH_STYLE，34 处绘制逻辑）。
+- **Sileo / Procursus 越狱引导**完整设置项与下载流程、**Tweak 注入**、安全模式提示（SafeModeNotice）。
+- **权限桥接选择器**（HostPrivilege，Shizuku/Root/自动/关闭）。
+- **CPU 渲染选项**、360pt 原生档位、桌面视频编解码/码率设置、ADPF/帧流/批量释放等 native 帧管理优化（display.c）。
+- **官方全部本地化**：土耳其/俄/阿拉伯/韩/印尼/日语设置分类翻译，以及官方对 Ui/Dialogs/Locales/BootStats/AudioLink/PanelLink/DisplayLink/MacExternalDisplay 等的实现。
+
+### 4.3 我们独有定制：全部保留（去重叠加）
+- iOS 风格首页（launcher）、IPA 软件商店 + 后台下载 + 下载管理、边缘手势/双击返回/顶部下滑分流、通知中心/控制中心合成手势、满屏拉伸、自定义分辨率与界面大小、定制图标、多语言、自更新、音量独立、视频软解黑屏修复（FORCE_GUEST_DECODER）。
+
+### 4.4 去重（官方已实现/已修复 → 撤掉我们的重复实现）
+- Gpu / Kernel / display.c：撤掉我们此前为绕开问题而做的"简化回退"，改用官方 0.10 更完善的 hostFlags/promoteRemembered/timedOut、generation/watchReattached/Sileo、ADPF/帧流/批量释放实现。
+- GuestFiles / BootStats / AudioLink / PanelLink / DisplayLink / MacExternalDisplay / PanelView 中被我们回退的官方功能，恢复官方实现；我们的独有定制（满屏拉伸、边缘手势、通知/控制中心、灵动岛与之共存）叠加其上。
+
+### 4.5 本次新增修复
+- **第三方 IPA 上下黑边**：新增 `BlackBarCropper`，在宿主绘制前检测第三方 App 帧上下的纯黑边并裁掉后铺满，保留用户设定的分辨率（如 720x1584）、尽量不变形；带阈值/上限/节流采样，防止误裁深色内容、避免逐帧性能开销。
+
+### 4.6 校验
+- so/assets 与官方 v0.10 逐字节一致（libikernel.so md5 相同）。
+- 官方新类与定制类齐全；launcher=HomeActivity；官方新语言资源（ar/ru/tr/ko/ja）编入；编译通过、release 签名、不可调试。
+- 版本号：961 / `0.10-custom15`（与官方同 versionCode，可直接覆盖 custom14）。

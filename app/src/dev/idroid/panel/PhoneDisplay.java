@@ -9,7 +9,7 @@ final class PhoneDisplay {
     static final String PIXEL_PERFECT = "pixel-perfect";
     static final int AUTO = -1;
     static final int CUSTOM = -2;  // 自定义分辨率：宽高直接取自首选项
-    static final int[] WIDTHS = {320, 346, 390, 406, 460, 520};
+    static final int[] WIDTHS = {320, 346, 360, 390, 406, 460, 520};
     private final int shortSide, longSide;
     final int points, quality, scale, width, height;
 
@@ -48,8 +48,9 @@ final class PhoneDisplay {
         scale = this.quality == AUTO ? (saving ? 2 : 3) : this.quality;
         width = points * scale;
         // Round in points first so both backing scales have the same layout and even pixels.
-        // Custom: 锁定标准 iPhone 19.5:9（390x844）比例，不再跟随宿主拉长到 20:9/21:9。
-        float ratio = 844f / 390;
+        // 官方0.10: 长屏最高扩展到21:9，平板/折叠屏/超长屏保持标准19.5:9。
+        float ratio = shortSide > 0 ? (float) longSide / shortSide : 0;
+        if (ratio < 844f / 390 || ratio > 21f / 9) ratio = 844f / 390;
         height = 2 * Math.round(points * ratio / 2) * scale;
     }
 
@@ -104,6 +105,9 @@ final class PhoneDisplay {
                 + "systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist");
         return cache.delete() || !cache.exists();
     }
+
+    /** Whether the iPhone's resolution is the host panel's, in portrait (the view may still scale it). */
+    boolean nativeFit() { return shortSide > 0 && width == shortSide && height == longSide; }
 
     boolean standard() { return width == 1170 && height == 2532; }
     String mode() { return width + "x" + height; }
