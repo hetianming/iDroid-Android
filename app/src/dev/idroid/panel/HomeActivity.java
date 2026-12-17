@@ -377,7 +377,7 @@ public final class HomeActivity extends Activity {
         // 由 NoNavBar 模块隔离安卓导航栏/状态栏后自然可用，不再需要应用层分流手势。
         String[][][] groups = {
                 {
-                        {"↓", String.valueOf(GREEN),
+                        {"⏱", String.valueOf(GREEN),
                                 getString(R.string.custom_g_edge_down), getString(R.string.custom_g_edge_down_detail)},
                 },
         };
