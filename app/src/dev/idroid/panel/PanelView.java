@@ -1945,7 +1945,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     // returns to the app's home screen; two quick taps open the App Switcher. Both edges are
     // excluded from the system gesture (updateGestureExclusion) so these reach this view.
     private static final long EDGE_LOCK_MS = 1500;
-    private static final float EDGE_LOCK_WIDTH_DP = 28f, EDGE_LOCK_MOVE_DP = 12f;
+    // [本地定制] 收窄边缘手势锁定区：原 28dp 太宽，打字时键盘最边缘那列按键落入其中被当作
+    // 边缘候选手势扣押、短点击被吞，导致边缘键要点两次/无反应。收窄后键盘按键落在区外，
+    // 输入恢复正常；手指真正贴边下滑/上滑仍能触发各边缘手势（起点更靠近物理边缘）。
+    private static final float EDGE_LOCK_WIDTH_DP = 14f, EDGE_LOCK_MOVE_DP = 12f;
     private static final long EDGE_TAP_MAX_MS = 300, EDGE_DOUBLE_MS = 350;
     private static final float EDGE_SWIPE_UP_DP = 60f, EDGE_SWIPE_DOWN_DP = 60f;
     // [本地定制] 下滑返回宿主只在屏幕底部这一段（红框区）的边缘生效，上半屏边缘下滑不再

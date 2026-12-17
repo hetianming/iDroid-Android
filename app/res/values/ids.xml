@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="store_icon" type="id" />
+    <item name="store_name" type="id" />
+    <item name="store_sub" type="id" />
+    <item name="store_rating" type="id" />
+    <item name="store_install" type="id" />
+    <item name="store_dl_name" type="id" />
+    <item name="store_dl_bar" type="id" />
+    <item name="store_dl_info" type="id" />
+</resources>

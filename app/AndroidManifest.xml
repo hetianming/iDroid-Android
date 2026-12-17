@@ -77,6 +77,20 @@
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
             android:theme="@style/Theme.Idroid" />
+        <!-- [本地定制] 第三方 IPA 软件商店：从公开软件源下载已签名 IPA 并安装到 iOS。 -->
+        <activity
+            android:name=".StoreActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.Home" />
+        <!-- [本地定制] IPA 商店的下载管理页（全屏分组列表，替换原 AlertDialog）。 -->
+        <activity
+            android:name=".DownloadsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.Home" />
         <!-- The settings, in a task of their own. -->
         <activity
             android:name=".SettingsActivity"
@@ -117,6 +131,11 @@
         <!-- Custom: GitHub update download service. -->
         <service
             android:name=".UpdateService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- [本地定制] IPA 商店后台下载服务：通知栏显示进度，离开界面仍继续下载安装。 -->
+        <service
+            android:name=".StoreDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <!-- IPA files shared to iDroid or opened with it: installed in iOS (Installer). -->

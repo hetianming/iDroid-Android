@@ -194,13 +194,16 @@ public final class HomeActivity extends Activity {
                 getString(R.string.custom_ios_firmware_version), getString(R.string.custom_system_not_installed), false, null);
         root.addView(card1);
 
-        // 第二组卡片：安装软件（本地 IPA） / 从链接安装 IPA / 设置
+        // 第二组卡片：安装软件（本地 IPA） / 从链接安装 IPA / IPA 软件商店 / 设置
         LinearLayout card2 = card();
         addRow(card2, R.drawable.ic_row_install, GREEN, Color.WHITE,
                 getString(R.string.custom_install_local_ipa), null, true, v -> pickIpa());
         divider(card2);
         addRow(card2, R.drawable.ic_row_link, BLUE, Color.WHITE,
                 getString(R.string.custom_install_from_link), null, true, v -> installFromUrl());
+        divider(card2);
+        addRow(card2, R.drawable.ic_row_store, ORANGE, Color.WHITE,
+                getString(R.string.custom_store_title), null, true, v -> startActivity(new Intent(this, StoreActivity.class)));
         divider(card2);
         addRow(card2, R.drawable.ic_row_settings, 0xFF8E8E93, Color.WHITE,
                 getString(R.string.custom_idroid_settings), null, true, v -> startActivity(new Intent(this, SettingsActivity.class)));
