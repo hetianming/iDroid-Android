@@ -21,7 +21,7 @@ final class PhoneDisplay {
         this(requested, quality, saving, 0, 0);
     }
 
-    /** 自定义分辨率构造：直接指定物理宽高，scale 按宽度自动取 2×/3×，points 可单独自定义。 */
+    /** 自定义分辨率构造：宽度用用户输入，高度按标准 iPhone 19.5:9 规范化（消除第三方 IPA 黑边）。 */
     static PhoneDisplay custom(android.content.Context c, int w, int h) {
         return new PhoneDisplay(c, w, h);
     }
@@ -30,7 +30,13 @@ final class PhoneDisplay {
         this.shortSide = 0;
         this.longSide = 0;
         width = w > 0 ? w : 720;
-        height = h > 0 ? h : 1584;
+        // [黑边修复] 高度按标准 iPhone 19.5:9（390x844）规范化，让第三方 IPA 满屏渲染。
+        // 关键：--mode 与 --phone-display 都用这个 height（同源同比例），保持一致，
+        // 否则客体内核会因两参数宽高比例不一致而拒绝启动（custom16 的教训）。
+        // 宽度保留用户输入（720/1440），高度取 width×844/390 的偶数：720→1558，1440→3116。
+        // 宿主 PanelView 的 fillScreen 会把画面铺满物理屏，清晰度仍为 720p/2K 级。
+        int standardH = 2 * Math.round(width * (844f / 390f) / 2);
+        height = standardH > 0 ? standardH : (h > 0 ? h : 1558);
         scale = width >= 1000 ? 3 : 2;  // 内部默认倍率（整数），仅作未自定义点数时的回退
         int cp = c.getSharedPreferences(PREFS, 0).getInt(CUSTOM_POINTS, 0);
         // 逻辑点数可自定义；未设置时按整数倍率推导（720→360点@2×，1440→480点@3×）。

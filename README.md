@@ -4,9 +4,15 @@
 > **基于官方最新正式版的完整源码，加入我们全部独有定制；官方功能一点不能砍；我们重复的实现若官方已修复就撤掉用官方的。目标是「官方完整功能 + 我们全部定制」的去重叠加。**
 > 详见 [CUSTOMIZATION_RULES.md](CUSTOMIZATION_RULES.md)。历史教训：custom14 曾只换 so 未融合官方 Java 新功能，已列为反面案例，绝不再犯。
 
-基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 967）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
+基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 968）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom21 · 修复返回首页约 2 秒延迟）
+## 本次更新（正式版 / 0.10-custom22 · 修复第三方 IPA 上下黑边）
+
+> 官方 so/assets 与基底逐字节一致、功能一点不砍，签名指纹不变（`1996…bc47`），可直接覆盖先前版本安装。versionCode 968。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+
+- **第三方 App 黑边**：CUSTOM 模式高度按标准 19.5:9 规范化（720x1584→720x1558、1440x3168→1440x3116），`--mode` 与 `--phone-display` 同源同比例保持一致（避免 custom16 的启动失败），第三方 IPA 满屏；宿主 fillScreen 铺满物理屏，清晰度基本不变。设置里高度数值会变为 1558/3116。
+
+## 上一次更新（正式版 / 0.10-custom21 · 修复返回首页约 2 秒延迟）
 
 > 官方 so/assets 与基底逐字节一致、功能一点不砍，签名指纹不变（`1996…bc47`），可直接覆盖先前版本安装。versionCode 967。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
