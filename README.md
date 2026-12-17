@@ -6,13 +6,17 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom33 · 修复本地 IPSW 安装失败）
+## 本次更新（正式版 / 0.10-custom34 · 真正修复本地 IPSW 安装，保留内建文件管理器）
 
-> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 979。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 980。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
-- **修复本地 IPSW 装不上**：逐版对照源码确认，custom32 的直接文件打开仍未解决「open failed: EACCES」。根因是内建文件管理器返回 `file://` 绝对路径，分区存储下无权限。本次回到官方最初正常版本的实现——固件界面「打开本地 IPSW」改用**系统文件选择器**返回带授权的 `content://` Uri，`FirmwareInstall` 用 `ContentResolver.openFileDescriptor()` 打开，能正常安装。custom32 的隐藏文件过滤等其余定制全部保留。
+- **修复本地 IPSW 装不上（真正根因）**：内建文件管理器选固件走绝对路径 `file://`，需要 app 进程有存储权限；但 manifest 从未声明任何存储权限，root 的 `appops/pm grant` 对未声明权限无效，导致「open failed: EACCES」。本次在 manifest 补齐 `READ/MANAGE_EXTERNAL_STORAGE` 声明，让 root 静默授予真正生效，安装前同步确保权限，直接打开绝对路径固件成功。**内建文件管理器入口保留不变**（不改回系统选择器），隐藏文件过滤、系统文件选择、aria2、黑边裁剪、双开等全部定制保留。
 
-## 上一次更新（正式版 / 0.10-custom32 · 隐藏隐藏文件 + 尝试修复本地 IPSW 安装 EACCES〔该修复无效，见 custom33〕）
+## 上一次更新（正式版 / 0.10-custom33〔未交付，已由 custom34 取代〕· 曾尝试改回系统文件选择器）
+
+> 用户不接受放弃内建文件管理器，故撤销，见 custom34。
+
+## 上一次更新（正式版 / 0.10-custom32 · 隐藏隐藏文件 + 尝试修复本地 IPSW 安装 EACCES〔未成功，根因见 custom34〕）
 
 > 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 978。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 

@@ -1,16 +1,18 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
-## 0.10-custom33（versionCode 979）修复本地 IPSW 安装失败（回到官方 content Uri 正常链路）
+## 0.10-custom34（versionCode 980）真正修复本地 IPSW 安装：补齐存储权限声明，保留内建文件管理器
 
-用户反馈：custom32 声称修复的「选择本地固件安装」仍未修复。逐版对照源码后确认根因与正确修法，不再猜测式改法。
+用户反馈：① custom32 声称修好的「内建文件管理器选固件安装」仍未修复；② 不接受改回系统文件选择器——正是嫌系统选择器难用才做内建文件管理器。故本次在**保留内建文件管理器**的前提下找到并修复真正根因，不再猜测式改法。
 
-- **根因（回归点）**：官方最初版本（5940bfe）固件界面「打开本地 IPSW」用的是**系统文件选择器 `ACTION_OPEN_DOCUMENT`**，返回带读取授权的 `content://` Uri，`FirmwareInstall` 用 `ContentResolver.openFileDescriptor()` 打开，本可正常安装。0c75ab5 引入内建文件管理器后，该入口改为返回**绝对路径 → `Uri.fromFile` → `file://` Uri**，分区存储下 `ContentResolver` 打开 `file://` 必然 `EACCES` —— 这正是用户截图「准备失败：open failed: EACCES (Permission denied)」的来源。
-- **custom32 为何没修好**：custom32 新增 `openLocal()`，把 `file://` 改为 `ParcelFileDescriptor.open(new File(path))` 直接打开。但 app 进程本身没有存储权限（iDroid 的特权是 root shell / shizuku，不代表 app 主进程能直读 /sdcard），直接 open 同样失败，方案无效。
-- **本次修复（对齐官方最初正常版本）**：① `SetupActivity` 固件界面「打开本地 IPSW」改回 `ACTION_OPEN_DOCUMENT` + `CATEGORY_OPENABLE` + `FLAG_GRANT_READ_URI_PERMISSION`；② `onActivityResult` 直接用 `data.getData()`（content Uri），删除 `Uri.fromFile(绝对路径)` 转换；③ `FirmwareInstall` 删除 `openLocal()`，恢复官方 `ContentResolver.openFileDescriptor(local, "r")`。授权随 `startService` 的 `FLAG_GRANT_READ_URI_PERMISSION` 跨进程传递，fwprep 通过 SCM_RIGHTS 拿到已打开 fd，无需文件路径权限。
-- **保留**：内建文件管理器的隐藏文件过滤（custom32）、root 提示/系统文件选择入口（custom30/31）、aria2、黑边裁剪、双开 authority 等全部定制不变。系统文件选择器本就能选任意来源 IPSW，不损失功能。
-- 校验：除 `libidroidpanel.so`（黑边裁剪）/ `libaria2c.so`（aria2）外其余 so/assets 与基底逐字节一致；5 个 authority 全 custom1；12 JNI 符号一致；签名 `1996…bc47` 不变，可覆盖安装。
+- **真正根因**：manifest 从头到尾（5940bfe→custom32）**从未声明任何存储权限**。官方原本靠 `ACTION_OPEN_DOCUMENT` 返回 content Uri（带授权、无需存储权限），所以不声明也能装。我们引入内建文件管理器后改走**绝对路径 → `Uri.fromFile` → `file://`**，需要 app 进程直接读 /sdcard；但 `StoragePermission` 里 root 的 `appops set MANAGE_EXTERNAL_STORAGE allow` / `pm grant READ_EXTERNAL_STORAGE` 对**未声明的权限无效**，app 进程始终没有存储权限 → `new File("/sdcard/x.ipsw")` 直接打开必然 `EACCES`（正是截图「准备失败：open failed: EACCES (Permission denied)」）。custom32 的「直接 File 打开」因此也无效。
+- **本次修复**：① manifest 声明 `READ_EXTERNAL_STORAGE` / `MANAGE_EXTERNAL_STORAGE` / `WRITE_EXTERNAL_STORAGE`，让 root 静默授予真正生效，app 进程获得直接读 /sdcard 的能力；② `FirmwareInstall.openLocal()` 的 `file://` 分支在安装前调用 `StoragePermission.ensureForLocalFile()` 同步确保权限已授予，再直接打开；③ content Uri 路径（系统选择器/aria2）保持原样兼容。固件界面入口**保持内建文件管理器不变**（撤销一度尝试的系统选择器方案）。
+- **保留**：内建文件管理器及其隐藏文件过滤、root 提示、系统文件选择入口、aria2、黑边裁剪、双开 authority 等全部定制不变。不复制 10GB 文件、不碰首页启动流程（规避历史 SIGKILL）。
+- 校验：三项存储权限编入最终包；除 `libidroidpanel.so`（黑边裁剪）/ `libaria2c.so`（aria2）外其余 so/assets 与基底逐字节一致；5 个 authority 全 custom1；12 JNI 符号一致；签名 `1996…bc47` 不变，可覆盖安装。
 
-## 0.10-custom32（versionCode 978）文件管理器隐藏隐藏文件 + 修复本地 IPSW 安装 EACCES（该 EACCES 修复无效，见 custom33）
+## 0.10-custom33（versionCode 979，未交付，被 custom34 取代）曾尝试改回系统文件选择器
+- 曾把固件入口改回系统 `ACTION_OPEN_DOCUMENT`（content Uri）。用户指出这等于放弃内建文件管理器（嫌系统选择器难用），故撤销，见 custom34 的正确修复。
+
+## 0.10-custom32（versionCode 978）文件管理器隐藏隐藏文件 + 尝试修复本地 IPSW 安装 EACCES（未成功，根因见 custom34）
 
 用户反馈两项：① 内建文件管理器把以 `.` 开头的隐藏目录（如 `.7934039a` / `.7934039b` / `.csj`）也列出来，干扰挑选固件；② 有 root 时用内建管理器选固件安装报「准备失败：open failed: EACCES (Permission denied)」。
 

@@ -53,6 +53,17 @@ final class StoragePermission {
         }, "storage-grant").start();
     }
 
+    /**
+     * [custom34] 安装本地 IPSW/IPA 前同步确保 app 进程能直接读 /sdcard。
+     * 内建文件管理器返回绝对路径（file://），需要 app 进程持有存储权限；manifest 未声明时
+     * root 授予无效。现已在 manifest 声明 READ/MANAGE_EXTERNAL_STORAGE，这里同步补一次授予，
+     * 避免用户从「所有文件访问」未开的状态直接选固件导致 EACCES。不触碰首页启动流程。
+     */
+    static void ensureForLocalFile(Context c) {
+        if (has(c)) return;
+        grantByRoot(c.getApplicationContext());
+    }
+
     /** 用 root 授予文件权限；返回是否成功拿到权限。 */
     private static boolean grantByRoot(Context c) {
         if (!RootShell.available(4000)) return false;

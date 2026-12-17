@@ -4,6 +4,12 @@
     <!-- No versionCode or versionName here: scripts/build-apk.sh takes them from git. -->
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
+    <!-- [custom34] 内建文件管理器选绝对路径 IPSW/IPA 需要 app 进程直接读 /sdcard。
+         官方原本只用 ACTION_OPEN_DOCUMENT(content Uri)故无需声明；我们改用内建管理器后
+         必须声明，否则 root 的 appops/pm grant 对未声明权限无效，File 打开必然 EACCES。 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
