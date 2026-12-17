@@ -7,9 +7,13 @@
         android:icon="@drawable/ic_shortcut_settings"
         android:shortcutShortLabel="@string/settings_title"
         android:shortcutLongLabel="@string/settings_title">
+        <!-- [custom] targetPackage must match the installed package, which the build renames
+             to dev.idroid.panel.custom1; SettingsActivity's component name stays
+             dev.idroid.panel.SettingsActivity. A mismatch makes the launcher drop the
+             shortcut and fall back to the system app-info menu on a long press. -->
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="dev.idroid.panel"
+            android:targetPackage="dev.idroid.panel.custom1"
             android:targetClass="dev.idroid.panel.SettingsActivity" />
     </shortcut>
 </shortcuts>
