@@ -6,12 +6,23 @@
 
 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
 
-## 本次更新（正式版 / 0.10-custom24 · native 显示层裁剪第三方 App 黑边）
+## 本次更新（正式版 / 0.10-custom26 · aria2 高速下载固件，可选、默认关闭）
 
-> 安装官方同款 NDK 29 重编 `libidroidpanel.so`（官方 display.c + 仅叠加黑边裁剪），其余 so/assets 与基底逐字节一致、官方功能一点不砍，签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 970。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
+> 签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 972。详情见 [CHANGELOG-0.10.md](CHANGELOG-0.10.md) 顶部。
 
-- **第三方 App 黑边**：吸取 custom16/custom22 改客体分辨率参数导致内核拒绝启动的教训，本次**完全不碰启动参数**，在 native 显示层把 `setGeometry` 的 source 矩形上下黑边裁掉、dest 铺满 → 保留分辨率、不变形。安全降级：buffer 不可读/格式不支持/黑边异常时一律不裁剪（行为同官方、绝不启动失败）。保险开关 `/data/local/tmp/idroid_no_crop` 存在即禁用裁剪。需真机验证效果。
-- 继承 custom21 的全部修复（文件管理正常、启动正常、返回首页不卡）。
+- **aria2 高速下载（新增，可选）**：内置官方 aria2 1.37 aarch64 静态可执行文件（`lib/arm64-v8a/libaria2c.so`，SHA256 `cb2bd8be…`），多线程满速下载**完整 IPSW**，下载完走官方现成的 `-local-ipsw` 安装流程。**默认关闭**：官方按需分段下载器仍是默认，行为零改动。
+  - **固件下载界面**新增独立「高速下载（aria2）」按钮，点一下即可调用，无需改设置；设置里另有「aria2 高速下载」总开关（默认关，决定主下载按钮是否用 aria2）。
+  - 支持断点续传、真实进度/速度显示；失败或二进制不可用会自动回退到官方下载器，暂停/取消/超时正确清理。
+  - 代价：完整 IPSW 比按需下载多耗流量与存储（界面已注明），故由用户自选。
+  - 升级铁律核验：除新增 `libaria2c.so` 与 custom25 重编的 `libidroidpanel.so` 外，其余 13 个官方 so 与全部 assets 逐字节一致，12 个 JNI 符号完全一致，未新增 so 依赖。
+
+## 上一次更新（正式版 / 0.10-custom25 · 修复裁剪未生效：GPU 读回检测）
+
+> versionCode 971。custom24 的裁剪代码虽已编入 so，但运行时检测全被"安全降级"挡掉：客体 swapchain buffer 是 GPU-only、无 CPU_READ 权限，`AHardwareBuffer_lock` 必失败。custom25 改用 EGLImage + `glReadPixels` GPU 读回检测黑边（dlopen EGL/GLES，不新增依赖），放宽采样条件并补诊断日志。符号/依赖仍与官方一致。
+
+## 上一次更新（正式版 / 0.10-custom24 · native 显示层裁剪第三方 App 黑边）
+
+> versionCode 970。安装官方同款 NDK 29 重编 `libidroidpanel.so`（官方 display.c + 仅叠加黑边裁剪），其余 so/assets 与基底逐字节一致、官方功能一点不砍。**完全不碰启动参数**，在 native 显示层裁剪 `setGeometry` 的 source 矩形上下黑边、dest 铺满，保留分辨率不变形。安全降级：buffer 不可读/格式不支持/黑边异常时一律不裁剪。真机反馈裁剪未生效（检测未通过），已在 custom25 修复。
 
 ## 上一次更新（正式版 / 0.10-custom23 · 回退撤销启动失败改动）
 

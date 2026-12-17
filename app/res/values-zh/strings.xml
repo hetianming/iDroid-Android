@@ -92,6 +92,10 @@
     <string name="firmware_progress">%1$s / %2$s</string>
     <string name="firmware_speed">%1$s/s · 剩余约 %2$s</string>
     <string name="firmware_connecting">正在连接 Apple…</string>
+    <string name="aria2_download">高速下载（aria2）</string>
+    <string name="aria2_resume">继续高速下载（aria2）</string>
+    <string name="aria2_hint">用多线程满速下载完整固件后安装，比标准下载消耗更多流量和空间。</string>
+    <string name="aria2_connecting">aria2 正在连接…</string>
     <string name="firmware_waiting">连接中断，%1$d 秒后重试…</string>
     <string name="firmware_verifying">正在校验下载的文件…</string>
     <string name="firmware_paused">已暂停</string>
@@ -218,6 +222,9 @@
     <string name="settings_download_connections_help">Apple 的服务器会限制单个连接的速度，因此固件会同时通过多个分段下载。如果网络阻止或限速并行下载，请选择 1 个连接。连接越少，占用的 CPU、内存和电量越少，但下载可能更慢。更改会在下次开始下载时生效；下载进行中时，请暂停后再继续。</string>
     <string name="settings_download_connections_one">1 个连接</string>
     <string name="settings_download_connections_many">%1$d 个连接</string>
+    <string name="settings_aria2">aria2 高速下载</string>
+    <string name="settings_aria2_on">已开启 · 主下载按钮将用 aria2 满速下载完整固件</string>
+    <string name="settings_aria2_off">已关闭 · 使用标准按需下载固件（默认）</string>
     <string name="settings_device_current">当前运行</string>
     <string name="settings_device_switch">切换到 %1$s？</string>
     <string name="settings_device_switch_detail">%1$s 会关机，里面的数据保留。还没有固件的设备会先下载自己的固件。</string>

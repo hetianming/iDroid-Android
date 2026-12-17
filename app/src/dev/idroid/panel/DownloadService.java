@@ -35,6 +35,7 @@ public final class DownloadService extends Service {
     private static final int NOTIFICATION = 1;
 
     private static FirmwareDownload running;  // main thread; also while the install runs
+    private static volatile Aria2Download runningAria2;  // [custom] the aria2 download, if in progress
     private static volatile FirmwareInstall installing;
     private static volatile boolean localRun;
     private static volatile boolean cancelled;
@@ -55,6 +56,11 @@ public final class DownloadService extends Service {
 
     static void start(Context c) {
         c.startService(new Intent(c, DownloadService.class).setAction(START));
+    }
+
+    /** [custom] Start the download explicitly through aria2 (full IPSW, fast). */
+    static void startAria2(Context c) {
+        c.startService(new Intent(c, DownloadService.class).setAction(START).putExtra("aria2", true));
     }
 
     static void pause(Context c) {
@@ -81,12 +87,16 @@ public final class DownloadService extends Service {
             if (cleaning) return START_NOT_STICKY;
             if (localRun) { cancelled = true; if (installing != null) installing.stop(); return START_NOT_STICKY; }
             if (installing != null) return START_NOT_STICKY;  // it would start over: it goes on
+            Aria2Download ar = runningAria2;
+            if (ar != null) ar.stop();
             if (running != null) running.stop();
-            else stopSelf();
+            if (ar == null && running == null) stopSelf();
             return START_NOT_STICKY;
         }
         final Uri local = intent == null ? null : intent.getData();
         final boolean cleanup = CLEAN.equals(action);
+        // [custom] aria2 when the caller asks for it, or when the setting turns it on by default.
+        final boolean aria2 = intent != null && intent.getBooleanExtra("aria2", false);
         // The first foreground notification is built before the worker starts.
         if (running == null) {
             cleaning = cleanup;
@@ -120,6 +130,43 @@ public final class DownloadService extends Service {
                 } else if (local != null) {
                     installing = new FirmwareInstall(this, local);
                     if (!cancelled && !Kernel.hasFirmware(this)) installing.run();
+                } else if (aria2) {
+                    // [custom] aria2: full IPSW, many connections. Fall back to the official
+                    // on-demand downloader if the binary is missing or aria2 fails outright.
+                    if (Aria2Download.available(this)) {
+                        Aria2Download ar = new Aria2Download(this);
+                        runningAria2 = ar;
+                        boolean ok = ar.run();
+                        runningAria2 = null;
+                        if (ok && !cancelled) {
+                            // The whole IPSW is on storage: use the official local-IPSW path.
+                            Uri uri = Uri.fromFile(Aria2Download.ipsw(this));
+                            installing = new FirmwareInstall(this, uri);
+                            boolean installed = installing.run();
+                            // The IPSW is no longer needed once unpacked; free the space.
+                            if (installed || installing.status.phase == FirmwareInstall.Phase.DONE)
+                                Aria2Download.delete(this);
+                        } else if (!cancelled && !ar.wasStopped()) {
+                            // aria2 failed outright (binary/network): fall back to the official
+                            // on-demand downloader so the user is never left without a way.
+                            FirmwareDownload.status.totalBytes = 0;
+                            FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING;
+                            d.run();
+                            if (!cancelled && FirmwareDownload.status.phase == FirmwareDownload.Phase.DONE
+                                    && !Kernel.hasFirmware(this)) {
+                                installing = new FirmwareInstall(this);
+                                if (!cancelled) installing.run();
+                            }
+                        }
+                    } else {
+                        FirmwareDownload.status.totalBytes = 0;
+                        d.run();
+                        if (!cancelled && FirmwareDownload.status.phase == FirmwareDownload.Phase.DONE
+                                && !Kernel.hasFirmware(this)) {
+                            installing = new FirmwareInstall(this);
+                            if (!cancelled) installing.run();
+                        }
+                    }
                 } else {
                     if (!FirmwareDownload.downloaded(this)) d.run();
                     else FirmwareDownload.status.phase = FirmwareDownload.Phase.DONE;
@@ -132,6 +179,7 @@ public final class DownloadService extends Service {
                 main.post(() -> {
                     main.removeCallbacks(update);
                     running = null;
+                    runningAria2 = null;
                     installing = null;
                     localRun = false;
                     cleaning = false;
@@ -155,10 +203,12 @@ public final class DownloadService extends Service {
         cancelled = true;
         FirmwareDownload download = running;
         FirmwareInstall install = installing;
+        Aria2Download aria = runningAria2;
         main.removeCallbacks(update);
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
         if (install != null) install.stop();
+        if (aria != null) aria.stop();
         if (download != null) download.stop();
     }
 
@@ -204,11 +254,12 @@ public final class DownloadService extends Service {
             permille = 0;
             text = getString(R.string.local_install);
         } else {
-            permille = (int) (s.done * 1000 / FirmwareDownload.total(this));
-            text = getString(R.string.firmware_progress, Setup.bytes(s.done), Setup.bytes(FirmwareDownload.total(this)));
+            long downloadTotal = FirmwareDownload.displayTotal(this);
+            permille = (int) (s.done * 1000 / downloadTotal);
+            text = getString(R.string.firmware_progress, Setup.bytes(s.done), Setup.bytes(downloadTotal));
             if (s.phase == FirmwareDownload.Phase.DOWNLOADING && s.speed > 0)
                 text += " · " + getString(R.string.firmware_speed, Setup.bytes((long) s.speed),
-                        Setup.duration(this, (long) ((FirmwareDownload.total(this) - s.done) / s.speed)));
+                        Setup.duration(this, (long) ((downloadTotal - s.done) / s.speed)));
         }
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, SetupActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),

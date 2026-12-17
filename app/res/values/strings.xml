@@ -94,6 +94,10 @@
     <string name="firmware_progress">%1$s of %2$s</string>
     <string name="firmware_speed">%1$s/s · about %2$s left</string>
     <string name="firmware_connecting">Connecting to Apple…</string>
+    <string name="aria2_download">Fast download (aria2)</string>
+    <string name="aria2_resume">Resume fast download (aria2)</string>
+    <string name="aria2_hint">Downloads the complete firmware with many connections at full speed, then installs it. Uses more data and storage than the standard download.</string>
+    <string name="aria2_connecting">Connecting with aria2…</string>
     <string name="firmware_waiting">The connection was lost. Trying again in %1$d s…</string>
     <string name="firmware_verifying">Checking the download…</string>
     <string name="firmware_paused">Paused</string>
@@ -220,6 +224,9 @@
     <string name="settings_download_connections_help">Apple\'s servers give each connection only so much speed, so the firmware is fetched over several ranges at once. Use one connection if the network blocks or slows parallel downloads. Fewer connections use less CPU, memory and battery but may download more slowly. A change applies the next time a download starts; if one is running, pause and continue.</string>
     <string name="settings_download_connections_one">1 connection</string>
     <string name="settings_download_connections_many">%1$d connections</string>
+    <string name="settings_aria2">aria2 fast download</string>
+    <string name="settings_aria2_on">On · the main download button uses aria2 to fetch the complete firmware at full speed</string>
+    <string name="settings_aria2_off">Off · use the standard on-demand firmware download (default)</string>
     <string name="settings_device_current">running now</string>
     <string name="settings_device_switch">Switch to %1$s?</string>
     <string name="settings_device_switch_detail">%1$s is powered off; what is on it stays. A device without firmware yet downloads its own first.</string>

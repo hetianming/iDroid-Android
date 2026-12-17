@@ -1,5 +1,16 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom26（versionCode 972）新增 aria2 高速下载固件（可选，默认关闭）
+
+用户诉求：多人反馈固件下载慢，集成 aria2c 多线程满速下载固件；且**必须在下载界面可直接调用、默认不使用 aria2**。
+
+设计（严格遵守升级铁律：官方默认行为 100% 保留，只叠加定制）：
+- **aria2 只作为可选加速**：设置新增「aria2 高速下载」开关（**默认关**）；固件下载界面新增独立的「高速下载（aria2）」按钮，用户点一下即可调用，不改任何设置也能用。主下载按钮的行为由该开关决定，默认仍走官方按需分段下载器（FirmwareDownload），官方行为零改动。
+- **aria2 下载完整 IPSW**：Apple CDN 对单连接限速，aria2 用 `--split=16 --max-connection-per-server=16` 多线程满速拉完整 IPSW，下载完复用官方现成的 `-local-ipsw` 路径（和"选择本地 IPSW 安装"完全同一套官方固件提取/校验/安装流程），不重复造轮子、不碰内核/客体参数。
+- **官方二进制、零新增依赖**：内置官方 aria2 1.37 aarch64 **静态可执行文件**（SHA256 `cb2bd8be…`），放 `lib/arm64-v8a/libaria2c.so`，与 `libikernel.so`/`libfwprep.so` 同为从 `nativeLibraryDir` 直接 exec 的静态程序。**未新增任何 so 依赖**；除新增 `libaria2c.so` 与重编的 `libidroidpanel.so`（黑边裁剪，见 custom25）外，其余 13 个官方 so 与全部 assets **逐字节一致**，12 个 JNI 符号完全一致。
+- **进度/续传/回退**：aria2 下载的字节数写入现有 `FirmwareDownload.Status`（新增 `totalBytes` 分母 = 完整 IPSW 大小），通知栏与引导页进度照常显示、显示真实速度；`--continue=true` 支持断点续传；CA 证书从系统 `/system/etc/security/cacerts` 合成 bundle，DNS 用异步解析绕开静态二进制限制。aria2 失败或二进制不可用会**自动回退**到官方下载器，用户永不被卡住；暂停/超时/取消均正确停止 aria2 进程并清理。
+- 代价（界面文案已注明）：完整 IPSW 比按需下载多耗流量与存储（iPhone 约多 0.6GB、Mac 约多 10GB），故默认关闭、由用户自选。
+
 ## 0.10-custom25（versionCode 971）修复 custom24 裁剪未生效：改 GPU 读回检测（NDK 编译官方 so）
 
 真机反馈：custom24 能正常启动，但第三方 IPA 黑边**没有变化**。定位到根因：**裁剪 so 确实编进了包**（crop 字符串齐全、md5 与官方基底不同），但运行时的黑边检测被"安全降级"逻辑全部挡掉，`detect_black_bars()` 永远返回 0，source 矩形从未被裁剪。

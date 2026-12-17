@@ -801,6 +801,9 @@ public final class SettingsActivity extends Activity {
         indexSetting(R.string.settings_download_connections,
                 "download connection firmware parallel 下载 连接数 固件 并行", Page.DEVICE,
                 R.drawable.ic_ui_home_device, grey);
+        indexSetting(R.string.settings_aria2,
+                "aria2 download firmware speed fast full 下载 固件 加速 满速", Page.DEVICE,
+                R.drawable.ic_ui_home_device, grey);
         boolean sileoVisible = phone;
         if (sileoVisible) {
             indexSetting(R.string.settings_sileo,
@@ -1259,6 +1262,15 @@ public final class SettingsActivity extends Activity {
                 FirmwareConnectionChooser.label(this, FirmwareConnectionChooser.get(this)),
                 R.string.settings_download_connections_help,
                 v -> FirmwareConnectionChooser.show(this, ui, this::render));
+        // [custom] aria2 full-ISPW fast download, OFF by default. Also callable from the guide.
+        final boolean aria2Available = Aria2Download.available(this);
+        final boolean aria2On = aria2Available && Aria2Download.enabled(this);
+        ui.switchRow(g, getString(R.string.settings_aria2),
+                getString(aria2On ? R.string.settings_aria2_on : R.string.settings_aria2_off), aria2On,
+                (button, checked) -> {
+                    Aria2Download.setEnabled(this, checked);
+                    button.post(this::render);
+                });
         if (Device.current(this) == Device.PHONE) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             String key = SileoBootstrap.ENABLED + Device.current(this).model;

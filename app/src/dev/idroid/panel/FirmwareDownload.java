@@ -60,6 +60,15 @@ final class FirmwareDownload {
         volatile int retryIn;      // seconds, while WAITING
         volatile String error;     // while FAILED
         volatile boolean noSpace;  // while FAILED
+        // [custom] In aria2 mode the progress denominator is the whole IPSW, not the sum of
+        // the downloaded members. 0 means the normal (official) on-demand download.
+        volatile long totalBytes = 0;
+    }
+
+    /** [custom] The denominator the UI/notification should use for the current download. */
+    static long displayTotal(Context c) {
+        long t = status.totalBytes;
+        return t > 0 ? t : total(c);
     }
 
     static final Status status = new Status();

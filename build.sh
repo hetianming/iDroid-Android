@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom25.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom26.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 971 --version-name 0.10-custom25 \
+  --version-code 972 --version-name 0.10-custom26 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
@@ -90,6 +90,17 @@ if [ "${SKIP_NATIVE_CROP:-0}" != "1" ]; then
   else
     echo "  警告：未找到 NDK 29 或 display.c，沿用官方 so（无黑边裁剪）"
   fi
+fi
+
+# [aria2 / custom] 注入官方 aria2 1.37 aarch64 静态可执行文件（下载固件可选加速引擎）。
+# 与 libikernel.so/libfwprep.so 同为静态可执行文件，从 nativeLibraryDir 直接 exec。
+# 默认关闭，官方按需下载器仍是默认；仅在用户主动开启/点击时才用它满速下完整 IPSW。
+if [ -f "$ROOT_DIR/app/prebuilt/libaria2c.so" ]; then
+  echo "[6d/7] 注入 libaria2c.so（aria2 1.37 官方静态构建，SHA256 cb2bd8be...）"
+  cp "$ROOT_DIR/app/prebuilt/libaria2c.so" "$O/extract/lib/arm64-v8a/libaria2c.so"
+  chmod 644 "$O/extract/lib/arm64-v8a/libaria2c.so"
+else
+  echo "  警告：未找到 app/prebuilt/libaria2c.so，跳过 aria2 集成"
 fi
 (cd "$O/extract" && zip -q -r ../base.apk lib assets)
 

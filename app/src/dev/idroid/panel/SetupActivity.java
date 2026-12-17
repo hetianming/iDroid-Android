@@ -665,7 +665,8 @@ public final class SetupActivity extends Activity {
         return Kernel.hasFirmware(this) + "/" + FirmwareDownload.downloaded(this) + "/" + DownloadService.running()
                 + "/" + (s.phase == FirmwareDownload.Phase.FAILED) + "/" + DownloadService.installing()
                 + "/" + FirmwareInstall.status.phase + "/" + DownloadService.localRunning()
-                + "/" + (FirmwareDownload.have(this) == 0) + "/" + hasStaging();
+                + "/" + (FirmwareDownload.have(this) == 0) + "/" + hasStaging()
+                + "/" + (s.totalBytes > 0) + "/" + Aria2Download.have(this);
     }
 
     private boolean hasStaging() {
@@ -773,22 +774,47 @@ public final class SetupActivity extends Activity {
             button(body, getString(R.string.firmware_pause), v -> DownloadService.pause(this));
             return;
         }
-        boolean started = FirmwareDownload.have(this) > 0;
-        if (!Setup.storageOk(this)) {
+        long ariaHave = Aria2Download.have(this);
+        boolean started = FirmwareDownload.have(this) > 0 || ariaHave > 0;
+        boolean aria2On = Aria2Download.enabled(this);
+        if (!Setup.storageOk(this) && !Aria2Download.spaceOk(this)) {
             text(body, getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
-                    Setup.bytes(Setup.storageNeeded(this))), 15, RED);
+                    Setup.bytes(Math.max(Setup.storageNeeded(this), Aria2Download.spaceNeeded(this)))), 15, RED);
             button(body, getString(R.string.retry), v -> render());
         } else {
+            // [custom] The main button obeys the aria2 default switch; it is OFF normally.
             button(body, getString(started ? R.string.firmware_resume : R.string.firmware_download), v -> {
                 if (Build.VERSION.SDK_INT >= 33
                         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
-                DownloadService.start(this);
+                if (aria2On) DownloadService.startAria2(this);
+                else DownloadService.start(this);
                 FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING;
                 // The last install's failure is acted on now: do not show it beside the download.
                 FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE;
                 main.postDelayed(this::render, 100);
             });
+            // [custom] A dedicated aria2 button right in the firmware screen, so aria2 can be
+            // called on demand without changing any setting. Always visible when it is available.
+            if (Aria2Download.available(this)) {
+                button(body, getString(ariaHave > 0 ? R.string.aria2_resume : R.string.aria2_download), v -> {
+                    if (!Aria2Download.spaceOk(this)) {
+                        android.widget.Toast.makeText(this,
+                                getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
+                                        Setup.bytes(Aria2Download.spaceNeeded(this))),
+                                android.widget.Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (Build.VERSION.SDK_INT >= 33
+                            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
+                    DownloadService.startAria2(this);
+                    FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING;
+                    FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE;
+                    main.postDelayed(this::render, 100);
+                });
+                text(body, getString(R.string.aria2_hint), 14, GREY);
+            }
         }
         // Whatever the room: where it is too little, this is what frees it.
         if (started) button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
@@ -804,7 +830,10 @@ public final class SetupActivity extends Activity {
                 .setMessage(getString(R.string.firmware_cancel_detail, Setup.bytes(FirmwareDownload.have(this))))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.firmware_cancel_confirm, (dialog, which) -> {
-                    if (!DownloadService.running()) FirmwareDownload.delete(this);
+                    if (!DownloadService.running()) {
+                        FirmwareDownload.delete(this);
+                        Aria2Download.delete(this);  // [custom] also clear a partial aria2 IPSW
+                    }
                     render();
                 })
                 .show());
@@ -840,16 +869,18 @@ public final class SetupActivity extends Activity {
         }
         FirmwareDownload.Status s = FirmwareDownload.status;
         boolean running = DownloadService.running();
-        long done = running ? s.done : FirmwareDownload.have(this);
-        progress.setProgress((int) (done * 1000 / FirmwareDownload.total(this)));
-        progressText.setText(getString(R.string.firmware_progress, Setup.bytes(done), Setup.bytes(FirmwareDownload.total(this))));
+        boolean aria2Mode = s.totalBytes > 0;
+        long downloadTotal = FirmwareDownload.displayTotal(this);
+        long done = running ? s.done : (aria2Mode ? Aria2Download.have(this) : FirmwareDownload.have(this));
+        progress.setProgress((int) (done * 1000 / downloadTotal));
+        progressText.setText(getString(R.string.firmware_progress, Setup.bytes(done), Setup.bytes(downloadTotal)));
         String detail = "";
         int color = GREY;
         switch (s.phase) {
-            case CONNECTING: detail = getString(R.string.firmware_connecting); break;
+            case CONNECTING: detail = getString(aria2Mode ? R.string.aria2_connecting : R.string.firmware_connecting); break;
             case DOWNLOADING:
                 if (s.speed > 0) detail = getString(R.string.firmware_speed, Setup.bytes((long) s.speed),
-                        Setup.duration(this, (long) ((FirmwareDownload.total(this) - done) / s.speed)));
+                        Setup.duration(this, (long) ((downloadTotal - done) / s.speed)));
                 break;
             case WAITING: detail = getString(R.string.firmware_waiting, s.retryIn); color = AMBER; break;
             case VERIFYING: detail = getString(R.string.firmware_verifying); break;
