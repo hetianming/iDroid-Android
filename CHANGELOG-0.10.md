@@ -1,5 +1,16 @@
 # 更新日记：跟随官方 v0.10 正式版（custom14 → custom15 完整融合）
 
+## 0.10-custom30（versionCode 976）文件管理器：无 root 时明确提示需要 ROOT + Java 兜底读取
+
+用户反馈：打开本地 IPSW 的文件管理界面显示「此目录没有可选项 / 把 IPSW 放到 /sdcard 后再来」，误导——实际是没拿到 root 导致 root shell 列不出目录。要求卡片提示需要 root，或直接支持无 root 访问。
+
+- 根因：`FileBrowserActivity` 完全靠 `RootShell.exec(stat)` 列目录，root 不可用时静默返回空，被误判成「空目录」。
+- 修复（两者都做）：
+  1. **明确提示**：`browse()` 后台先 `RootShell.available(3000)` 检测；root 不可用且目录读空时，卡片显示「需要 ROOT 权限才能访问文件」+ 指引（Magisk/KernelSU/APatch 授权）+「重新检测」按钮（授权后免退出直接重试）。root 可用但确实空时保留原「放到 /sdcard」提示。
+  2. **无 root 兜底**：root 列目录为空时用普通 `File.listFiles()` 再读一次（不申请权限、不碰 appops，规避 Android 12+ 权限状态变化 SIGKILL 的坑）；系统已给存储权限或目录可见时，无需 root 也能挑文件。
+- 新字符串 `custom_root_needed` / `custom_root_needed_detail`（中英，其他语言 fallback 英文）。
+- 校验：其余 so/assets 与基底逐字节一致；5 个 authority 仍全 custom1；12 JNI 符号一致；签名 `1996…bc47` 不变。
+
 ## 0.10-custom29（versionCode 975）固件下载界面：两个下载按钮同行左右分布
 
 用户反馈：「下载」和「高速下载(aria2)」两个按钮上下排列占空间，要求放到同一行、靠左右。

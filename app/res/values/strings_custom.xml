@@ -105,6 +105,8 @@
     <string name="custom_grant_all_files">Please grant the &quot;All files access&quot; permission</string>
     <string name="custom_no_items">Nothing to show here</string>
     <string name="custom_put_files_hint">Put %1$s files in /sdcard and come back</string>
+    <string name="custom_root_needed">ROOT access is required to browse files</string>
+    <string name="custom_root_needed_detail">iDroid could not read /sdcard because ROOT was not granted. Allow ROOT for iDroid in Magisk / KernelSU / APatch, then tap Retry. Or put your %1$s file in /sdcard and come back.</string>
     <string name="custom_parent_dir">Parent folder</string>
     <string name="custom_install_firmware">Install firmware</string>
     <string name="custom_firmware_confirm">Use %1$s to install iOS firmware?

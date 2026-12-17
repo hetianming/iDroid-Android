@@ -63,6 +63,8 @@ public final class FileBrowserActivity extends Activity {
     private TextView pathText;
     /** [延迟修复] 后台列目录的竞态令牌：快速连续切换目录时，丢弃过期结果。 */
     private int browseToken = 0;
+    /** [root 提示] 最近一次列目录时 root 是否可用，用来区分“真空目录”和“没 root 读不到”。 */
+    private volatile boolean rootOk = true;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -275,6 +277,21 @@ public final class FileBrowserActivity extends Activity {
         return out;
     }
 
+    /**
+     * [无 root 兜底] 用普通 Java File API 列目录：不申请权限、不碰 appops（避免 Android 12+
+     * 因权限状态变化 SIGKILL），仅在系统已授予存储权限或目录本就可见时能读到。root 列目录
+     * 失败时作为最后一次尝试，成功则用户无需 root 也能挑文件。
+     */
+    private List<Entry> listViaJava(File dir) {
+        List<Entry> out = new ArrayList<>();
+        File[] children = dir.listFiles();
+        if (children == null) return out;
+        for (File f : children) {
+            out.add(new Entry(f, f.isDirectory(), f.isFile() ? f.length() : 0));
+        }
+        return out;
+    }
+
     private void browse(File dir) {
         current = dir;
         pathText.setText(dir.getAbsolutePath());
@@ -283,7 +300,10 @@ public final class FileBrowserActivity extends Activity {
         // [延迟修复] root shell 列目录（新建 su 进程 + 逐文件 stat）放到后台线程，
         // 不再阻塞主线程；否则每次进入/切换目录都会卡顿一下。
         new Thread(() -> {
-            final List<Entry> all = listViaRoot(dir);
+            final boolean hasRoot = RootShell.available(3000);
+            List<Entry> all = hasRoot ? listViaRoot(dir) : new ArrayList<>();
+            // root 不可用或没读出东西时，用普通 Java API 兜底（无副作用、不申请权限）。
+            if (all.isEmpty()) all = listViaJava(dir);
             final List<Entry> dirs = new ArrayList<>(), files = new ArrayList<>();
             for (Entry e : all) {
                 if (e.dir) dirs.add(e);
@@ -293,6 +313,7 @@ public final class FileBrowserActivity extends Activity {
             dirs.sort(byName); files.sort(byName);
             runOnUiThread(() -> {
                 if (isFinishing() || token != browseToken) return; // 过期/已销毁，丢弃
+                rootOk = hasRoot;
                 renderList(dir, dirs, files);
             });
         }, "file-browse").start();
@@ -315,9 +336,42 @@ public final class FileBrowserActivity extends Activity {
                     Formatter.formatFileSize(this, f.size), R.drawable.ic_file, false, false);
             list.addView(g);
         }
-        if (dirs.isEmpty() && files.isEmpty() && isRoot(dir))
-            list.addView(infoCard(getString(R.string.custom_no_items), getString(R.string.custom_put_files_hint,
-                    filter.toUpperCase(Locale.ROOT))));
+        if (dirs.isEmpty() && files.isEmpty() && isRoot(dir)) {
+            if (!rootOk) {
+                // [root 提示] 没 root 又读不到目录：明确告知需要 ROOT，而不是误导为“空目录”。
+                LinearLayout c = card();
+                LinearLayout box = new LinearLayout(this);
+                box.setOrientation(LinearLayout.VERTICAL);
+                box.setPadding(dp(16), dp(20), dp(16), dp(20));
+                TextView a = new TextView(this);
+                a.setText(getString(R.string.custom_root_needed));
+                a.setTextColor(LABEL);
+                a.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                a.setTypeface(Typeface.DEFAULT_BOLD);
+                box.addView(a);
+                TextView b = new TextView(this);
+                b.setText(getString(R.string.custom_root_needed_detail, filter.toUpperCase(Locale.ROOT)));
+                b.setTextColor(SECONDARY);
+                b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+                b.setPadding(0, dp(4), 0, 0);
+                box.addView(b);
+                c.addView(box);
+                list.addView(c);
+                // 重新检测：授予 ROOT 后无需退出，直接重试列目录。
+                LinearLayout action = card();
+                TextView retry = new TextView(this);
+                retry.setText(getString(R.string.retry));
+                retry.setTextColor(BLUE);
+                retry.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                retry.setPadding(dp(16), dp(14), dp(16), dp(14));
+                retry.setOnClickListener(v -> browse(root));
+                action.addView(retry);
+                list.addView(action);
+            } else {
+                list.addView(infoCard(getString(R.string.custom_no_items), getString(R.string.custom_put_files_hint,
+                        filter.toUpperCase(Locale.ROOT))));
+            }
+        }
     }
 
     /** 白色圆角分组卡片。 */
