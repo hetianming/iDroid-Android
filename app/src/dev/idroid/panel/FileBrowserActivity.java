@@ -213,26 +213,58 @@ public final class FileBrowserActivity extends Activity {
      */
     private List<Entry> listViaRoot(File dir) {
         List<Entry> out = new ArrayList<>();
-        String path = RootShell.shEscape(dir.getAbsolutePath());
-        String script = "for x in " + path + "/* " + path + "/.[!.]* " + path + "/..?*; do "
-                + "[ -e \"$x\" ] || continue; "
-                + "if [ -d \"$x\" ]; then t=d; else t=f; fi; "
-                + "s=$(stat -c %s \"$x\" 2>/dev/null || echo 0); "
-                + "printf '%s\\t%s\\t%s\\n' \"$t\" \"$s\" \"$x\"; done";
+        // [延迟修复] 用一次 stat 批量拿到所有条目的类型/大小/路径。
+        // 旧做法在 for 循环里对每个文件各跑一次 stat（N 次 fork/exec，/sdcard 根目录
+        // 几十个条目就是几十次进程创建），这是列表要等约 2 秒才出现的真正原因。
+        // 现在全部交给单次 stat，几十个条目一次调用完成，通常几十毫秒级。
+        // 用 %A 权限串（如 drwxr-xr-x，首字符 d=目录）+ 空格分隔 + %n 路径放最后。
+        // 不用 %F/\t：部分 toybox 的 stat 不解释 '\t' 转义，会输出字面量导致解析失败。
+        // 路径作为剩余整段读取，文件名含空格也不受影响。
+        String q = "'" + RootShell.shEscape(dir.getAbsolutePath()) + "'";
+        String script = "stat -c '%A %s %n' " + q + "/* " + q + "/.[!.]* " + q + "/..?* 2>/dev/null";
         RootShell.ShellResult r = RootShell.exec(script, 8000);
-        if (r.stdout == null) return out;
-        for (String line : r.stdout.split("\n")) {
-            int p1 = line.indexOf('\t');
-            if (p1 < 0) continue;
-            int p2 = line.indexOf('\t', p1 + 1);
-            if (p2 < 0) continue;
-            boolean dirEntry = "d".equals(line.substring(0, p1));
-            long size;
-            try { size = Long.parseLong(line.substring(p1 + 1, p2).trim()); }
-            catch (NumberFormatException ignored) { size = 0; }
-            String abs = line.substring(p2 + 1).trim();
-            if (abs.isEmpty()) continue;
-            out.add(new Entry(new File(abs), dirEntry, size));
+        if (r.stdout != null) {
+            for (String line : r.stdout.split("\n")) {
+                if (line.isEmpty()) continue;
+                int sp1 = line.indexOf(' ');
+                if (sp1 < 1) continue;
+                int sp2 = line.indexOf(' ', sp1 + 1);
+                if (sp2 < 0) continue;
+                String perm = line.substring(0, sp1);
+                boolean dirEntry = perm.charAt(0) == 'd';
+                long size;
+                try { size = Long.parseLong(line.substring(sp1 + 1, sp2).trim()); }
+                catch (NumberFormatException ignored) { size = 0; }
+                String abs = line.substring(sp2 + 1).trim();
+                if (abs.isEmpty()) continue;
+                out.add(new Entry(new File(abs), dirEntry, size));
+            }
+        }
+        // 兼容性兜底：若批量 stat 的输出格式与预期不符导致一条都没解析到，
+        // 退回逐个 stat 的稳妥方式，宁可慢一点也绝不白屏。
+        if (out.isEmpty()) {
+            String path = RootShell.shEscape(dir.getAbsolutePath());
+            String legacy = "for x in " + path + "/* " + path + "/.[!.]* " + path + "/..?*; do "
+                    + "[ -e \"$x\" ] || continue; "
+                    + "if [ -d \"$x\" ]; then t=d; else t=f; fi; "
+                    + "s=$(stat -c %s \"$x\" 2>/dev/null || echo 0); "
+                    + "printf '%s\\t%s\\t%s\\n' \"$t\" \"$s\" \"$x\"; done";
+            RootShell.ShellResult lr = RootShell.exec(legacy, 8000);
+            if (lr.stdout != null) {
+                for (String line : lr.stdout.split("\n")) {
+                    int p1 = line.indexOf('\t');
+                    if (p1 < 0) continue;
+                    int p2 = line.indexOf('\t', p1 + 1);
+                    if (p2 < 0) continue;
+                    boolean dirEntry = "d".equals(line.substring(0, p1));
+                    long size;
+                    try { size = Long.parseLong(line.substring(p1 + 1, p2).trim()); }
+                    catch (NumberFormatException ignored) { size = 0; }
+                    String abs = line.substring(p2 + 1).trim();
+                    if (abs.isEmpty()) continue;
+                    out.add(new Entry(new File(abs), dirEntry, size));
+                }
+            }
         }
         return out;
     }
