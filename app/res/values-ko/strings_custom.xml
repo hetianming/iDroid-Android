@@ -183,13 +183,13 @@ IPA는 대기열에 추가되고 iDroid 실행 후 자동 설치됩니다.</stri
     <string name="custom_store_dl_retry">다시 시도</string>
     <!-- [custom] 기종 위장 -->
     <!-- [custom] simulated device model -->
-    <string name="custom_model_title">Simulated device model</string>
-    <string name="custom_model_off">Default (iPhone 14)</string>
-    <string name="custom_model_detail">Shown to apps as the selected iPhone model. Applies after the guest restarts. Only affects the reported model name — firmware and features stay as they are.</string>
-    <string name="custom_model_pick">Choose a model</string>
-    <string name="custom_model_custom">Custom identifier…</string>
+    <string name="custom_model_title">시뮬레이션할 기기 모델</string>
+    <string name="custom_model_off">기본값 (iPhone 14)</string>
+    <string name="custom_model_detail">선택한 iPhone 모델로 앱에 표시됩니다. 게스트 재시작 후 적용됩니다. 보고되는 기기 정보만 변경되며 펌웨어와 기능은 그대로입니다.</string>
+    <string name="custom_model_pick">모델 선택</string>
+    <string name="custom_model_custom">사용자 지정 식별자…</string>
     <string name="custom_model_custom_hint">iPhone16,2</string>
-    <string name="custom_model_custom_detail">Enter an Apple model identifier, e.g. iPhone16,2. Must start with iPhone. Wrong values may cause issues.</string>
-    <string name="custom_model_invalid">Invalid identifier — must look like iPhone16,2</string>
-    <string name="custom_model_saved">Saved — restarts with the new model</string>
+    <string name="custom_model_custom_detail">Apple 모델 식별자를 입력하세요(예: iPhone16,2). iPhone으로 시작해야 합니다. 잘못된 값은 문제를 일으킬 수 있습니다.</string>
+    <string name="custom_model_invalid">잘못된 식별자입니다 — iPhone16,2 형식이어야 합니다</string>
+    <string name="custom_model_saved">저장됨 — 재시작 후 새 모델이 적용됩니다</string>
 </resources>

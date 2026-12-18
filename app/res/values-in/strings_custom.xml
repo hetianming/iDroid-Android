@@ -183,13 +183,13 @@ IPA antre dan otomatis terpasang setelah iDroid berjalan.</string>
     <string name="custom_store_dl_retry">Coba lagi</string>
     <!-- [custom] tiru model perangkat -->
     <!-- [custom] simulated device model -->
-    <string name="custom_model_title">Simulated device model</string>
+    <string name="custom_model_title">Model perangkat simulasi</string>
     <string name="custom_model_off">Default (iPhone 14)</string>
-    <string name="custom_model_detail">Shown to apps as the selected iPhone model. Applies after the guest restarts. Only affects the reported model name — firmware and features stay as they are.</string>
-    <string name="custom_model_pick">Choose a model</string>
-    <string name="custom_model_custom">Custom identifier…</string>
+    <string name="custom_model_detail">Ditampilkan ke aplikasi sebagai model iPhone yang dipilih. Berlaku setelah guest dimulai ulang. Hanya info perangkat yang dilaporkan yang diubah — firmware dan fitur tetap sama.</string>
+    <string name="custom_model_pick">Pilih model</string>
+    <string name="custom_model_custom">Identifier kustom…</string>
     <string name="custom_model_custom_hint">iPhone16,2</string>
-    <string name="custom_model_custom_detail">Enter an Apple model identifier, e.g. iPhone16,2. Must start with iPhone. Wrong values may cause issues.</string>
-    <string name="custom_model_invalid">Invalid identifier — must look like iPhone16,2</string>
-    <string name="custom_model_saved">Saved — restarts with the new model</string>
+    <string name="custom_model_custom_detail">Masukkan identifier model Apple, mis. iPhone16,2. Harus diawali dengan iPhone. Nilai yang salah dapat menyebabkan masalah.</string>
+    <string name="custom_model_invalid">Identifier tidak valid — harus seperti iPhone16,2</string>
+    <string name="custom_model_saved">Tersimpan — akan restart dengan model baru</string>
 </resources>

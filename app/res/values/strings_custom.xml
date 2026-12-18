@@ -190,7 +190,7 @@ The IPA is queued and installs automatically after iDroid starts.</string>
     <!-- [custom] simulated device model -->
     <string name="custom_model_title">Simulated device model</string>
     <string name="custom_model_off">Default (iPhone 14)</string>
-    <string name="custom_model_detail">Shown to apps as the selected iPhone model. Applies after the guest restarts. Only affects the reported model name — firmware and features stay as they are.</string>
+    <string name="custom_model_detail">Shown to apps as the selected iPhone model. Applies after the guest restarts. Only changes the reported device info — the firmware and features stay as they are.</string>
     <string name="custom_model_pick">Choose a model</string>
     <string name="custom_model_custom">Custom identifier…</string>
     <string name="custom_model_custom_hint">iPhone16,2</string>

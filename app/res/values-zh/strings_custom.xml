@@ -189,13 +189,13 @@ IPA 会先加入安装队列，启动 iDroid 后自动安装。</string>
     <string name="custom_store_dl_retry">重试</string>
     <!-- [custom] 模拟机型 -->
     <!-- [custom] simulated device model -->
-    <string name="custom_model_title">Simulated device model</string>
-    <string name="custom_model_off">Default (iPhone 14)</string>
-    <string name="custom_model_detail">Shown to apps as the selected iPhone model. Applies after the guest restarts. Only affects the reported model name — firmware and features stay as they are.</string>
-    <string name="custom_model_pick">Choose a model</string>
-    <string name="custom_model_custom">Custom identifier…</string>
+    <string name="custom_model_title">模拟设备机型</string>
+    <string name="custom_model_off">默认（iPhone 14）</string>
+    <string name="custom_model_detail">向应用显示为所选的 iPhone 机型。客体重启后生效。仅更改上报的设备信息——固件和功能保持不变。</string>
+    <string name="custom_model_pick">选择机型</string>
+    <string name="custom_model_custom">自定义标识符…</string>
     <string name="custom_model_custom_hint">iPhone16,2</string>
-    <string name="custom_model_custom_detail">Enter an Apple model identifier, e.g. iPhone16,2. Must start with iPhone. Wrong values may cause issues.</string>
-    <string name="custom_model_invalid">Invalid identifier — must look like iPhone16,2</string>
-    <string name="custom_model_saved">Saved — restarts with the new model</string>
+    <string name="custom_model_custom_detail">输入 Apple 机型标识符，例如 iPhone16,2。必须以 iPhone 开头。填写错误可能导致问题。</string>
+    <string name="custom_model_invalid">标识符无效——格式应类似 iPhone16,2</string>
+    <string name="custom_model_saved">已保存——重启后将使用新机型</string>
 </resources>

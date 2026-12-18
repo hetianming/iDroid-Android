@@ -85,8 +85,7 @@ public final class StoreActivity extends Activity {
             {"Yakult00 iOS 源", "https://raw.githubusercontent.com/Yakult00/ios-source/main/apps.json"},
             {"GodKerwin SideStore 源", "https://raw.githubusercontent.com/GodKerwin/sidestore-source/main/source.json"},
             {"Bakaflamemaster iOS 源", "https://raw.githubusercontent.com/Bakaflamemaster/ios-source/main/apps.json"},
-            {"laincat AltStore 源", "https://github.com/laincat/AltStore/releases/download/latest/apps.json"},
-            {"AIO Repo", "https://aio.yippee.rip/repo.json"},
+            {"laincat 工具箱源", "https://raw.githubusercontent.com/laincat/AltStore/main/apps.json"},
     };
     private static final String PREF = "store";
     private static final String KEY_CUSTOM = "custom_urls";

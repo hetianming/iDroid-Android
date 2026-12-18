@@ -13,7 +13,7 @@
 #   ANDROID_HOME       Android SDK 路径，默认 $HOME/android-sdk
 #   RELEASE_KEYSTORE   签名密钥库路径（必需，见下方说明）
 #   RELEASE_KEYSTORE_PASS  密钥库/密钥密码（必需）
-#   OUT_APK            产物路径，默认 releases/iDroid-0.10-140-gd3be70f-custom19.apk
+#   OUT_APK            产物路径，默认 releases/iDroid-0.10-140-gd3be70f-custom20.apk
 # 生成自己的签名密钥（示例）：
 #   keytool -genkeypair -v -keystore release.keystore -alias idroid \
 #     -keyalg RSA -keysize 2048 -validity 10000
@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom19.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom20.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 1120 --version-name 0.10-140-gd3be70f-custom19 \
+  --version-code 1121 --version-name 0.10-140-gd3be70f-custom20 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
@@ -120,11 +120,15 @@ if [ -f "$ROOT_DIR/app/prebuilt/NoNavBar.apk" ]; then
 else
   echo "  警告：未找到 app/prebuilt/NoNavBar.apk，跳过模块集成"
 fi
-# [custom19 / 机型模拟] 用 IpaBox(wkbin/IpaBox) 的定制内核替换官方 libikernel.so。
+# [custom20 / 机型模拟] 用 IpaBox(wkbin/IpaBox) 的定制内核替换官方 libikernel.so。
 # 该内核基于比我们基线 d3be70f 更新的官方提交(6ed308b，是它的后代)，官方 bug 修复只多不少，
 # 不存在“丢官方修复”。它在内核层支持 --device-model：覆写 sysctl+设备树 model+cpufamily，
-# 并内置 27 项“标识符→型号名称”映射(写 product-name 等 IOKit 属性)，这是官方内核做不到、
+# 并内置“标识符→型号名称”映射(写 product-name 等 IOKit 属性)，这是官方内核做不到、
 # 纯 Java 改文件也无法可靠改“关于本机 型号名称/型号”的关键能力。随本项目 Java/FW 基线配套。
+# [custom20 新增] 原厂内核表最高只到 iPhone 17(iPhone18,x)，无 iPhone 18。这里对内核 rodata
+# 做了 3 处纯数据等长 patch(每处仅 1 字节，不改任何指令/文件大小，零崩溃风险)，把用户不用的
+# 显示名槽位改成 iPhone 18 系列：iPhone15,4->"iPhone 18"、iPhone15,2->"iPhone 18 Pro"、
+# iPhone15,3->"iPhone 18 Pro Max"。默认机型 iPhone14,7 未动，不影响默认显示。
 if [ -f "$ROOT_DIR/app/prebuilt/libikernel-ipabox.so" ]; then
   echo "[6f/7] 注入 IpaBox 定制内核(支持 --device-model)替换官方 libikernel.so"
   cp "$ROOT_DIR/app/prebuilt/libikernel-ipabox.so" "$O/extract/lib/arm64-v8a/libikernel.so"

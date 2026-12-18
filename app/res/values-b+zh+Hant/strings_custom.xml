@@ -183,13 +183,13 @@ IPA 會先加入安裝佇列，啟動 iDroid 後自動安裝。</string>
     <string name="custom_store_dl_retry">重試</string>
     <!-- [custom] 模擬機型 -->
     <!-- [custom] simulated device model -->
-    <string name="custom_model_title">Simulated device model</string>
-    <string name="custom_model_off">Default (iPhone 14)</string>
-    <string name="custom_model_detail">Shown to apps as the selected iPhone model. Applies after the guest restarts. Only affects the reported model name — firmware and features stay as they are.</string>
-    <string name="custom_model_pick">Choose a model</string>
-    <string name="custom_model_custom">Custom identifier…</string>
+    <string name="custom_model_title">模擬設備機型</string>
+    <string name="custom_model_off">預設（iPhone 14）</string>
+    <string name="custom_model_detail">向 App 顯示為所選的 iPhone 機型。客體重啟後生效。僅變更回報的裝置資訊——韌體與功能保持不變。</string>
+    <string name="custom_model_pick">選擇機型</string>
+    <string name="custom_model_custom">自訂識別碼…</string>
     <string name="custom_model_custom_hint">iPhone16,2</string>
-    <string name="custom_model_custom_detail">Enter an Apple model identifier, e.g. iPhone16,2. Must start with iPhone. Wrong values may cause issues.</string>
-    <string name="custom_model_invalid">Invalid identifier — must look like iPhone16,2</string>
-    <string name="custom_model_saved">Saved — restarts with the new model</string>
+    <string name="custom_model_custom_detail">輸入 Apple 機型識別碼，例如 iPhone16,2。必須以 iPhone 開頭。填寫錯誤可能導致問題。</string>
+    <string name="custom_model_invalid">識別碼無效——格式應類似 iPhone16,2</string>
+    <string name="custom_model_saved">已儲存——重啟後將使用新機型</string>
 </resources>

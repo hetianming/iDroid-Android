@@ -54,13 +54,18 @@ final class DeviceModelSpoof {
      * registry.bin 明文等长替换安全。SKU 因容量/颜色而异，这里取每款的一个代表值。
      */
     static final String[][] PRESETS = {
-            {"iPhone 14 Pro", "iPhone15,2", "MQ0T3"},
-            {"iPhone 14 Pro Max", "iPhone15,3", "MPUX3"},
             {"iPhone 15 Pro", "iPhone16,1", "MTQ43"},
             {"iPhone 15 Pro Max", "iPhone16,2", "MU2P3"},
             {"iPhone 16 Pro", "iPhone17,1", "MYLR3"},
             {"iPhone 16 Pro Max", "iPhone17,2", "MYTQ3"},
             {"iPhone 17 Pro Max", "iPhone18,2", "MG8T4"},
+            // [custom20] 新增 iPhone 18 系列。IpaBox v0.20 内核机型表只到 iPhone 17，
+            // 这里复用内核里已被改名的显示名槽位（见 build.sh 对 libikernel-ipabox.so 的 patch）：
+            //   iPhone15,2 -> "iPhone 18 Pro"、iPhone15,3 -> "iPhone 18 Pro Max"、
+            //   iPhone15,4 -> "iPhone 18"。标识符仍走内核成熟 case，三栏数据链路与既有预设一致。
+            {"iPhone 18", "iPhone15,4", "MC8T4"},
+            {"iPhone 18 Pro", "iPhone15,2", "MFQT4"},
+            {"iPhone 18 Pro Max", "iPhone15,3", "MFG04"},
     };
 
     private DeviceModelSpoof() { }
