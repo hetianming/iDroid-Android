@@ -106,6 +106,13 @@ static int g_crop_fence = -1;
 // [custom11] 诊断：最近一次三条读回路径各自的原始扫描 (t,b)，-1 表示未走到。
 static int g_crop_raw_t = -1, g_crop_raw_b = -1;
 static int g_crop_fence_waited = 0;
+// [custom12] 历史峰值诊断：诊断文件每 0.6s 覆盖一次，用户抓文件时可能已退回桌面（无黑边），
+// 单帧值看不到 App 期间的真实检测。这里累计"自启动以来是否/何时读到过黑边"及最大读数，
+// 让任意时刻抓文件都能判断 App 期间检测到底有没有工作。
+static int g_crop_peak_top = 0, g_crop_peak_bottom = 0;  // 历史最大黑边读数
+static int g_crop_ever_bars = 0;    // 是否曾经检测到可信黑边
+static long g_crop_bars_count = 0;  // 累计读到黑边的检测次数
+static long g_crop_detect_count = 0;  // 累计检测次数
 
 // 保险开关：该文件存在即禁用裁剪（无需重装 APK 即可回退到官方行为）。
 #define CROP_DISABLE_FILE "/data/local/tmp/idroid_no_crop"
@@ -1036,10 +1043,13 @@ static void crop_write_status(const char* stage, uint32_t w, uint32_t h,
   if (f) {
     fprintf(f, "stage=%s buf=%ux%u transform=%d detected=%d top=%d bottom=%d "
                "valid=%d crop_top=%d crop_bottom=%d via=%s "
-               "fence=%d waited=%d raw_t=%d raw_b=%d\n",
+               "fence=%d waited=%d raw_t=%d raw_b=%d "
+               "ever_bars=%d peak=%d/%d bars=%ld detects=%ld\n",
             stage, w, h, g_transform, detected, top, bottom,
             g_crop_valid, g_crop_top, g_crop_bottom, via ? via : "-",
-            g_crop_fence, g_crop_fence_waited, g_crop_raw_t, g_crop_raw_b);
+            g_crop_fence, g_crop_fence_waited, g_crop_raw_t, g_crop_raw_b,
+            g_crop_ever_bars, g_crop_peak_top, g_crop_peak_bottom,
+            g_crop_bars_count, g_crop_detect_count);
     fclose(f);
   }
 }
@@ -1153,6 +1163,7 @@ static int detect_black_bars_once(AHardwareBuffer* buffer, uint32_t width, uint3
 // 优先级：BARS(1) > CLEAN(0) > DIRTY(-1)。只要任一次是 BARS 就立即返回。
 static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
                              int* top, int* bottom) {
+  g_crop_detect_count++;  // [custom12] 累计检测次数
   g_crop_raw_t = g_crop_raw_b = -1;
   int saw_clean = 0;
   for (int attempt = 0; attempt < 3; ++attempt) {
@@ -1161,6 +1172,11 @@ static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t h
     if (r == CROP_SAMPLE_BARS) {
       *top = t; *bottom = b;
       g_crop_raw_t = t; g_crop_raw_b = b;
+      // [custom12] 累计历史峰值：不管当前在桌面还是 App，抓文件都能看到 App 期间读到过多少。
+      g_crop_ever_bars = 1;
+      g_crop_bars_count++;
+      if (t > g_crop_peak_top) g_crop_peak_top = t;
+      if (b > g_crop_peak_bottom) g_crop_peak_bottom = b;
       LOGI("crop: DETECTED on attempt %d top=%d bottom=%d", attempt, t, b);
       return 1;
     }

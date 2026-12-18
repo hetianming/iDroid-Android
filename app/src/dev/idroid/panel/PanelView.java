@@ -2149,7 +2149,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
     }
 
-    static final int EDGE_NONE = 0, EDGE_LEFT = 1, EDGE_RIGHT = 2;
+    static final int EDGE_NONE = 0, EDGE_LEFT = 1, EDGE_RIGHT = 2, EDGE_BOTTOM = 3;
 
     // ---- Custom edge gestures: long-press returns to the app's home screen ----
     // A finger on either edge is held back from iOS until we know what it is: holding it still
@@ -2157,10 +2157,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     // or a quick tap is an ordinary touch, replayed to iOS. Both edges are excluded from the
     // system gesture (updateGestureExclusion) so these reach this view.
     private static final long EDGE_LOCK_MS = 1200;
-    // [本地定制] 收窄边缘手势锁定区：原 28dp 太宽，打字时键盘最边缘那列按键落入其中被当作
-    // 边缘候选手势扣押、短点击被吞，导致边缘键要点两次/无反应。收窄后键盘按键落在区外，
-    // 输入恢复正常；手指真正贴边下滑/上滑仍能触发各边缘手势（起点更靠近物理边缘）。
-    private static final float EDGE_LOCK_WIDTH_DP = 14f, EDGE_LOCK_MOVE_DP = 12f;
+    // [本地定制] 边缘手势锁定区宽度。原 14dp 太窄，手指必须精确贴边才触发；按用户标注的红框
+    // 扩大为左/右/下三边各 40dp（约屏宽 10%），更容易按到。顶部不设（避免下拉通知栏误触）。
+    // 注意：宽区会覆盖键盘最边缘一列，但短按(<300ms)会在 EDGE_TAP_MAX_MS 内正常回放给 iOS，
+    // 不会吞键；只有"按住不动 1.2 秒"才返回首页。
+    private static final float EDGE_LOCK_WIDTH_DP = 40f, EDGE_LOCK_BOTTOM_DP = 40f, EDGE_LOCK_MOVE_DP = 12f;
     private static final long EDGE_TAP_MAX_MS = 300;
     private static final float EDGE_SWIPE_SLOP_DP = 14f;
     private int edgeLockSide = EDGE_NONE;
@@ -2184,16 +2185,20 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** Kept for MainActivity's lock/unlock call: the panel already fills the screen, no inset. */
     void setLockBottomInset(int px) { }
 
-    /** Arm a candidate for a lone finger on either edge; iOS does not see this finger yet. */
+    /** Arm a candidate for a lone finger on the left/right/bottom edge; iOS does not see it yet. */
     private boolean armEdgeLock(MotionEvent e) {
         if (edgeBackAction == null || mac || watch || zoomButton != null) return false;
         if (e.getPointerCount() != 1) return false;
         float x = e.getX(0), y = e.getY(0);
-        float strip = EDGE_LOCK_WIDTH_DP * getResources().getDisplayMetrics().density;
+        float density = getResources().getDisplayMetrics().density;
+        float strip = EDGE_LOCK_WIDTH_DP * density;
+        float bottomStrip = EDGE_LOCK_BOTTOM_DP * density;
         boolean left = x >= 0 && x <= strip;
         boolean right = x >= getWidth() - strip && x <= getWidth();
-        if (!left && !right) return false;
-        edgeLockSide = left ? EDGE_LEFT : EDGE_RIGHT;
+        boolean bottom = y >= getHeight() - bottomStrip && y <= getHeight();
+        if (!left && !right && !bottom) return false;
+        // 底部优先：角落同时落入左右和底部时按底部处理（三者动作相同，仅便于日志）。
+        edgeLockSide = bottom ? EDGE_BOTTOM : (left ? EDGE_LEFT : EDGE_RIGHT);
         edgeLockArmed = true;
         edgeLockPointer = e.getPointerId(0);
         edgeLockX = x;
