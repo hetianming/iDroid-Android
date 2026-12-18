@@ -505,6 +505,8 @@ public final class HomeActivity extends Activity {
         HomeTrace.write(this, "14 after refresh");
         registerUpdateReceiver();
         HomeTrace.write(this, "15 after registerUpdateReceiver (HOME OK)");
+        // [custom4] 从"安装未知应用"设置页授权返回后，自动续装已下载好的更新包。
+        UpdateService.resumeInstallIfPending(this);
         // 首页完整显示过一次：清除打点，避免下次误报。
         HomeTrace.clear(this);
     }
@@ -1015,6 +1017,13 @@ public final class HomeActivity extends Activity {
                 updatePct.setText(getString(R.string.custom_done));
                 updateBar.setProgress(100);
                 updateDetail.setText(getString(R.string.custom_update_downloaded_detail));
+                break;
+            case "need_permission":
+                // [custom4] 缺"安装未知应用"权限，已弹出系统设置页；授权返回后会自动续装。
+                updatePct.setText(getString(R.string.custom_done));
+                updateBar.setProgress(100);
+                updateDetail.setText(msg.isEmpty() ? getString(R.string.custom_us_need_permission) : msg);
+                if (updateCancel != null) updateCancel.setEnabled(false);
                 break;
             case "system_installer":
                 // Root silent install unavailable — the system installer screen is taking over.

@@ -87,6 +87,7 @@
     <string name="custom_us_download_fail_retry">İndirme veya doğrulama başarısız, lütfen tekrar deneyin</string>
     <string name="custom_us_installing_root">Yeni sürüm yükleniyor…</string>
     <string name="custom_us_system_installer">Sistem yükleyicisi açıldı — güncellemeyi tamamlamak için ekrandaki adımları izleyin</string>
+    <string name="custom_us_need_permission">iDroid\'in uygulama yüklemesine izin verin: açılan ayarlar ekranında iDroid için \"Bilinmeyen uygulamaları yükle\"yi etkinleştirin, sonra geri dönün — güncelleme otomatik olarak devam edecek</string>
     <string name="custom_us_notif_system_installer">Yüklemeyi tamamlamak için dokunun (sistem yükleyicisi)</string>
     <string name="custom_us_install_fail_detail">Yükleme başarısız: %1$s</string>
     <string name="custom_us_grant_root">ROOT izninin verildiğinden emin olun</string>

@@ -30,6 +30,8 @@ public final class UpdateService extends Service {
     public static final String ACTION_START = "dev.idroid.panel.custom1.update.START";
     public static final String ACTION_CANCEL = "dev.idroid.panel.custom1.update.CANCEL";
     public static final String ACTION_STATE = "dev.idroid.panel.custom1.update.STATE";
+    /** [custom4] 用户从"安装未知应用"设置页授权返回后，首页用它触发续装。 */
+    public static final String ACTION_RESUME_INSTALL = "dev.idroid.panel.custom1.update.RESUME_INSTALL";
     public static final String EXTRA_TAG = "tag";
     public static final String EXTRA_VERSION = "version";
     public static final String EXTRA_URL = "url";
@@ -45,6 +47,8 @@ public final class UpdateService extends Service {
     static volatile String version = "";
     static volatile String apkPath = "";
     static final AtomicBoolean cancelled = new AtomicBoolean(false);
+    /** [custom4] 已下载好但缺"安装未知应用"权限，等用户从设置页授权返回后续装。 */
+    static volatile boolean awaitingPermission = false;
 
     public static void start(Context ctx, AppUpdater.UpdateInfo info) {
         Intent i = new Intent(ctx, UpdateService.class);
@@ -60,6 +64,14 @@ public final class UpdateService extends Service {
     public static void cancel(Context ctx) {
         Intent i = new Intent(ctx, UpdateService.class);
         i.setAction(ACTION_CANCEL);
+        ctx.startService(i);
+    }
+
+    /** [custom4] 授权设置页返回后由首页调用，触发续装（仅在确实挂起时才启动服务）。 */
+    public static void resumeInstallIfPending(Context ctx) {
+        if (!awaitingPermission) return;
+        Intent i = new Intent(ctx, UpdateService.class);
+        i.setAction(ACTION_RESUME_INSTALL);
         ctx.startService(i);
     }
 
@@ -86,10 +98,15 @@ public final class UpdateService extends Service {
         String action = intent == null ? null : intent.getAction();
         if (ACTION_CANCEL.equals(action)) {
             cancelled.set(true);
+            awaitingPermission = false;
             phase = "cancelled";
             phaseMsg = getString(R.string.custom_us_canceling);
             broadcast();
             updateNotification();
+        } else if (ACTION_RESUME_INSTALL.equals(action)) {
+            // [custom4] 从设置页授权返回：Service 已被 stopSelf，这里重新启动只处理续装。
+            startForegroundCompat();
+            resumeInstallAfterPermission();
         } else if (ACTION_START.equals(action)) {
             if (running) return START_NOT_STICKY;
             String url = intent.getStringExtra(EXTRA_URL);
@@ -219,7 +236,23 @@ public final class UpdateService extends Service {
                 String detail = r != null && r.stderr != null ? r.stderr.trim() : "";
                 if (detail.isEmpty() && r != null && r.stdout != null) detail = r.stdout.trim();
                 Log.w(TAG, "静默安装未成功，回退系统安装器: " + detail);
-                if (openSystemInstaller()) {
+                if (!canInstallUnknownApps()) {
+                    // [custom4] Android 8+：没有"安装未知应用"权限时系统安装器会直接拒绝
+                    // （弹"XX没有权限安装"）。先去设置页引导用户授权，回来后再自动续装。
+                    awaitingPermission = true;
+                    phase = "need_permission";
+                    phaseMsg = getString(R.string.custom_us_need_permission);
+                    Log.w(TAG, "缺少安装未知应用权限，引导去设置页授权");
+                    try {
+                        Intent setting = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                        setting.setData(android.net.Uri.parse("package:" + getPackageName()));
+                        setting.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(setting);
+                        Log.i(TAG, "已打开安装未知应用权限设置页");
+                    } catch (Exception se) {
+                        Log.w(TAG, "打开安装权限设置页失败: " + se.getMessage());
+                    }
+                } else if (openSystemInstaller()) {
                     phase = "system_installer";
                     phaseMsg = getString(R.string.custom_us_system_installer);
                 } else {
@@ -285,6 +318,41 @@ public final class UpdateService extends Service {
         nm.createNotificationChannel(ch);
     }
 
+    /** [custom4] Android 8+ 是否已授予本 App「安装未知来源应用」权限。 */
+    private boolean canInstallUnknownApps() {
+        if (Build.VERSION.SDK_INT < 26) return true;
+        try {
+            return getPackageManager().canRequestPackageInstalls();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * [custom4] 首页从系统设置页授权返回后调用：若之前因缺权限而挂起，现在已授权，
+     * 就把下载好的 APK 交给系统安装器继续安装。清掉挂起标志，避免重复拉起。
+     * @return true 表示已拉起安装器
+     */
+    boolean resumeInstallAfterPermission() {
+        if (!awaitingPermission) return false;
+        if (!canInstallUnknownApps()) return false;
+        awaitingPermission = false;
+        Log.i(TAG, "已获得安装未知应用权限，恢复安装");
+        if (openSystemInstaller()) {
+            phase = "system_installer";
+            phaseMsg = getString(R.string.custom_us_system_installer);
+            broadcast();
+            updateNotification();
+            return true;
+        }
+        phase = "failed";
+        phaseMsg = getString(R.string.custom_us_install_fail_detail,
+                getString(R.string.custom_us_grant_root));
+        broadcast();
+        updateNotification();
+        return false;
+    }
+
     /**
      * Hand the verified update APK to Android's own installer (no root needed).
      * The APK was already moved to UpdateFileProvider's stable path, exposed via a
@@ -348,6 +416,11 @@ public final class UpdateService extends Service {
             install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             pi = PendingIntent.getActivity(this, 0, install, piFlag());
+        } else if ("need_permission".equals(phase)) {
+            // [custom4] 点击通知直达"安装未知应用"授权设置页。
+            Intent setting = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+            setting.setData(android.net.Uri.parse("package:" + getPackageName()));
+            pi = PendingIntent.getActivity(this, 0, setting, piFlag());
         } else {
             Intent open = new Intent(this, HomeActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -360,6 +433,7 @@ public final class UpdateService extends Service {
         String text;
         if ("installing".equals(phase)) text = getString(R.string.custom_us_notif_installing);
         else if ("system_installer".equals(phase)) text = getString(R.string.custom_us_notif_system_installer);
+        else if ("need_permission".equals(phase)) text = getString(R.string.custom_us_need_permission);
         else if ("downloaded".equals(phase)) text = getString(R.string.custom_us_notif_downloaded);
         else if ("failed".equals(phase)) text = getString(R.string.custom_us_notif_failed);
         else if ("cancelled".equals(phase)) text = getString(R.string.custom_update_canceled);

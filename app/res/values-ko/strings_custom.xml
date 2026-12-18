@@ -87,6 +87,7 @@
     <string name="custom_us_download_fail_retry">다운로드 또는 검증에 실패했습니다. 다시 시도하세요</string>
     <string name="custom_us_installing_root">새 버전을 설치하는 중…</string>
     <string name="custom_us_system_installer">시스템 설치 프로그램을 열었습니다. 화면 안내에 따라 업데이트를 완료하세요</string>
+    <string name="custom_us_need_permission">iDroid에 앱 설치를 허용하세요: 열린 설정 화면에서 iDroid의 \'알 수 없는 앱 설치\'를 켠 뒤 돌아오면 업데이트가 자동으로 계속됩니다</string>
     <string name="custom_us_notif_system_installer">눌러서 설치 완료(시스템 설치 프로그램)</string>
     <string name="custom_us_install_fail_detail">설치 실패: %1$s</string>
     <string name="custom_us_grant_root">ROOT 권한이 허용되었는지 확인하세요</string>

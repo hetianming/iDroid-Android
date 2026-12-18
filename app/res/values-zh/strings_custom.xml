@@ -87,6 +87,7 @@
     <string name="custom_us_download_fail_retry">下载或校验失败，请重试</string>
     <string name="custom_us_installing_root">正在安装新版本…</string>
     <string name="custom_us_system_installer">已为你打开系统安装器，请按屏幕提示完成安装</string>
+    <string name="custom_us_need_permission">请允许 iDroid 安装应用：在刚打开的设置页为 iDroid 开启「安装未知应用」，返回后会自动继续更新</string>
     <string name="custom_us_notif_system_installer">点击完成安装（系统安装器）</string>
     <string name="custom_us_install_fail_detail">安装失败：%1$s</string>
     <string name="custom_us_grant_root">请确认已授予 ROOT 权限</string>
