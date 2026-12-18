@@ -691,11 +691,39 @@ static int crop_row_dark(const uint8_t* row, uint32_t w, uint32_t ncols, size_t 
   return dark * 4 >= ncols * 3;
 }
 
+// [custom10 核心] 三态采样结果：
+//   1 = 检测到可信黑边（*top/*bottom 有效）
+//   0 = 明确无黑边（画面内容顶到底都非黑，桌面/设置界面就是这样 → 可安全撤销裁剪）
+//  -1 = 读回不确定（GPU 未提交的全黑帧 / 数据不可信 → 绝不能当"无黑边"去撤销裁剪）
+#define CROP_SAMPLE_BARS  1
+#define CROP_SAMPLE_CLEAN 0   // 明确读到非黑内容
+#define CROP_SAMPLE_DIRTY  -1  // 全黑/过场/不可信
+
+// 把原始扫描到的 (t,b) 归一化为三态 + 对称补全，采样逻辑 CPU/GPU 共用。
+// 关键修复：iOS letterbox 黑边上下对称。实测诊断 top=18 bottom=0 —— 顶部命中而底部
+// 因 home indicator/圆角/深色内容读不到。旧逻辑"t>=6 即成功"直接采纳 (18,0)，导致
+// 底部黑边永远裁不掉。这里对单侧命中做对称补全：一侧 >=6、另一侧 <6 时用命中侧补齐。
+static int crop_normalize_bars(uint32_t t, uint32_t b, uint32_t limit,
+                               int* top, int* bottom) {
+  LOGI("crop-diag: scanned top=%u bottom=%u limit=%u", t, b, limit);
+  // 全黑过场帧（GPU 尚未提交的 buffer 常整片读成 0）：不可信，判为 DIRTY 而非"无黑边"。
+  // 这一条是"反复跳"的元凶：旧代码把它们当 detected=0 累积 5 次就把裁剪撤销。
+  if (t >= limit || b >= limit || (int)t + (int)b >= (int)limit)
+    return CROP_SAMPLE_DIRTY;
+  uint32_t tt = t, bb = b;
+  if (tt >= 6 && bb < 6) bb = tt;   // 对称补全：顶部命中、底部没读到 → 底部补同值
+  if (bb >= 6 && tt < 6) tt = bb;   // 反之亦然
+  if (tt < 6 && bb < 6) return CROP_SAMPLE_CLEAN;  // 两侧都干净 → 明确无黑边
+  *top = (int)tt;
+  *bottom = (int)bb;
+  return CROP_SAMPLE_BARS;
+}
+
 // 纯采样：从已映射的线性像素里找上下黑边高度。base/stride 由调用方备好。
 static int crop_sample_bars(const uint8_t* base, size_t stride, uint32_t width, uint32_t height,
                             size_t bpp, int* top, int* bottom) {
   const uint32_t cols = width < 16 ? width : 16;
-  uint32_t limit = height * 45 / 100;  // 最多检测 45%，过场全黑帧会被下面丢弃
+  uint32_t limit = height * 45 / 100;  // 最多检测 45%，过场全黑帧会被归一化为 DIRTY
   uint32_t t = 0, b = 0;
   for (uint32_t y = 0; y < limit; ++y) {
     if (!crop_row_dark(base + (size_t)y * stride, width, cols, bpp)) break;
@@ -705,13 +733,7 @@ static int crop_sample_bars(const uint8_t* base, size_t stride, uint32_t width, 
     if (!crop_row_dark(base + (size_t)(height - 1 - y) * stride, width, cols, bpp)) break;
     b = y + 1;
   }
-  LOGI("crop-diag: scanned top=%u bottom=%u limit=%u", t, b, limit);
-  if (t < 6 && b < 6) return 0;         // 太小：噪声/圆角
-  if (t >= limit || b >= limit) return 0;  // 太大：全黑过场帧
-  if ((int)t + (int)b >= (int)limit) return 0;
-  *top = (int)t;
-  *bottom = (int)b;
-  return 1;
+  return crop_normalize_bars(t, b, limit, top, bottom);
 }
 
 // 路径 A（GPU 读回）：客体 swapchain buffer 几乎都是 GPU-only（无 CPU_READ bit），
@@ -824,18 +846,17 @@ static int crop_egl_init(void) {
   return 1;
 }
 
-// 通过 GPU 读回检测黑边：把 buffer 绑成 EGLImage→纹理→FBO，读回顶部/底部像素。
-// 返回 1 且写出 *top/*bottom 表示检测到黑边；失败返回 0。
+// [custom10] 三态 GPU 读回：1=黑边 / 0=明确无黑边 / -1=不确定(失败或全黑帧)。
 static int crop_gpu_read(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
                          int* top, int* bottom) {
-  if (!crop_egl_init()) return 0;
+  if (!crop_egl_init()) return -1;
   // EGL_NATIVE_BUFFER_ANDROID = 0x3140, EGL_NO_CONTEXT = 0
   EGLImage_t img = p_eglCreateImageKHR(g_egl_dpy, 0, 0x3140, buffer, 0);
   if (!img) {
     LOGI("crop-diag: eglCreateImageKHR failed -> no GPU readback");
-    return 0;
+    return -1;
   }
-  int rc = 0;
+  int rc = -1;
   unsigned tex = 0, fbo = 0;
   p_glGenTextures(1, &tex);
   p_glBindTexture(0x0DE1 /*TEXTURE_2D*/, tex);
@@ -849,6 +870,7 @@ static int crop_gpu_read(AHardwareBuffer* buffer, uint32_t width, uint32_t heigh
   p_glFramebufferTexture2D(0x8D40, 0x8CE0 /*COLOR_ATTACH*/, 0x0DE1, tex, 0);
   if (p_glCheckFramebufferStatus(0x8D40) != 0x8CD5 /*COMPLETE*/) {
     LOGI("crop-diag: FBO incomplete -> no GPU readback");
+    rc = -1;
   } else {
     const uint32_t cols = width < 16 ? width : 16;
     uint32_t limit = height * 45 / 100;
@@ -906,11 +928,11 @@ static int crop_gpu_read(AHardwareBuffer* buffer, uint32_t width, uint32_t heigh
         b = y + 1;
       }
       LOGI("crop-diag: GPU scan top=%u bottom=%u limit=%u cols=%u", t, b, limit, cols);
-      if ((t >= 6 || b >= 6) && t < limit && b < limit && (int)t + (int)b < (int)limit) {
-        *top = (int)t; *bottom = (int)b; rc = 1;
-      }
+      // [custom10] 与 CPU 路径共用三态归一化（含对称补全），不再"t>=6 即成功"。
+      rc = crop_normalize_bars(t, b, limit, top, bottom);
     } else {
       LOGI("crop-diag: GPU readback OOM");
+      rc = -1;
     }
     free(topBuf);
     free(botBuf);
@@ -1032,15 +1054,18 @@ static int crop_read_force(int* top, int* bottom) {
   return 1;
 }
 
-// [黑边裁剪 / custom] 检测第三方 IPA 上下黑边高度。返回 1 且写出 *top/*bottom 表示
-// 检测到可信黑边；任何失败返回 0（调用方保持原样，绝不影响画面）。
-// 先试 dmabuf mmap（对 GPU-only buffer 也有效），失败再试 lock。
+// [custom10] 三态检测结果：
+//   1 = 可信黑边（写出 *top/*bottom）
+//   0 = 明确无黑边（干净内容顶到底，可安全撤销）
+//  -1 = 不确定（GPU 未提交/全黑过场/格式不支持 → 保持现状，绝不撤销）
+// 聚合原则：任一条路径读到黑边即返回 1；否则只要有一条明确 CLEAN 就返回 0；
+// 全部 DIRTY/失败才返回 -1。这样偶发的"全黑帧"不会再把已开启的裁剪撤销掉。
 static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
                              int* top, int* bottom) {
   *top = *bottom = 0;
   if (!buffer || width < 32 || height < 64) {
     LOGI("crop-diag: bad args buf=%p %ux%u", buffer, width, height);
-    return 0;
+    return -1;
   }
   AHardwareBuffer_Desc desc = {0};
   AHardwareBuffer_describe(buffer, &desc);
@@ -1056,38 +1081,46 @@ static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t h
        (unsigned long long)desc.usage, width, height, bpp);
   if (!bpp || desc.width < width || desc.height < height || desc.stride < (uint32_t)width) {
     LOGI("crop-diag: SKIP format/stride check failed");
-    return 0;
+    return -1;
   }
+  int saw_clean = 0;  // 是否至少有一条路径明确读到无黑边内容
   // [custom8 首选] dmabuf mmap：对 GPU-only buffer 也有效，不依赖 EGL/GPU 提交时机。
-  // 只有 mmap 成功并且确实读到可信黑边才采纳；读到但不像黑边则继续走下面两条兜底。
   size_t dm_len = 0;
   uint8_t* dm = crop_map_dmabuf(buffer, &desc, bpp, &dm_len);
   if (dm) {
     const size_t dm_stride = (size_t)desc.stride * bpp;
-    int dm_ok = crop_sample_bars(dm, dm_stride, width, height, bpp, top, bottom);
+    int r = crop_sample_bars(dm, dm_stride, width, height, bpp, top, bottom);
     munmap(dm, dm_len);
-    if (dm_ok) {
+    if (r == CROP_SAMPLE_BARS) {
       LOGI("crop: DETECTED %ux%u top=%d bottom=%d (dmabuf)", width, height, *top, *bottom);
       return 1;
     }
-    LOGI("crop-diag: dmabuf mapped but no trustworthy bars -> try GPU fallback");
+    if (r == CROP_SAMPLE_CLEAN) saw_clean = 1;
+    LOGI("crop-diag: dmabuf %s -> try GPU fallback",
+         r == CROP_SAMPLE_CLEAN ? "clean(no bars)" : "dirty");
   }
-  // 兜底 1：GPU 读回（EGLImage + glReadPixels）。
-  if (crop_gpu_read(buffer, width, height, top, bottom)) {
+  // 兜底 1：GPU 读回（EGLImage + glReadPixels），同样三态。
+  int gr = crop_gpu_read(buffer, width, height, top, bottom);
+  if (gr == CROP_SAMPLE_BARS) {
     LOGI("crop: DETECTED %ux%u top=%d bottom=%d (GPU)", width, height, *top, *bottom);
     return 1;
   }
+  if (gr == CROP_SAMPLE_CLEAN) saw_clean = 1;
   // 兜底 2：CPU lock（buffer 恰好带 CPU_READ 时可用）。
   const size_t stride = (size_t)desc.stride * bpp;
   uint8_t* base = crop_map_lock(buffer, desc.usage);
   if (!base) {
-    LOGI("crop-diag: dmabuf + GPU read + CPU lock all failed -> no crop (safe)");
-    return 0;
+    LOGI("crop-diag: dmabuf+GPU+lock all inconclusive -> keep state (safe)");
+    return saw_clean ? 0 : -1;
   }
-  int ok = crop_sample_bars(base, stride, width, height, bpp, top, bottom);
+  int cr = crop_sample_bars(base, stride, width, height, bpp, top, bottom);
   AHardwareBuffer_unlock(buffer, NULL);
-  if (ok) LOGI("crop: DETECTED %ux%u top=%d bottom=%d (CPU)", width, height, *top, *bottom);
-  return ok;
+  if (cr == CROP_SAMPLE_BARS) {
+    LOGI("crop: DETECTED %ux%u top=%d bottom=%d (CPU)", width, height, *top, *bottom);
+    return 1;
+  }
+  if (cr == CROP_SAMPLE_CLEAN) saw_clean = 1;
+  return saw_clean ? 0 : -1;
 }
 
 // Places the layer and shows or hides it (g_lock held). With a buffer, a frame of it.
@@ -1160,7 +1193,7 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
       // 与显示变换无关；方向锁/传感器让 quarter_turns 非0时旧代码直接跳过检测，
       // 是裁剪始终不开的可疑根因。横竖屏都检测。
       int detected = detect_black_bars(buffer, width, height, &ct, &cb);
-      if (detected) {
+      if (detected == CROP_SAMPLE_BARS) {
         g_crop_top = ct, g_crop_bottom = cb;
         g_crop_valid = 1;
         LOGI("crop: %ux%u size change, blackbars top=%d bottom=%d", width, height, ct, cb);
@@ -1174,7 +1207,7 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
       // 与显示变换无关；方向锁/传感器让 quarter_turns 非0时旧代码直接跳过检测，
       // 是裁剪始终不开的可疑根因。横竖屏都检测。
       int detected = detect_black_bars(buffer, width, height, &ct, &cb);
-      if (detected) {
+      if (detected == CROP_SAMPLE_BARS) {
         g_crop_fail = 0;  // 检测到黑边：失败链断掉
         if (g_crop_valid && crop_same(ct, g_crop_top) && crop_same(cb, g_crop_bottom)) {
           // 与当前采用值一致：只是正常波动，保持现状（不刷新数值，避免矮几像素的跳）。
@@ -1198,14 +1231,19 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
           g_crop_hit = 0;
           LOGI("crop: %ux%u enabled immediately top=%d bottom=%d", width, height, ct, cb);
         }
-      } else {
-        // 检测失败：单次不动摇，连续失败到阈值才撤销裁剪（回退官方行为）。
+      } else if (detected == CROP_SAMPLE_CLEAN) {
+        // [custom10] 只有"明确读到无黑边内容"（桌面/设置界面）才累积撤销。
+        // 全黑过场帧 / GPU 未提交帧返回 -1，走下面分支，不再误撤销 —— 这是"反复跳"的根治。
         g_crop_hit = 0;
         if (g_crop_valid && ++g_crop_fail >= CROP_FAIL_LIMIT) {
           g_crop_valid = 0;
           g_crop_fail = 0;
-          LOGI("crop: %ux%u cleared after %d consecutive failed detects", width, height, CROP_FAIL_LIMIT);
+          LOGI("crop: %ux%u cleared after %d consecutive CLEAN(no-bars) detects", width, height, CROP_FAIL_LIMIT);
         }
+      } else {
+        // detected == -1：读回不确定。保持现状，连失败计数都不动。
+        g_crop_hit = 0;
+        LOGI("crop: %ux%u detect inconclusive -> keep state (valid=%d)", width, height, g_crop_valid);
       }
       g_crop_last_ns = now_ns;
       crop_write_status("periodic", width, height, detected, ct, cb, "auto");
