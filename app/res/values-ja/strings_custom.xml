@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">右上から下にスワイプ</string>
     <string name="custom_g_top_right_down_detail">コントロールセンターを開く（音量 / 明るさ / 懐中電灯）</string>
     <string name="custom_g_edge_down">左/右の縁を長押し</string>
-    <string name="custom_g_edge_down_detail">iOS 画面で左端・右端の縁を 1.2 秒長押しするとアプリのホームに戻ります（左右とも約 40dp の広い検知域で押しやすくしました。下端は iOS 本来の下からスワイプしてホームに戻るジェスチャーのため、上端は通知パネルの誤操作を防ぐため対象外）。短押しは通常どおり iOS に渡されるためキーが飲み込まれません。横画面（横になって操作するなどセンサーが横向きと判定）では縁の長押しが効かないため、iOS 下部のホームバーを使ってください。</string>
+    <string name="custom_g_edge_down_detail">iOS 画面で左端または右端の縁を 1.2 秒長押しするとアプリのホームに戻ります（左右とも約 40dp の広い検知域で押しやすくしました。下端は iOS のキーボード入力と下からスワイプしてホームに戻るジェスチャーに、上端は通知パネルの下拉に割り当てており、これらの長押しは反応しません。入力中に誤ってホームに戻ることはありません。短押しは通常どおり iOS に渡されます。iOS の自動回転（方向センサー）で画面が横向きになると、長押しで戻る位置が画面の上端と下端に変わります：左右の縁で戻れない場合は、上端または下端の縁を長押しすれば正常に戻れます。</string>
     <string name="custom_g_edge_up">下端縁を上にスワイプ</string>
     <string name="custom_g_edge_up_detail">iOS ホーム画面に戻る（Home）</string>
     <string name="custom_g_edge_double">端縁をダブルタップ</string>

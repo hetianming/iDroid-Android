@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">右上角下滑</string>
     <string name="custom_g_top_right_down_detail">展開控制中心（音量 / 亮度 / 手電筒）</string>
     <string name="custom_g_edge_down">長按左/右邊緣</string>
-    <string name="custom_g_edge_down_detail">在 iOS 介面長按左邊緣或右邊緣 1.2 秒即可返回軟體首頁（左右兩邊各約 40dp 寬的感應區，更容易按到）。底部邊緣留給 iOS 原生的上滑回主畫面手勢，不響應；頂部邊緣也不響應，避免下拉通知欄。短按仍正常傳給 iOS，不會誤吞按鍵。手機橫向狀態（如躺著玩、感測器判定橫屏）下長按邊緣無效，請按 iOS 底部橫條返回。</string>
+    <string name="custom_g_edge_down_detail">在 iOS 介面長按左邊緣或右邊緣 1.2 秒即可返回軟體首頁（左右兩邊各約 40dp 寬的感應區，更容易按到）。底部區域留給 iOS 鍵盤輸入與上滑回主畫面手勢、頂部區域留給下拉通知欄，都不會觸發此長按，打字時不會誤返回。短按仍正常傳給 iOS，不會誤吞按鍵。當 iOS 開啟自動旋轉（方向感測器）變成橫屏時，長按返回的位置會換到螢幕的頂部和底部：左右側返回不了首頁時，改按頂部或底部邊緣長按即可正常返回。</string>
     <string name="custom_g_edge_up">底部邊緣上滑</string>
     <string name="custom_g_edge_up_detail">回到 iOS 主畫面（Home）</string>
     <string name="custom_g_edge_double">邊緣雙擊</string>

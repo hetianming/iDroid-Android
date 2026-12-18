@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">右上角下滑</string>
     <string name="custom_g_top_right_down_detail">展开控制中心（音量 / 亮度 / 手电筒）</string>
     <string name="custom_g_edge_down">长按左/右边缘</string>
-    <string name="custom_g_edge_down_detail">在 iOS 界面长按左边缘或右边缘 1.2 秒即可返回软件首页（左右两边各约 40dp 宽的感应区，更容易按到）。底部边缘留给 iOS 原生的上滑回主屏手势，不响应；顶部边缘也不响应，避免下拉通知栏。短按仍正常传给 iOS，不会误吞按键。手机横屏状态（如躺着玩、传感器判定横屏）下长按边缘无效，请按 iOS 底部横条返回。</string>
+    <string name="custom_g_edge_down_detail">在 iOS 界面长按左边缘或右边缘 1.2 秒即可返回软件首页（左右两边各约 40dp 宽的感应区，更容易按到）。底部区域留给 iOS 键盘输入和上滑回主屏手势、顶部区域留给下拉通知栏，都不会触发此长按，打字时不会误返回。短按仍正常传给 iOS，不会误吞按键。当 iOS 开启自动旋转（方向传感器）变成横屏时，长按返回的位置会换到屏幕的顶部和底部：左右侧返回不了首页时，改按顶部或底部边缘长按即可正常返回。</string>
     <string name="custom_g_edge_up">底部边缘上滑</string>
     <string name="custom_g_edge_up_detail">回到 iOS 主屏（Home）</string>
     <string name="custom_g_edge_double">边缘双击</string>

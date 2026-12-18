@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">Geser dari kanan atas ke bawah</string>
     <string name="custom_g_top_right_down_detail">Buka Pusat Kontrol (volume / kecerahan / senter)</string>
     <string name="custom_g_edge_down">Tekan lama tepi kiri/kanan</string>
-    <string name="custom_g_edge_down_detail">Di layar iOS, tekan lama tepi kiri atau tepi kanan selama 1,2 detik untuk kembali ke halaman utama aplikasi (kedua tepi memiliki area deteksi selebar ~40dp sehingga lebih mudah ditekan; tepi bawah disediakan untuk gestur Home bawah-ios sendiri, tepi atas tidak aktif untuk mencegah salah menarik notifikasi). Ketukan singkat tetap diteruskan ke iOS sehingga tombol tidak tertelan. Saat landscape (mis. berbaring, sensor mendeteksi landscape), tekan lama tepi tidak berfungsi - gunakan Home Bar bawah iOS.</string>
+    <string name="custom_g_edge_down_detail">Di layar iOS, tekan lama tepi kiri atau kanan selama 1,2 detik untuk kembali ke halaman utama aplikasi (area deteksi ~40dp di tiap sisi agar lebih mudah ditekan). Area bawah dipakai untuk keyboard iOS dan gestur Home geser-atas, area atas untuk menarik notifikasi, jadi keduanya tidak memicu tekan lama ini - mengetik tidak akan membuat Anda kembali ke home. Ketukan singkat tetap diteruskan ke iOS. Saat auto-rotasi iOS (sensor arah) membuat layar mendatar, posisi tekan-lama untuk kembali pindah ke tepi ATAS dan BAWAH: jika tepi kiri/kanan tidak bisa kembali, tekan lama tepi atas atau bawah sebagai gantinya.</string>
     <string name="custom_g_edge_up">Geser tepi bawah ke atas</string>
     <string name="custom_g_edge_up_detail">Kembali ke Layar Utama iOS (Home)</string>
     <string name="custom_g_edge_double">Ketuk tepi dua kali</string>

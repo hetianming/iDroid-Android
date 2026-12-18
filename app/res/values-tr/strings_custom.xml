@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">Sağdan yukarıdan aşağı kaydır</string>
     <string name="custom_g_top_right_down_detail">Kontrol Merkezi\'ni aç (ses / parlaklık / el feneri)</string>
     <string name="custom_g_edge_down">Sol / sağ kenarı basılı tutun</string>
-    <string name="custom_g_edge_down_detail">iOS ekranındayken sol kenarı veya sağ kenarı 1,2 saniye basılı tutarak uygulama ana sayfasına dönün (her iki yanda da yaklaşık 40dp genişliğinde algılama alanı vardır, basması kolaydır; alt kenar iOS\'in kendi yukarı kaydırma Ana Ekran hareketi için, üst kenar ise bildirim çekmeyi önlemek için kullanılmaz). Kısa dokunma normal şekilde iOS\'e iletilir, tuş yutulmaz. Yatay ekranda (uzanarak kullanım gibi sensörün yatay algılaması) kenar basılı tutma çalışmaz - iOS alt çubuğunu (Home Bar) kullanın.</string>
+    <string name="custom_g_edge_down_detail">iOS ekranında sol veya sağ kenarı 1,2 saniye basılı tutarak uygulama ana sayfasına dönün (her yanda yaklaşık 40dp genişliğinde algılama alanı vardır, basması kolaydır; alt alan iOS klavyesi ve yukarı kaydırma Ana Ekran hareketi, üst alan bildirim çekme için ayrılmıştır, bu yüzden bu basılı tutma tetiklenmez - yazarken yanlışlıkla ana sayfaya dönmezsiniz. Kısa dokunma normal şekilde iOS\'e iletilir. iOS otomatik döndürme (yön sensörü) ekranı yatay yaptığında, basılı tutarak dönüş konumu ekranın ÜST ve ALT kenarlarına taşınır: sol/sağ kenarlar dönmüyorsa, bunun yerine üst veya alt kenarı basılı tutun.</string>
     <string name="custom_g_edge_up">Alt kenardan yukarı kaydır</string>
     <string name="custom_g_edge_up_detail">iOS Ana Ekranına dön (Home)</string>
     <string name="custom_g_edge_double">Kenara iki kez dokun</string>

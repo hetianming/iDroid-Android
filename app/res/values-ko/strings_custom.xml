@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">오른쪽 위에서 아래로 스와이프</string>
     <string name="custom_g_top_right_down_detail">제어 센터 열기 (볼륨 / 밝기 / 손전등)</string>
     <string name="custom_g_edge_down">왼쪽/오른쪽 모서리 길게 누르기</string>
-    <string name="custom_g_edge_down_detail">iOS 화면에서 왼쪽·오른쪽 모서리를 1.2초 길게 누르면 앱 홈으로 돌아갑니다(좌우 각각 약 40dp 넓이의 감지 영역이라 누르기 쉽습니다. 하단 모서리는 iOS 기본 아래에서 위로 스와이프 홈 제스처에, 상단 모서리는 알림창 오터치 방지에 사용하므로 제외). 짧게 누르는 것은 정상적으로 iOS에 전달되어 키가 먹히지 않습니다. 가로 화면(누워서 사용할 때처럼 센서가 가로로 인식)에서는 모서리 길게 누르기가 작동하지 않으니 iOS 하단 홈 바를 사용하세요.</string>
+    <string name="custom_g_edge_down_detail">iOS 화면에서 왼쪽 또는 오른쪽 모서리를 1.2초 길게 누르면 앱 홈으로 돌아갑니다(좌우 각각 약 40dp 넓이의 감지 영역이라 누르기 쉽습니다. 하단은 iOS 키보드 입력과 아래에서 위로 스와이프 홈 제스처에, 상단은 알림창 내려당기기에 사용되므로 이 길게 누르기가 작동하지 않아 타이핑 중 실수로 홈에 가지 않습니다. 짧게 누르는 것은 정상적으로 iOS에 전달됩니다. iOS 자동 회전(방향 센서)으로 화면이 가로가 되면 길게 눌러 돌아가는 위치가 화면 상단과 하단으로 바뀝니다: 좌우 모서리로 돌아가지 않으면 상단 또는 하단 모서리를 길게 누르면 정상적으로 돌아갑니다.)</string>
     <string name="custom_g_edge_up">아래 모서리에서 위로 스와이프</string>
     <string name="custom_g_edge_up_detail">iOS 홈 화면으로 (Home)</string>
     <string name="custom_g_edge_double">모서리 더블 탭</string>

@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">Swipe down from top-right</string>
     <string name="custom_g_top_right_down_detail">Open Control Center (volume / brightness / flashlight)</string>
     <string name="custom_g_edge_down">Long-press the left / right edge</string>
-    <string name="custom_g_edge_down_detail">In the iOS screen, long-press the left edge or right edge for 1.2s to return to the app home (a wider ~40dp zone on each side). The bottom edge is reserved for iOS\'s own swipe-up Home gesture and is not used; the top edge is not used either, to avoid pulling down notifications. A short tap is passed through to iOS as a normal touch. When the phone is in landscape (e.g. lying down, sensor reports landscape), edge long-press does not work - use the iOS bottom Home Bar instead.</string>
+    <string name="custom_g_edge_down_detail">In the iOS screen, long-press the left or right edge for 1.2s to return to the app home (a wider ~40dp zone on each side). The bottom area is reserved for the iOS keyboard and swipe-up Home gesture, and the top area for pull-down notifications, so neither triggers this long-press - typing never returns you home by mistake. A short tap is still passed to iOS as a normal touch. When iOS auto-rotation (sensor) turns the screen sideways, the long-press return moves to the TOP and BOTTOM edges: if the left/right edges don\'t return home, long-press the top or bottom edge instead.</string>
     <string name="custom_g_edge_up">Swipe up from bottom edge</string>
     <string name="custom_g_edge_up_detail">Back to the iOS Home Screen (Home)</string>
     <string name="custom_g_edge_double">Double-tap edge</string>
