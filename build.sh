@@ -120,18 +120,21 @@ if [ -f "$ROOT_DIR/app/prebuilt/NoNavBar.apk" ]; then
 else
   echo "  警告：未找到 app/prebuilt/NoNavBar.apk，跳过模块集成"
 fi
-# [custom17 / 机型模拟] 用 IpaBox(wkbin/IpaBox v0.20.0) 的定制内核替换官方 libikernel.so。
-# 该内核与官方同源（33 个启动参数、identity/registry 路径、cpufamily 机制完全一致），
-# 唯一多出 --device-model 启动参数，可在内核层统一覆写机型(sysctl+设备树+cpufamily)+刷 MobileGestalt，
-# 这是官方内核做不到、纯 Java 改文件也无法可靠改“关于本机型号名称”的关键能力。
-# IpaBox 内核是 release stripped 版(2MB)，我们的是带符号版(17MB)，功能等价。
-if [ -f "$ROOT_DIR/app/prebuilt/libikernel-ipabox.so" ]; then
-  echo "[6f/7] 注入 IpaBox 定制内核(支持 --device-model)替换官方 libikernel.so"
-  cp "$ROOT_DIR/app/prebuilt/libikernel-ipabox.so" "$O/extract/lib/arm64-v8a/libikernel.so"
+# [custom17 / 机型模拟] 用「官方 d3be70f 内核源码 + 自加 --device-model」编译的内核替换官方
+# libikernel.so。不是整包换 IpaBox 内核——而是在我们自己的官方内核上只加机型覆写能力，
+# 官方的所有 bug 修复一个不丢（源码 = kernel-custom/，从 d3be70f 官方源码仅改 5 个文件）：
+#   identity.h/.cpp  加 set_device_model()/机型表(machine->board/target/cpufamily)，get() 末尾应用
+#   main.cpp         解析 --device-model MODEL
+#   iokit.cpp        configure_platform() 用 identity.machine 覆写平台专家 model/compatible（关于本机读它）
+#   bsd_sysctl.cpp   hw.cpufamily 改用 identity.cpufamily
+# 编译方式见 kernel-custom/BUILD.md：NDK29 + CMake，静态链接，与官方构建参数一致。
+if [ -f "$ROOT_DIR/app/prebuilt/libikernel-custom.so" ]; then
+  echo "[6f/7] 注入自研内核(官方d3be70f源码+--device-model)替换官方 libikernel.so"
+  cp "$ROOT_DIR/app/prebuilt/libikernel-custom.so" "$O/extract/lib/arm64-v8a/libikernel.so"
   chmod 644 "$O/extract/lib/arm64-v8a/libikernel.so"
-  echo "  ipabox ikernel md5: $(md5sum "$O/extract/lib/arm64-v8a/libikernel.so" | cut -d' ' -f1)"
+  echo "  custom ikernel md5: $(md5sum "$O/extract/lib/arm64-v8a/libikernel.so" | cut -d' ' -f1)"
 else
-  echo "  警告：未找到 app/prebuilt/libikernel-ipabox.so，沿用官方内核(机型模拟将只改 sysctl)"
+  echo "  警告：未找到 app/prebuilt/libikernel-custom.so，沿用官方内核(机型模拟不可用)"
 fi
 
 (cd "$O/extract" && zip -q -r ../base.apk lib assets)
