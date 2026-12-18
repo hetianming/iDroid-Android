@@ -198,4 +198,13 @@ IPA 会先加入安装队列，启动 iDroid 后自动安装。</string>
     <string name="custom_model_custom_detail">输入 Apple 机型标识符，例如 iPhone16,2。必须以 iPhone 开头。填写错误可能导致问题。</string>
     <string name="custom_model_invalid">标识符无效——格式应类似 iPhone16,2</string>
     <string name="custom_model_saved">已保存——重启后将使用新机型</string>
+    <string name="custom_hp_cores_title">大核高性能模式</string>
+    <string name="custom_hp_cores_on">已开启 — 帧线程锁定到性能核</string>
+    <string name="custom_hp_cores_off">关闭（默认）</string>
+    <string name="custom_hp_cores_confirm">开启大核高性能模式？</string>
+    <string name="custom_hp_cores_warning">开启后会把帧线程锁定到性能大核，并给最高优先级。
+注意：只有 2 个大核的机型（如 2P+6E），大量帧线程挤在两个核上反而可能更卡，官方因此默认关闭。
+随时可以关掉。重启 iOS 后生效。</string>
+    <string name="custom_hp_cores_enable">开启</string>
+    <string name="custom_hp_cores_reboot">重启 iOS 后生效</string>
 </resources>

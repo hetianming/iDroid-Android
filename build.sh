@@ -13,7 +13,7 @@
 #   ANDROID_HOME       Android SDK 路径，默认 $HOME/android-sdk
 #   RELEASE_KEYSTORE   签名密钥库路径（必需，见下方说明）
 #   RELEASE_KEYSTORE_PASS  密钥库/密钥密码（必需）
-#   OUT_APK            产物路径，默认 releases/iDroid-0.10-140-gd3be70f-custom20.apk
+#   OUT_APK            产物路径，默认 releases/iDroid-0.10-140-gd3be70f-custom21.apk
 # 生成自己的签名密钥（示例）：
 #   keytool -genkeypair -v -keystore release.keystore -alias idroid \
 #     -keyalg RSA -keysize 2048 -validity 10000
@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom20.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom21.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 1121 --version-name 0.10-140-gd3be70f-custom20 \
+  --version-code 1122 --version-name 0.10-140-gd3be70f-custom21 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
@@ -136,6 +136,37 @@ if [ -f "$ROOT_DIR/app/prebuilt/libikernel-ipabox.so" ]; then
   echo "  ipabox ikernel md5: $(md5sum "$O/extract/lib/arm64-v8a/libikernel.so" | cut -d' ' -f1)"
 else
   echo "  警告：未找到 app/prebuilt/libikernel-ipabox.so，沿用官方内核(机型模拟无效)"
+fi
+# [custom21 / 大核高性能模式] 生成 libgpuhost_hp.so：从基底原版 libgpuhost.so 现场 patch
+# 两处 CPU 大核门槛（gpu/host/gpu_perf.hpp 的 hw_p_set<4 与 p_set<3），让 2P+6E 机型的帧线程
+# 也能 pin 到大核。只改 2 个立即数字节、不改指令/文件大小，默认关、用户在设置里手动开。
+# 现场 patch 保证与基底 so 逐字节配套；若基底 so 的机器码变了会 assert 失败并回退预置版。
+HP_HOST="$O/extract/lib/arm64-v8a/libgpuhost_hp.so"
+if python3 - "$O/extract/lib/arm64-v8a/libgpuhost.so" "$HP_HOST" <<'PY'
+import sys
+src,dst=sys.argv[1],sys.argv[2]
+d=bytearray(open(src,'rb').read())
+delta=0x4000  # .text VA 0x21b20 = file off 0x1db20
+def patch(off, expect, new, name):
+    b=bytes(d[off:off+4])
+    assert b==bytes.fromhex(expect), f"{name}: 期望 {expect} 实得 {b.hex()}，基底 so 已变化"
+    d[off:off+4]=bytes.fromhex(new)
+# 门槛A: VA 0x3e448 cmp x8,#4 -> cmp x8,#2
+patch(0x3e448-delta, "1f1100f1", "1f0900f1", "hw_p_set<4")
+# 门槛B: VA 0x3e450 cmp x3,#2 -> cmp x3,#1
+patch(0x3e450-delta, "7f0800f1", "7f0400f1", "p_set<3")
+open(dst,'wb').write(d)
+print("  hp host 现场 patch 成功 (2 处立即数)")
+PY
+then
+  chmod 644 "$HP_HOST"
+  echo "  hp host md5: $(md5sum "$HP_HOST" | cut -d' ' -f1)"
+elif [ -f "$ROOT_DIR/app/prebuilt/libgpuhost_hp.so" ]; then
+  echo "  现场 patch 失败，回退预置 hp host"
+  cp "$ROOT_DIR/app/prebuilt/libgpuhost_hp.so" "$HP_HOST"
+  chmod 644 "$HP_HOST"
+else
+  echo "  警告：hp host 生成失败，高性能模式将不可用（默认关，不影响正常使用）"
 fi
 
 (cd "$O/extract" && zip -q -r ../base.apk lib assets)

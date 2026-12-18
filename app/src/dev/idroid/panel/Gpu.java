@@ -39,7 +39,19 @@ final class Gpu {
     private static final String MAC_BUNDLE = "assets/gpu-mac/reims-graphics.bundle/";
     /** The GPU's host, as the package carries it. */
     static final String HOST = "libgpuhost.so";
-    static final String[] PROGRAMS = {HOST, "libreims_vgpu_compile.so", "libidroidrelay.so"};
+    // [custom21] 高性能版 host：与官方原版逐字节相同，只把"至少 4 个大核"两道门槛放宽到 2 个
+    // （gpu/host/gpu_perf.hpp 的 hw_p_set<4、p_set<3），让 2P+6E 机型的帧线程也能 pin 到大核并拿
+    // nice -8。作者默认不 pin 是因为怕几十个帧线程挤在 2 个大核上更卡，所以做成默认关的开关。
+    static final String HOST_HP = "libgpuhost_hp.so";
+    static final String PREF_PERF_CORES = "gpu_perf_cores";
+    // [custom21] 两个 host 都列入，切开关后 Kernel.killAll 能清掉旧版残留进程。
+    static final String[] PROGRAMS = {HOST, HOST_HP, "libreims_vgpu_compile.so", "libidroidrelay.so"};
+
+    /** [custom21] 当前使用的 host：高性能开关默认关，走官方原版。 */
+    static String hostName(Context c) {
+        return c.getSharedPreferences("panel", Context.MODE_PRIVATE)
+                .getBoolean(PREF_PERF_CORES, false) ? HOST_HP : HOST;
+    }
 
     private Gpu() { }
 
@@ -166,7 +178,8 @@ final class Gpu {
             boolean enableCamera, Runnable beforeOptions) {
         if (!supportsHost()) return Collections.emptyList();
         String libs = c.getApplicationInfo().nativeLibraryDir;
-        File host = new File(libs, HOST);
+        File host = new File(libs, hostName(c));
+        if (!host.exists()) host = new File(libs, HOST);  // 开关开了但 hp 版缺失时回退原版
         if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
         File dir = new File(home, "gpu"), log = new File(home, "gpu-host.log");
         new File(dir, "tmp").mkdirs();
@@ -297,7 +310,8 @@ final class Gpu {
      */
     static Probe probe(Context c) {
         if (!supportsHost()) return Probe.NO_HOST;
-        File host = new File(c.getApplicationInfo().nativeLibraryDir, HOST);
+        File host = new File(c.getApplicationInfo().nativeLibraryDir, hostName(c));
+        if (!host.exists()) host = new File(c.getApplicationInfo().nativeLibraryDir, HOST);
         if (!host.exists()) return Probe.NO_HOST;
         File home = Kernel.home(c);
         File dir = new File(home, "gpu"), log = new File(home, "gpu-probe.log");

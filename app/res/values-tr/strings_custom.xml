@@ -192,4 +192,13 @@ IPA kuyruğa eklenir ve iDroid başladığında otomatik yüklenir.</string>
     <string name="custom_model_custom_detail">Apple model tanımlayıcısı girin, örn. iPhone16,2. iPhone ile başlamalıdır. Yanlış değerler soruna yol açabilir.</string>
     <string name="custom_model_invalid">Geçersiz tanımlayıcı — iPhone16,2 gibi görünmelidir</string>
     <string name="custom_model_saved">Kaydedildi — yeni modelle yeniden başlatılacak</string>
+    <string name="custom_hp_cores_title">Büyük çekirdek performans modu</string>
+    <string name="custom_hp_cores_on">Açık — kare iş parçacıkları performans çekirdeklerine sabitlendi</string>
+    <string name="custom_hp_cores_off">Kapalı (varsayılan)</string>
+    <string name="custom_hp_cores_confirm">Büyük çekirdek performans modu açılsın mı?</string>
+    <string name="custom_hp_cores_warning">Açıldığında kare iş parçacıkları performans çekirdeklerine sabitlenir ve en yüksek öncelik verilir.
+Yalnızca 2 büyük çekirdeği olan cihazlarda (örn. 2P+6E) çok sayıda kare iş parçacığı iki çekirdekte sıkışıp aslında daha fazla takılabilir. Bu yüzden resmi sürüm varsayılan olarak kapalıdır.
+İstediğiniz zaman kapatabilirsiniz. iOS yeniden başlatıldığında geçerli olur.</string>
+    <string name="custom_hp_cores_enable">Aç</string>
+    <string name="custom_hp_cores_reboot">iOS yeniden başlatıldığında geçerli olur</string>
 </resources>

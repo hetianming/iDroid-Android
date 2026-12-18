@@ -752,6 +752,7 @@ public final class SettingsActivity extends Activity {
         else if (titleRes == R.string.camera_wide) summaryRes = R.string.camera_wide_detail;
         else if (titleRes == R.string.settings_beta) summaryRes = R.string.settings_beta_detail;
         else if (titleRes == R.string.settings_performance) summaryRes = R.string.settings_performance_detail;
+        else if (titleRes == R.string.custom_hp_cores_title) summaryRes = R.string.custom_hp_cores_off;
         else if (titleRes == R.string.settings_feedback) summaryRes = R.string.settings_feedback_detail;
         else if (titleRes == R.string.settings_logs) summaryRes = R.string.settings_logs_detail;
         else if (titleRes == R.string.logs_text) summaryRes = R.string.logs_text_detail;
@@ -978,6 +979,10 @@ public final class SettingsActivity extends Activity {
         }
         indexSetting(R.string.settings_performance,
                 "performance overlay fps frame rate 性能 浮层 帧率", Page.DISPLAY,
+                R.drawable.ic_ui_home_display, indigo);
+        // [custom21] 大核高性能模式搜索索引。
+        indexSetting(R.string.custom_hp_cores_title,
+                "performance big core P core high refresh smooth 大核 高性能 流畅 帧率 卡 性能核", Page.DISPLAY,
                 R.drawable.ic_ui_home_display, indigo);
         if (Gpu.carriesBundledDriver(this)) {
             List<Gpu.DriverMode> modes = Gpu.driverModes(this);
@@ -1505,6 +1510,30 @@ public final class SettingsActivity extends Activity {
         ui.switchRow(g, getString(R.string.settings_performance),
                 getString(R.string.settings_performance_detail), PerformanceOverlay.enabled(this),
                 (button, checked) -> PerformanceOverlay.setEnabled(this, checked));
+        // [custom21] 大核高性能模式：默认关。打开时 GPU host 用放宽"4大核"门槛的版本，
+        // 把帧线程 pin 到性能核并给 nice -8。作者默认不 pin 是怕 2 个大核被几十个帧线程挤爆，
+        // 所以这里是知情选择的开关，需重启 iOS 生效。仅 phone/pad 有 2P+6E 这类布局，才显示。
+        final android.content.SharedPreferences perfPrefs = getSharedPreferences("panel", MODE_PRIVATE);
+        final boolean hpOn = perfPrefs.getBoolean(Gpu.PREF_PERF_CORES, false);
+        ui.switchRow(g, getString(R.string.custom_hp_cores_title),
+                getString(hpOn ? R.string.custom_hp_cores_on : R.string.custom_hp_cores_off), hpOn,
+                (button, checked) -> {
+                    if (!checked) {
+                        perfPrefs.edit().putBoolean(Gpu.PREF_PERF_CORES, false).apply();
+                        button.post(this::render);
+                        return;
+                    }
+                    button.setChecked(false);
+                    Dialogs.builder(this)
+                            .setTitle(R.string.custom_hp_cores_confirm)
+                            .setMessage(R.string.custom_hp_cores_warning)
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.custom_hp_cores_enable, (dialog, which) -> {
+                                perfPrefs.edit().putBoolean(Gpu.PREF_PERF_CORES, true).apply();
+                                render();
+                            }).show();
+                });
+        ui.footer(g, Device.current(this).words(getString(R.string.custom_hp_cores_reboot)));
         if (Gpu.carriesBundledDriver(this)) {
             List<Gpu.DriverMode> modes = Gpu.driverModes(this);
             Gpu.DriverMode driver = Gpu.DriverMode.current(this);

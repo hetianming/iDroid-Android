@@ -192,4 +192,13 @@ IPA antre dan otomatis terpasang setelah iDroid berjalan.</string>
     <string name="custom_model_custom_detail">Masukkan identifier model Apple, mis. iPhone16,2. Harus diawali dengan iPhone. Nilai yang salah dapat menyebabkan masalah.</string>
     <string name="custom_model_invalid">Identifier tidak valid — harus seperti iPhone16,2</string>
     <string name="custom_model_saved">Tersimpan — akan restart dengan model baru</string>
+    <string name="custom_hp_cores_title">Mode kinerja inti-besar</string>
+    <string name="custom_hp_cores_on">Aktif — thread frame dipasang ke inti kinerja</string>
+    <string name="custom_hp_cores_off">Nonaktif (default)</string>
+    <string name="custom_hp_cores_confirm">Aktifkan mode kinerja inti-besar?</string>
+    <string name="custom_hp_cores_warning">Mengaktifkan akan memasang thread frame ke inti kinerja dan memberi prioritas tertinggi.
+Di ponsel dengan hanya 2 inti besar (mis. 2P+6E), banyak thread frame yang berebut dua inti justru bisa membuat lebih patah-patah. Karena itu versi resmi menonaktifkannya secara default.
+Bisa dimatikan kapan saja. Berlaku setelah iOS dimulai ulang.</string>
+    <string name="custom_hp_cores_enable">Aktifkan</string>
+    <string name="custom_hp_cores_reboot">Berlaku setelah iOS dimulai ulang</string>
 </resources>

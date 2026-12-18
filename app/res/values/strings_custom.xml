@@ -197,4 +197,13 @@ The IPA is queued and installs automatically after iDroid starts.</string>
     <string name="custom_model_custom_detail">Enter an Apple model identifier, e.g. iPhone16,2. Must start with iPhone. Wrong values may cause issues.</string>
     <string name="custom_model_invalid">Invalid identifier — must look like iPhone16,2</string>
     <string name="custom_model_saved">Saved — restarts with the new model</string>
+    <string name="custom_hp_cores_title">Big-core performance mode</string>
+    <string name="custom_hp_cores_on">On — frame threads pinned to performance cores</string>
+    <string name="custom_hp_cores_off">Off (default)</string>
+    <string name="custom_hp_cores_confirm">Enable big-core performance mode?</string>
+    <string name="custom_hp_cores_warning">This pins frame threads to the performance cores and gives them top priority.
+On phones with only 2 big cores (e.g. 2P+6E), many frame threads may contend on just two cores and actually make things choppier. The official build disables this on purpose.
+You can turn it off any time. Takes effect after restarting iOS.</string>
+    <string name="custom_hp_cores_enable">Enable</string>
+    <string name="custom_hp_cores_reboot">Takes effect after restarting iOS</string>
 </resources>

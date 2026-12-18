@@ -192,4 +192,13 @@ IPA はキューに追加され、iDroid 起動後に自動でインストール
     <string name="custom_model_custom_detail">Apple のモデル識別子を入力してください（例: iPhone16,2）。iPhone で始まる必要があります。誤った値は問題を引き起こす可能性があります。</string>
     <string name="custom_model_invalid">識別子が無効です — iPhone16,2 のような形式にしてください</string>
     <string name="custom_model_saved">保存しました — 再起動後に新しいモデルが適用されます</string>
+    <string name="custom_hp_cores_title">ビッグコア高性能モード</string>
+    <string name="custom_hp_cores_on">オン — フレームスレッドを高性能コアに固定</string>
+    <string name="custom_hp_cores_off">オフ（既定）</string>
+    <string name="custom_hp_cores_confirm">ビッグコア高性能モードを有効にしますか？</string>
+    <string name="custom_hp_cores_warning">有効にするとフレームスレッドを高性能コアに固定し、最高優先度を与えます。
+大コアが2つだけの端末（2P+6E など）では、多数のフレームスレッドが2コアに集中して逆にカクつく場合があります。そのため公式は既定で無効にしています。
+いつでも無効にできます。iOS の再起動後に反映されます。</string>
+    <string name="custom_hp_cores_enable">有効にする</string>
+    <string name="custom_hp_cores_reboot">iOS の再起動後に反映されます</string>
 </resources>

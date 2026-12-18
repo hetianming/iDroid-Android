@@ -1057,7 +1057,8 @@ final class Kernel {
                 String exe = exePath(Os.readlink("/proc/" + pid + "/exe"));
                 if (exe.endsWith("/libikernel.so")) {
                     android.os.Process.killProcess(pid);
-                } else if (exe.endsWith("/" + Gpu.HOST)) {
+                } else if (exe.endsWith("/" + Gpu.HOST) || exe.endsWith("/" + Gpu.HOST_HP)) {
+                    // [custom21] 原版与高性能版 host 都走优雅关闭（切换开关时旧版也要能退出）。
                     hosts.add(pid);
                 } else {
                     for (String program : Gpu.PROGRAMS)
