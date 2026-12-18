@@ -13,7 +13,7 @@
 #   ANDROID_HOME       Android SDK 路径，默认 $HOME/android-sdk
 #   RELEASE_KEYSTORE   签名密钥库路径（必需，见下方说明）
 #   RELEASE_KEYSTORE_PASS  密钥库/密钥密码（必需）
-#   OUT_APK            产物路径，默认 releases/iDroid-0.9-86-bt-custom15.apk
+#   OUT_APK            产物路径，默认 releases/iDroid-0.9-86-bt-custom16.apk
 # 生成自己的签名密钥（示例）：
 #   keytool -genkeypair -v -keystore release.keystore -alias idroid \
 #     -keyalg RSA -keysize 2048 -validity 10000
@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom15.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom16.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 1116 --version-name 0.10-140-gd3be70f-custom15 \
+  --version-code 1117 --version-name 0.10-140-gd3be70f-custom16 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
