@@ -42,6 +42,10 @@ public final class MainActivity extends Activity {
     private volatile float sentVolume = -1;
     private volatile long guestAt;   // when iOS's last came
     private volatile int volumeAtHide = -1;  // the phone's media step when iDroid went behind
+    // [本地定制] 独立音量-大声模式：进入 iOS 前宿主机的媒体音量步数。-1 = 当前未接管。
+    // 进入 iOS 把宿主机媒体音量设满，让 iOS 的软件增益成为唯一音量来源（满格能大声）；
+    // 退出时恢复此值。调 iOS 音量仍不动音量条（独立语义），只是画布先被铺满。
+    private int hostVolumeBeforeIos = -1;
     private volatile boolean linkDecided;  // this link's answer to whose volume is newer is in
     private volatile boolean muteReplay;  // the answer's: the level from before it is not applied
     private PanelView panel;
@@ -1062,6 +1066,9 @@ public final class MainActivity extends Activity {
             if (orientationLock != null) orientationLock.onBootObserved(current, previous != current);
             startLink.start(PanelLink.socketPath(app));
             startSound.start(app, AudioLink.socketPath(app));
+            // [本地定制] 独立音量-大声模式：iOS 起来即接管宿主机音量（设满并记住原值），
+            // 让 iOS 软件增益成为唯一音量来源，100% 时才能满格发声。
+            runOnUiThread(() -> { if (link == startLink) takeOverHostVolume(); });
             if (homeReady != null) {
                 // A new boot has now removed the previous marker. onStop retires the link
                 // before stopping these watches; check it under the same lock as stop().
@@ -1295,24 +1302,49 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * [本地定制] iOS 音量改为 App 内部软件增益，不再改写宿主机媒体音量。
-     * iPhone/watch：音量只作用于 AudioTrack 的 PCM 增益，宿主机媒体音量条及各 App
-     * 的「应用音量单独调节」互不干扰——就像抖音那样，每个 App 独立控制自己的音量。
-     * macOS：原生音频走系统音量，保持官方行为不变。
+     * [本地定制] 独立音量-大声模式：接管宿主机媒体音量——把音量设满，让 iOS 的软件增益
+     * 成为唯一音量来源。AudioTrack 走 USAGE_MEDIA，系统会把 PCM 再乘一次宿主机音量条；
+     * 不设满则 iOS 100% 也会被宿主机的低音量（如 30%）压成小声。设满后 iOS 满格能大声。
+     * 只记住第一次的原值，重复调用幂等；开关关闭或 macOS 不接管。
+     */
+    private void takeOverHostVolume() {
+        if (mac || !VolumeMode.get(this)) return;
+        if (hostVolumeBeforeIos < 0)
+            hostVolumeBeforeIos = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+        if (audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) != maxVolume)
+            audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, maxVolume, 0);
+    }
+
+    /** [本地定制] 退出 iOS：恢复进入前记住的宿主机媒体音量。 */
+    private void restoreHostVolume() {
+        if (hostVolumeBeforeIos >= 0) {
+            int saved = hostVolumeBeforeIos;
+            hostVolumeBeforeIos = -1;
+            if (audio != null && audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) != saved)
+                audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, saved, 0);
+        }
+    }
+
+    /**
+     * [本地定制] iOS 音量作为 App 内部软件增益：调 iOS 音量不动宿主机音量条（独立语义），
+     * 而宿主机音量条在进入 iOS 时已被铺满，故 iOS 100% 能满格发声。
+     * 关闭开关：恢复官方行为——媒体音量跟随 iOS，软件增益复位为直通，并先恢复宿主机原音量。
+     * macOS：原生音频恒走系统音量，保持官方行为不变。
      */
     private void applyGuestVolume() {
         if (!linkDecided) return;  // nothing is to be applied before this link's answer
         float v = guestVolume;
         if (v < 0) return;
-        // [本地定制] 「应用音量单独调节」开：iOS 音量作为 App 内部软件增益，
-        // 不碰宿主机媒体音量；关：恢复官方 setStreamVolume 同步行为。
-        // macOS 原生音频恒走系统音量，与开关无关。
         if (!mac && VolumeMode.get(this)) {
+            // 确保宿主机音量已被接管（设满），否则软件增益会被系统音量条再次衰减。
+            takeOverHostVolume();
             AudioLink s = sound;
             if (s != null) s.setVolume(v);
             return;
         }
         // 开关关闭（或 macOS）：官方行为——媒体音量跟随 iOS，软件增益复位为直通。
+        // 若此前处于独立模式已把音量设满，这里先恢复原值再走官方同步。
+        restoreHostVolume();
         AudioLink s = sound;
         if (s != null) s.setVolume(1f);
         int step = Math.round(v * maxVolume);
@@ -1338,6 +1370,9 @@ public final class MainActivity extends Activity {
         if (camera != null) camera.pause();
         if (haptics != null) { haptics.close(); haptics = null; }
         volumeHandler.removeCallbacks(volumePoll);
+        // [本地定制] 独立音量-大声模式：退出 iOS 先恢复进入前的宿主机媒体音量，
+        // 再记录 volumeAtHide（此时为用户原值），避免把接管时的满格误当成用户离开时的音量。
+        restoreHostVolume();
         volumeAtHide = audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
         panel.sampleFrames();
         if (mac || watch) audio.unregisterAudioDeviceCallback(deviceCallback);
