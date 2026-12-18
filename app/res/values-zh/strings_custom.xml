@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  启动系统</string>
     <string name="custom_g_tip">完全正常使用原生 iOS 全部手势——顶部下拉通知中心/控制中心、底部上滑回主屏等，再也不用担心误触安卓导航栏和状态栏。\n\n前提：在 LSPosed 中激活 NoNavBar 模块（勾选「系统界面」作用域后重启手机）。模块 APK 已内置本软件，更新或启动时会自动安装——前提是已给本软件授予 ROOT 权限（Magisk / KernelSU / APatch）。若没装上，请先授权 ROOT 再重开本软件。</string>
     <string name="custom_g_group_top">屏幕上方</string>
-    <string name="custom_g_group_bottom">屏幕边缘长按返回软件首页/安卓系统</string>
+    <string name="custom_g_group_bottom">长按左/右/底部边缘返回软件首页</string>
     <string name="custom_g_group_other">其他</string>
     <string name="custom_g_top_left_down">左上角下滑</string>
     <string name="custom_g_top_left_down_detail">展开通知中心</string>
     <string name="custom_g_top_right_down">右上角下滑</string>
     <string name="custom_g_top_right_down_detail">展开控制中心（音量 / 亮度 / 手电筒）</string>
-    <string name="custom_g_edge_down">长按屏幕边缘</string>
-    <string name="custom_g_edge_down_detail">竖屏时进入 iOS 系统界面长按屏幕边缘 1.2 秒返回软件首页；手机横屏状态（如躺着玩、传感器判定横屏）下长按边缘无效，请按 iOS 底部横条返回。</string>
+    <string name="custom_g_edge_down">长按左/右/底部边缘</string>
+    <string name="custom_g_edge_down_detail">在 iOS 界面长按左边缘、右边缘或底部边缘 1.2 秒即可返回软件首页（三边约 40dp 宽的感应区更容易按到；顶部边缘不响应，避免下拉通知栏）。短按仍正常传给 iOS，不会误吞按键。手机横屏状态（如躺着玩、传感器判定横屏）下长按边缘无效，请按 iOS 底部横条返回。</string>
     <string name="custom_g_edge_up">底部边缘上滑</string>
     <string name="custom_g_edge_up_detail">回到 iOS 主屏（Home）</string>
     <string name="custom_g_edge_double">边缘双击</string>

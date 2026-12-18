@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  시스템 실행</string>
     <string name="custom_g_tip">iOS의 네이티브 제스처가 모두 정상적으로 작동합니다 — 상단을 아래로 스와이프하면 알림 센터/제어 센터, 하단을 위로 스와이프하면 홈으로 — 안드로이드 내비게이션 바나 상태 표시줄을 잘못 건드릴 걱정이 없습니다.\n\n내장된 NoNavBar 모듈이 필요합니다: LSPosed에서 활성화하고(시스템 UI 범위 체크) 재부팅하세요. 모듈 APK는 앱 업데이트 또는 시작 시 자동 설치되지만 iDroid에 ROOT 권한(Magisk / KernelSU / APatch)이 필요합니다. 설치되지 않으면 ROOT를 허용하고 앱을 다시 여세요.</string>
     <string name="custom_g_group_top">화면 위쪽</string>
-    <string name="custom_g_group_bottom">화면 모서리를 길게 눌러 앱 홈/안드로이드 시스템으로 돌아가기</string>
+    <string name="custom_g_group_bottom">왼쪽/오른쪽/하단 모서리를 길게 눌러 앱 홈으로 돌아가기</string>
     <string name="custom_g_group_other">기타</string>
     <string name="custom_g_top_left_down">왼쪽 위에서 아래로 스와이프</string>
     <string name="custom_g_top_left_down_detail">알림 센터 열기</string>
     <string name="custom_g_top_right_down">오른쪽 위에서 아래로 스와이프</string>
     <string name="custom_g_top_right_down_detail">제어 센터 열기 (볼륨 / 밝기 / 손전등)</string>
-    <string name="custom_g_edge_down">화면 모서리 길게 누르기</string>
-    <string name="custom_g_edge_down_detail">세로 화면에서 iOS 화면의 모서리를 1.2초 길게 누르면 앱 홈으로 돌아갑니다. 가로 화면(누워서 사용할 때처럼 센서가 가로로 인식)에서는 모서리 길게 누르기가 작동하지 않으니 iOS 하단 홈 바를 사용하세요.</string>
+    <string name="custom_g_edge_down">왼쪽/오른쪽/하단 모서리 길게 누르기</string>
+    <string name="custom_g_edge_down_detail">iOS 화면에서 왼쪽·오른쪽·하단 모서리를 1.2초 길게 누르면 앱 홈으로 돌아갑니다(세 모서리 모두 약 40dp 넓이의 감지 영역이라 누르기 쉽습니다. 상단 모서리는 알림창 오터치를 막기 위해 제외). 짧게 누르는 것은 정상적으로 iOS에 전달되어 키가 먹히지 않습니다. 가로 화면(누워서 사용할 때처럼 센서가 가로로 인식)에서는 모서리 길게 누르기가 작동하지 않으니 iOS 하단 홈 바를 사용하세요.</string>
     <string name="custom_g_edge_up">아래 모서리에서 위로 스와이프</string>
     <string name="custom_g_edge_up_detail">iOS 홈 화면으로 (Home)</string>
     <string name="custom_g_edge_double">모서리 더블 탭</string>
