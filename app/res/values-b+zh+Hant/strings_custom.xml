@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">右上角下滑</string>
     <string name="custom_g_top_right_down_detail">展開控制中心（音量 / 亮度 / 手電筒）</string>
     <string name="custom_g_edge_down">長按螢幕邊緣</string>
-    <string name="custom_g_edge_down_detail">進入 iOS 系統介面長按螢幕邊緣返回軟體首頁（安卓手勢狀態）</string>
+    <string name="custom_g_edge_down_detail">直立螢幕時進入 iOS 系統介面長按螢幕邊緣 1.2 秒返回軟體首頁；手機橫向狀態（如躺著玩、感測器判定橫屏）下長按邊緣無效，請按 iOS 底部橫條返回。</string>
     <string name="custom_g_edge_up">底部邊緣上滑</string>
     <string name="custom_g_edge_up_detail">回到 iOS 主畫面（Home）</string>
     <string name="custom_g_edge_double">邊緣雙擊</string>

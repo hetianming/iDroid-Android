@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">오른쪽 위에서 아래로 스와이프</string>
     <string name="custom_g_top_right_down_detail">제어 센터 열기 (볼륨 / 밝기 / 손전등)</string>
     <string name="custom_g_edge_down">화면 모서리 길게 누르기</string>
-    <string name="custom_g_edge_down_detail">iOS 시스템에서 화면 모서리를 길게 누르면 앱 홈으로 돌아갑니다(안드로이드 제스처 상태)</string>
+    <string name="custom_g_edge_down_detail">세로 화면에서 iOS 화면의 모서리를 1.2초 길게 누르면 앱 홈으로 돌아갑니다. 가로 화면(누워서 사용할 때처럼 센서가 가로로 인식)에서는 모서리 길게 누르기가 작동하지 않으니 iOS 하단 홈 바를 사용하세요.</string>
     <string name="custom_g_edge_up">아래 모서리에서 위로 스와이프</string>
     <string name="custom_g_edge_up_detail">iOS 홈 화면으로 (Home)</string>
     <string name="custom_g_edge_double">모서리 더블 탭</string>

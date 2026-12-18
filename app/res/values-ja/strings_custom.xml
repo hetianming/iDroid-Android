@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">右上から下にスワイプ</string>
     <string name="custom_g_top_right_down_detail">コントロールセンターを開く（音量 / 明るさ / 懐中電灯）</string>
     <string name="custom_g_edge_down">画面の縁を長押し</string>
-    <string name="custom_g_edge_down_detail">iOS システム中に画面の縁を長押しするとアプリのホームに戻ります（Android ジェスチャー状態）</string>
+    <string name="custom_g_edge_down_detail">縦画面では iOS 画面で画面の縁を 1.2 秒長押しするとアプリのホームに戻ります。横画面（横になって操作するなどセンサーが横向きと判定）では縁の長押しが効かないため、iOS 下部のホームバーを使ってください。</string>
     <string name="custom_g_edge_up">下端縁を上にスワイプ</string>
     <string name="custom_g_edge_up_detail">iOS ホーム画面に戻る（Home）</string>
     <string name="custom_g_edge_double">端縁をダブルタップ</string>

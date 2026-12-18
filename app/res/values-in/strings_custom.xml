@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">Geser dari kanan atas ke bawah</string>
     <string name="custom_g_top_right_down_detail">Buka Pusat Kontrol (volume / kecerahan / senter)</string>
     <string name="custom_g_edge_down">Tekan lama tepi layar</string>
-    <string name="custom_g_edge_down_detail">Di sistem iOS, tekan lama tepi layar untuk kembali ke halaman utama aplikasi (keadaan gestur Android)</string>
+    <string name="custom_g_edge_down_detail">Saat potret, tekan lama tepi layar 1,2 detik di layar iOS untuk kembali ke halaman utama aplikasi. Saat landscape (mis. berbaring, sensor mendeteksi landscape), tekan lama tepi tidak berfungsi - gunakan Home Bar bawah iOS.</string>
     <string name="custom_g_edge_up">Geser tepi bawah ke atas</string>
     <string name="custom_g_edge_up_detail">Kembali ke Layar Utama iOS (Home)</string>
     <string name="custom_g_edge_double">Ketuk tepi dua kali</string>

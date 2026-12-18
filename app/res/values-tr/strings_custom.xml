@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">Sağdan yukarıdan aşağı kaydır</string>
     <string name="custom_g_top_right_down_detail">Kontrol Merkezi\'ni aç (ses / parlaklık / el feneri)</string>
     <string name="custom_g_edge_down">Ekran kenarını basılı tutun</string>
-    <string name="custom_g_edge_down_detail">iOS sisteminde ekran kenarını uzun basılı tutun, uygulama ana sayfasına döner (Android hareket durumu)</string>
+    <string name="custom_g_edge_down_detail">Dikey ekranda iOS ekranındayken kenarı 1,2 saniye basılı tutarak uygulama ana sayfasına dönün. Yatay ekranda (uzanarak kullanım gibi sensörün yatay algılaması) kenar basılı tutma çalışmaz - iOS alt çubuğunu (Home Bar) kullanın.</string>
     <string name="custom_g_edge_up">Alt kenardan yukarı kaydır</string>
     <string name="custom_g_edge_up_detail">iOS Ana Ekranına dön (Home)</string>
     <string name="custom_g_edge_double">Kenara iki kez dokun</string>

@@ -23,7 +23,7 @@
     <string name="custom_g_top_right_down">Swipe down from top-right</string>
     <string name="custom_g_top_right_down_detail">Open Control Center (volume / brightness / flashlight)</string>
     <string name="custom_g_edge_down">Long-press the screen edge</string>
-    <string name="custom_g_edge_down_detail">In the iOS system, long-press the screen edge to return to the app home (Android gesture state)</string>
+    <string name="custom_g_edge_down_detail">In portrait, long-press either screen edge for 1.2s in the iOS screen to return to the app home. In landscape (e.g. lying down, sensor reports landscape), edge long-press does not work - use the iOS bottom Home Bar instead.</string>
     <string name="custom_g_edge_up">Swipe up from bottom edge</string>
     <string name="custom_g_edge_up_detail">Back to the iOS Home Screen (Home)</string>
     <string name="custom_g_edge_double">Double-tap edge</string>
