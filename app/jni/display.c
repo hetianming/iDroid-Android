@@ -99,6 +99,13 @@ static int64_t g_crop_last_ns;           // 上次检测时间
 static int g_crop_fail;                  // 连续检测失败次数（达阈值才撤销裁剪）
 static int g_crop_hit;                   // 连续读到一致的新黑边次数（达阈值才采纳/开启）
 static int g_crop_next_top, g_crop_next_bottom;  // 候选新黑边值
+// [custom11] 当前 buffer 的 acquire fence。apply() 在检测前设置，detect_black_bars 内部
+// 读像素前等待它 signal —— 否则 GPU 尚未提交完就 mmap/lock，读到的是旧数据/全黑帧，
+// 这正是"时好时坏、有时一次都读不到"的根因。apply 在 g_lock 下单线程执行，此变量安全。
+static int g_crop_fence = -1;
+// [custom11] 诊断：最近一次三条读回路径各自的原始扫描 (t,b)，-1 表示未走到。
+static int g_crop_raw_t = -1, g_crop_raw_b = -1;
+static int g_crop_fence_waited = 0;
 
 // 保险开关：该文件存在即禁用裁剪（无需重装 APK 即可回退到官方行为）。
 #define CROP_DISABLE_FILE "/data/local/tmp/idroid_no_crop"
@@ -1028,9 +1035,11 @@ static void crop_write_status(const char* stage, uint32_t w, uint32_t h,
   FILE* f = fopen(path, "w");
   if (f) {
     fprintf(f, "stage=%s buf=%ux%u transform=%d detected=%d top=%d bottom=%d "
-               "valid=%d crop_top=%d crop_bottom=%d via=%s\n",
+               "valid=%d crop_top=%d crop_bottom=%d via=%s "
+               "fence=%d waited=%d raw_t=%d raw_b=%d\n",
             stage, w, h, g_transform, detected, top, bottom,
-            g_crop_valid, g_crop_top, g_crop_bottom, via ? via : "-");
+            g_crop_valid, g_crop_top, g_crop_bottom, via ? via : "-",
+            g_crop_fence, g_crop_fence_waited, g_crop_raw_t, g_crop_raw_b);
     fclose(f);
   }
 }
@@ -1054,15 +1063,30 @@ static int crop_read_force(int* top, int* bottom) {
   return 1;
 }
 
+// [custom11] 等待 buffer 的 acquire fence signal，确保 GPU 已把这一帧写进 buffer。
+// 不等就 mmap/lock，读到的常常是"上一帧/全黑/未初始化"数据 —— 检测时好时坏的确定性根因。
+// 用短超时（默认 20ms），避免异常 fence 卡住显示线程导致掉帧。
+static void crop_wait_fence(void) {
+  g_crop_fence_waited = 0;
+  int fd = g_crop_fence;
+  if (fd < 0) return;
+  struct pollfd pfd = {fd, POLLIN, 0};
+  int r;
+  do { r = poll(&pfd, 1, 20); } while (r < 0 && errno == EINTR);
+  g_crop_fence_waited = (r > 0);
+  LOGI("crop-diag: fence=%d poll=%d waited=%d", fd, r, g_crop_fence_waited);
+}
+
 // [custom10] 三态检测结果：
 //   1 = 可信黑边（写出 *top/*bottom）
 //   0 = 明确无黑边（干净内容顶到底，可安全撤销）
 //  -1 = 不确定（GPU 未提交/全黑过场/格式不支持 → 保持现状，绝不撤销）
 // 聚合原则：任一条路径读到黑边即返回 1；否则只要有一条明确 CLEAN 就返回 0；
 // 全部 DIRTY/失败才返回 -1。这样偶发的"全黑帧"不会再把已开启的裁剪撤销掉。
-static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
-                             int* top, int* bottom) {
+static int detect_black_bars_once(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
+                                  int* top, int* bottom) {
   *top = *bottom = 0;
+  crop_wait_fence();  // [custom11] 关键：先等 GPU 提交完再读像素
   if (!buffer || width < 32 || height < 64) {
     LOGI("crop-diag: bad args buf=%p %ux%u", buffer, width, height);
     return -1;
@@ -1090,6 +1114,7 @@ static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t h
   if (dm) {
     const size_t dm_stride = (size_t)desc.stride * bpp;
     int r = crop_sample_bars(dm, dm_stride, width, height, bpp, top, bottom);
+    g_crop_raw_t = *top; g_crop_raw_b = *bottom;  // [custom11] 诊断：dmabuf 路径结果
     munmap(dm, dm_len);
     if (r == CROP_SAMPLE_BARS) {
       LOGI("crop: DETECTED %ux%u top=%d bottom=%d (dmabuf)", width, height, *top, *bottom);
@@ -1120,6 +1145,34 @@ static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t h
     return 1;
   }
   if (cr == CROP_SAMPLE_CLEAN) saw_clean = 1;
+  return saw_clean ? 0 : -1;
+}
+
+// [custom11] 一个检测点内连续尝试 3 次：单次读回常撞上 GPU 未提交/转场帧，
+// 3 次里只要有一次读到可信黑边就采纳 —— 用冗余换稳定，不再依赖"运气"。
+// 优先级：BARS(1) > CLEAN(0) > DIRTY(-1)。只要任一次是 BARS 就立即返回。
+static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t height,
+                             int* top, int* bottom) {
+  g_crop_raw_t = g_crop_raw_b = -1;
+  int saw_clean = 0;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    int t = 0, b = 0;
+    int r = detect_black_bars_once(buffer, width, height, &t, &b);
+    if (r == CROP_SAMPLE_BARS) {
+      *top = t; *bottom = b;
+      g_crop_raw_t = t; g_crop_raw_b = b;
+      LOGI("crop: DETECTED on attempt %d top=%d bottom=%d", attempt, t, b);
+      return 1;
+    }
+    if (r == CROP_SAMPLE_CLEAN) saw_clean = 1;
+    // [custom11] 诊断：记录每次尝试的原始读数（raw_t/raw_b 取最后一次）
+    g_crop_raw_t = t; g_crop_raw_b = b;
+    if (attempt < 2) {
+      struct timespec ts = {0, 4 * 1000 * 1000};  // 4ms 让出，等 GPU 提交
+      nanosleep(&ts, NULL);
+    }
+  }
+  LOGI("crop: 3 attempts done saw_clean=%d (no bars)", saw_clean);
   return saw_clean ? 0 : -1;
 }
 
@@ -1171,6 +1224,7 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
     int size_changed = (width != g_crop_w || height != g_crop_h);
     int64_t now_ns = mono_ns();
     int ft = 0, fb = 0;
+    g_crop_fence = fence;  // [custom11] 供 detect_black_bars 内等 GPU 提交
     if (access(CROP_DISABLE_FILE, F_OK) == 0) {
       g_crop_valid = 0;
       g_crop_fail = g_crop_hit = 0;
