@@ -414,7 +414,16 @@ final class OrientationLockSync {
         return OrientationLockSyncState.parseReport(new String(buf, 0, total, StandardCharsets.UTF_8));
     }
 
+    // [本地定制 / custom13] 强制锁定竖屏：客体的方向锁/传感器不再把宿主 Activity 带进横屏。
+    // 根因：宿主进旋转态(quarterTurns=3 → transform=7 ROTATE_270)后，
+    //   (a) 状态栏按横屏布局再旋转显示 → 时间/电池水平内缩；
+    //   (b) 第三方 App 的黑边转到 buffer 左右，而裁剪只裁上下 → 永远裁不掉。
+    // 锁竖屏后 Activity 恒 portrait → portraitLocked=true → quarterTurns 恒 0 → transform 恒 IDENTITY，
+    // 状态栏正常、黑边回到上下可被裁剪。要恢复官方方向跟随(方案2)，把此开关改为 false 重新构建即可。
+    private static final boolean FORCE_PORTRAIT = true;
+
     private static int toRequestedOrientation(int mode) {
+        if (FORCE_PORTRAIT) return ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
         switch (mode) {
             case OrientationLockSyncState.MODE_UNLOCKED_OVERRIDE:
                 return ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR;

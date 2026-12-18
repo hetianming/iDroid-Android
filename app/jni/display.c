@@ -1241,7 +1241,13 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
     int64_t now_ns = mono_ns();
     int ft = 0, fb = 0;
     g_crop_fence = fence;  // [custom11] 供 detect_black_bars 内等 GPU 提交
-    if (access(CROP_DISABLE_FILE, F_OK) == 0) {
+    // [custom13 根因修复] 旋转态(transform != IDENTITY, 如 ROTATE_270=7)下：
+    // 黑边随画面转到左右，不再是上下；继续裁 top/bottom 会把画面推歪(状态栏时间/电池内缩)，
+    // 且检测上下只会读到 CLEAN 导致误撤销。旋转态一律禁用裁剪、source 用完整 buffer。
+    if (g_transform != ANATIVEWINDOW_TRANSFORM_IDENTITY) {
+      if (g_crop_valid) { g_crop_valid = 0; g_crop_fail = g_crop_hit = 0; }
+      crop_write_status("rotated-off", width, height, -1, 0, 0, "rotated");
+    } else if (access(CROP_DISABLE_FILE, F_OK) == 0) {
       g_crop_valid = 0;
       g_crop_fail = g_crop_hit = 0;
       crop_write_status("disabled", width, height, 0, 0, 0, "kill-switch");
@@ -1319,9 +1325,10 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
       crop_write_status("periodic", width, height, detected, ct, cb, "auto");
     }
 
-    // 只从 source 矩形裁掉上下黑边；dest 保持不变 -> 内容铺满宿主屏，分辨率数值不变。
-    ARect source = {0, g_crop_valid ? g_crop_top : 0, (int32_t)width,
-                    (int32_t)height - (g_crop_valid ? g_crop_bottom : 0)};
+    // [custom13] 只在竖屏(IDENTITY)且裁剪有效时裁掉上下黑边；旋转态绝不裁，避免推歪画面/状态栏。
+    int do_crop = g_crop_valid && (g_transform == ANATIVEWINDOW_TRANSFORM_IDENTITY);
+    ARect source = {0, do_crop ? g_crop_top : 0, (int32_t)width,
+                    (int32_t)height - (do_crop ? g_crop_bottom : 0)};
     ARect dest = {g_left, g_top, g_left + g_width, g_top + g_height};
     if (g_width > 0 && g_height > 0)
       ASurfaceTransaction_setGeometry(t, g_layer->control, &source, &dest, g_transform);
@@ -1786,9 +1793,10 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setPanel(JNIEnv* env, j
   if (g_layer) {
     ASurfaceTransaction* t = ASurfaceTransaction_create();
     if (g_on_screen && g_width > 0 && g_height > 0) {
-      // [黑边裁剪 / custom] 与 apply() 共用缓存的黑边值；旋转时 g_crop_valid 应为 0。
-      ARect source = {0, g_crop_valid ? g_crop_top : 0, (int32_t)g_frame_width,
-                      (int32_t)g_frame_height - (g_crop_valid ? g_crop_bottom : 0)};
+      // [custom13] 与 apply() 一致：仅竖屏且裁剪有效才裁；旋转态 source 用完整 buffer。
+      int do_crop = g_crop_valid && (g_transform == ANATIVEWINDOW_TRANSFORM_IDENTITY);
+      ARect source = {0, do_crop ? g_crop_top : 0, (int32_t)g_frame_width,
+                      (int32_t)g_frame_height - (do_crop ? g_crop_bottom : 0)};
       ARect dest = {g_left, g_top, g_left + g_width, g_top + g_height};
       ASurfaceTransaction_setGeometry(t, g_layer->control, &source, &dest, g_transform);
     }
