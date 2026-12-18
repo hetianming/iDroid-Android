@@ -55,9 +55,8 @@ final class GuestFiles {
         shallowFramebuffer(root);
         timeZone(root, device);
         registry(c, root);
-        // [本地定制] 模拟机型：在 launchd 之前写 identity 文件的 machine=，并按需清 MobileGestalt 缓存。
-        // 必须在 registry() 之后——fwprep 刷新 registry 时会对手机删掉 identity 文件。
-        DeviceModelSpoof.apply(c, root, device);
+        // [custom17 / 机型模拟] 机型改由 IpaBox 定制内核的 --device-model 参数在内核层统一覆写
+        // （见 Kernel.java），不再在 Java 层改 identity/registry.bin，避免与内核覆写冲突。
         if (enableCamera) camera(c, root);
         File downloads = SileoDownload.dir(root.getParentFile());
         try {

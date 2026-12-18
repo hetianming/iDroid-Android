@@ -13,7 +13,7 @@
 #   ANDROID_HOME       Android SDK 路径，默认 $HOME/android-sdk
 #   RELEASE_KEYSTORE   签名密钥库路径（必需，见下方说明）
 #   RELEASE_KEYSTORE_PASS  密钥库/密钥密码（必需）
-#   OUT_APK            产物路径，默认 releases/iDroid-0.9-86-bt-custom16.apk
+#   OUT_APK            产物路径，默认 releases/iDroid-0.9-86-bt-custom17.apk
 # 生成自己的签名密钥（示例）：
 #   keytool -genkeypair -v -keystore release.keystore -alias idroid \
 #     -keyalg RSA -keysize 2048 -validity 10000
@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom16.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom17.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 1117 --version-name 0.10-140-gd3be70f-custom16 \
+  --version-code 1118 --version-name 0.10-140-gd3be70f-custom17 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
@@ -120,6 +120,20 @@ if [ -f "$ROOT_DIR/app/prebuilt/NoNavBar.apk" ]; then
 else
   echo "  警告：未找到 app/prebuilt/NoNavBar.apk，跳过模块集成"
 fi
+# [custom17 / 机型模拟] 用 IpaBox(wkbin/IpaBox v0.20.0) 的定制内核替换官方 libikernel.so。
+# 该内核与官方同源（33 个启动参数、identity/registry 路径、cpufamily 机制完全一致），
+# 唯一多出 --device-model 启动参数，可在内核层统一覆写机型(sysctl+设备树+cpufamily)+刷 MobileGestalt，
+# 这是官方内核做不到、纯 Java 改文件也无法可靠改“关于本机型号名称”的关键能力。
+# IpaBox 内核是 release stripped 版(2MB)，我们的是带符号版(17MB)，功能等价。
+if [ -f "$ROOT_DIR/app/prebuilt/libikernel-ipabox.so" ]; then
+  echo "[6f/7] 注入 IpaBox 定制内核(支持 --device-model)替换官方 libikernel.so"
+  cp "$ROOT_DIR/app/prebuilt/libikernel-ipabox.so" "$O/extract/lib/arm64-v8a/libikernel.so"
+  chmod 644 "$O/extract/lib/arm64-v8a/libikernel.so"
+  echo "  ipabox ikernel md5: $(md5sum "$O/extract/lib/arm64-v8a/libikernel.so" | cut -d' ' -f1)"
+else
+  echo "  警告：未找到 app/prebuilt/libikernel-ipabox.so，沿用官方内核(机型模拟将只改 sysctl)"
+fi
+
 (cd "$O/extract" && zip -q -r ../base.apk lib assets)
 
 echo "[6b/7] zipalign -p 4（resources.arsc 保持 Stored + 对齐）"

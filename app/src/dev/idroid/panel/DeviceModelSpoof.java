@@ -39,24 +39,25 @@ final class DeviceModelSpoof {
     // 否则 identity::phone() 会变成 false，进而改变面板/动作/传感器行为，破坏手机客体。
     static final Pattern VALID = Pattern.compile("iPhone\\d+,\\d+");
     private static final int MAX_LEN = 31;  // identity.cpp: char machine[32]
+    /** 默认机型标识符（客体不伪装时的 hw.machine）。Kernel 用它判断是否需要传 --device-model。 */
+    static final String DEFAULT_MODEL_ID = "iPhone14,7";
     // registry.bin 里默认机型的明文形式；目标机型必须与之等长才能原地替换而不破坏 OSSerializeBinary。
-    private static final byte[] DEFAULT_MODEL = "iPhone14,7".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] DEFAULT_MODEL = DEFAULT_MODEL_ID.getBytes(StandardCharsets.US_ASCII);
 
-    /** 预设机型：显示名 + 写入 hw.machine 的标识符（Apple 公开的机型标识符）。 */
+    /**
+     * 预设机型：显示名 + 机型标识符。映射对照 IpaBox(wkbin/IpaBox) v0.20.0 的
+     * ContainerSettings.deviceModelDisplayName——Apple 的型号标识符与营销名并非同一数字
+     * （如 iPhone16,2 其实是 iPhone 15 Pro Max，不是 iPhone 16）。全部为 10 字节，
+     * 与默认 iPhone14,7 等长，保证 registry.bin 明文等长替换安全。
+     */
     static final String[][] PRESETS = {
-            {"iPhone 15", "iPhone15,4"},
-            {"iPhone 15 Plus", "iPhone15,5"},
-            {"iPhone 15 Pro", "iPhone15,2"},
-            {"iPhone 15 Pro Max", "iPhone15,3"},
-            {"iPhone 16", "iPhone17,3"},
-            {"iPhone 16 Plus", "iPhone17,4"},
+            {"iPhone 14 Pro", "iPhone15,2"},
+            {"iPhone 14 Pro Max", "iPhone15,3"},
+            {"iPhone 15 Pro", "iPhone16,1"},
+            {"iPhone 15 Pro Max", "iPhone16,2"},
             {"iPhone 16 Pro", "iPhone17,1"},
             {"iPhone 16 Pro Max", "iPhone17,2"},
-            {"iPhone 16e", "iPhone17,5"},
-            {"iPhone 17", "iPhone18,3"},
-            {"iPhone 17 Pro", "iPhone18,1"},
             {"iPhone 17 Pro Max", "iPhone18,2"},
-            {"iPhone Air", "iPhone18,4"},
     };
 
     private DeviceModelSpoof() { }

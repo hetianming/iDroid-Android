@@ -264,6 +264,17 @@ final class Kernel {
             cmd.add("--serial");
             cmd.add(customSerial);
         }
+        // [custom17 / 机型模拟] 照 IpaBox v0.20.0：非默认机型时把机型传给定制内核，
+        // 由内核层统一覆写机型(sysctl hw.machine/hw.model + 设备树 model + cpufamily)并刷新
+        // MobileGestalt——这是“关于本机型号名称”真正生效的关键，纯 Java 改文件做不到。
+        // 定制内核来自 app/prebuilt/libikernel-ipabox.so（见 build.sh）。
+        String spoofModel = DeviceModelSpoof.get(c);
+        if (!safe && device == Device.PHONE && spoofModel != null
+                && !DeviceModelSpoof.DEFAULT_MODEL_ID.equals(spoofModel)
+                && !extra.contains("--device-model")) {
+            cmd.add("--device-model");
+            cmd.add(spoofModel);
+        }
         int beforeExtra = cmd.size();
         cmd.addAll(extra);
         boolean requestsGpu = BootStats.requestsGpu(cmd);
