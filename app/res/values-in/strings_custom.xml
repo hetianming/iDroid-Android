@@ -14,7 +14,7 @@
     <string name="custom_enter_desktop">▶  Masuk ke Layar Utama</string>
     <string name="custom_launch_ios_system">▶  Mulai sistem iOS</string>
     <string name="custom_launch_system">▶  Mulai sistem</string>
-    <string name="custom_g_tip">Semua gestur native iOS berfungsi normal seperti di iPhone asli — geser ke bawah dari atas untuk Pusat Notifikasi/Pusat Kontrol, geser ke atas dari bawah untuk Home — tanpa lagi salah menyentuh navigation bar atau status bar Android.\n\nPerlu modul NoNavBar bawaan: aktifkan di LSPosed (centang cakupan System UI) lalu mulai ulang. APK modul terinstal otomatis saat aplikasi diperbarui atau dimulai.</string>
+    <string name="custom_g_tip">Semua gestur native iOS berfungsi normal seperti di iPhone asli — geser ke bawah dari atas untuk Pusat Notifikasi/Pusat Kontrol, geser ke atas dari bawah untuk Home — tanpa lagi salah menyentuh navigation bar atau status bar Android.\n\nPerlu modul NoNavBar bawaan: aktifkan di LSPosed (centang cakupan System UI) lalu mulai ulang. APK modul terinstal otomatis saat update/start, TAPI HANYA jika iDroid diberi ROOT (Magisk / KernelSU / APatch). Jika tidak terinstal, beri ROOT lalu buka ulang aplikasi.</string>
     <string name="custom_g_group_top">Bagian atas layar</string>
     <string name="custom_g_group_bottom">Tekan lama tepi layar untuk kembali ke halaman utama aplikasi/sistem Android</string>
     <string name="custom_g_group_other">Lainnya</string>
