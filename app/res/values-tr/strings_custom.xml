@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  Sistemi başlat</string>
     <string name="custom_g_tip">Tüm yerel iOS hareketleri gerçek iPhone\'daki gibi normal çalışır — üstten aşağı kaydırınca Bildirim Merkezi/Kontrol Merkezi, alttan yukarı kaydırınca Ana Ekran — Android gezinme çubuğuna veya durum çubuğuna yanlışlıkla dokunma endişesi kalmaz.\n\nYerleşik NoNavBar modülü gerekir: LSPosed\'da etkinleştirin (System UI kapsamını işaretleyin) ve yeniden başlatın. Modül APK\'sı güncelleme veya başlangıçta otomatik kurulur, ANCAK iDroid\'e ROOT izni (Magisk / KernelSU / APatch) verilmiş olmalıdır. Kurulmazsa ROOT izni verip uygulamayı yeniden açın.</string>
     <string name="custom_g_group_top">Ekranın üstü</string>
-    <string name="custom_g_group_bottom">Sol, sağ veya alt kenarı basılı tutarak uygulama ana sayfasına dönün</string>
+    <string name="custom_g_group_bottom">Sol veya sağ kenarı basılı tutarak uygulama ana sayfasına dönün</string>
     <string name="custom_g_group_other">Diğer</string>
     <string name="custom_g_top_left_down">Soldan yukarıdan aşağı kaydır</string>
     <string name="custom_g_top_left_down_detail">Bildirim Merkezi\'ni aç</string>
     <string name="custom_g_top_right_down">Sağdan yukarıdan aşağı kaydır</string>
     <string name="custom_g_top_right_down_detail">Kontrol Merkezi\'ni aç (ses / parlaklık / el feneri)</string>
-    <string name="custom_g_edge_down">Sol / sağ / alt kenarı basılı tutun</string>
-    <string name="custom_g_edge_down_detail">iOS ekranındayken sol kenarı, sağ kenarı veya alt kenarı 1,2 saniye basılı tutarak uygulama ana sayfasına dönün (üç kenarda da yaklaşık 40dp genişliğinde algılama alanı vardır, basması kolaydır; üst kenar bildirim çekmeyi önlemek için hariçtir). Kısa dokunma normal şekilde iOS\'e iletilir, tuş yutulmaz. Yatay ekranda (uzanarak kullanım gibi sensörün yatay algılaması) kenar basılı tutma çalışmaz - iOS alt çubuğunu (Home Bar) kullanın.</string>
+    <string name="custom_g_edge_down">Sol / sağ kenarı basılı tutun</string>
+    <string name="custom_g_edge_down_detail">iOS ekranındayken sol kenarı veya sağ kenarı 1,2 saniye basılı tutarak uygulama ana sayfasına dönün (her iki yanda da yaklaşık 40dp genişliğinde algılama alanı vardır, basması kolaydır; alt kenar iOS\'in kendi yukarı kaydırma Ana Ekran hareketi için, üst kenar ise bildirim çekmeyi önlemek için kullanılmaz). Kısa dokunma normal şekilde iOS\'e iletilir, tuş yutulmaz. Yatay ekranda (uzanarak kullanım gibi sensörün yatay algılaması) kenar basılı tutma çalışmaz - iOS alt çubuğunu (Home Bar) kullanın.</string>
     <string name="custom_g_edge_up">Alt kenardan yukarı kaydır</string>
     <string name="custom_g_edge_up_detail">iOS Ana Ekranına dön (Home)</string>
     <string name="custom_g_edge_double">Kenara iki kez dokun</string>
@@ -181,4 +181,14 @@ IPA kuyruğa eklenir ve iDroid başladığında otomatik yüklenir.</string>
     <string name="custom_store_dl_section_done">Tamamlandı</string>
     <string name="custom_store_dl_cancel">İptal</string>
     <string name="custom_store_dl_retry">Tekrar dene</string>
+    <!-- [custom] cihaz modeli taklidi -->
+    <string name="custom_model_title">Cihaz modelini taklit et</string>
+    <string name="custom_model_off">Varsayılan (iPhone 14)</string>
+    <string name="custom_model_detail">Konuk model tanıtıcısını seçilen iPhone modeli olarak gösterir. Uygulamalar ve "Bu iPhone Hakkında" buna göre görünür. Konuk bir kez yeniden başladığında uygulanır. Yalnızca bildirilen model adını değiştirir; ürün yazılımı ve özellikler aynı kalır.</string>
+    <string name="custom_model_pick">Model seçin</string>
+    <string name="custom_model_custom">Özel tanıtıcı…</string>
+    <string name="custom_model_custom_hint">iPhone16,2</string>
+    <string name="custom_model_custom_detail">Bir Apple model tanıtıcısı girin, örn. iPhone16,2. iPhone ile başlamalıdır. Yanlış değerler sorun yaratabilir.</string>
+    <string name="custom_model_invalid">Tanıtıcı geçersiz — iPhone16,2 biçiminde olmalı</string>
+    <string name="custom_model_saved">Kaydedildi — sonraki başlatmada uygulanır</string>
 </resources>

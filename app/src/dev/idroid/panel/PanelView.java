@@ -2149,19 +2149,19 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
     }
 
-    static final int EDGE_NONE = 0, EDGE_LEFT = 1, EDGE_RIGHT = 2, EDGE_BOTTOM = 3;
+    static final int EDGE_NONE = 0, EDGE_LEFT = 1, EDGE_RIGHT = 2;
 
     // ---- Custom edge gestures: long-press returns to the app's home screen ----
-    // A finger on either edge is held back from iOS until we know what it is: holding it still
-    // for EDGE_LOCK_MS leaves iOS and returns to the app's home screen (Android side). A swipe
-    // or a quick tap is an ordinary touch, replayed to iOS. Both edges are excluded from the
-    // system gesture (updateGestureExclusion) so these reach this view.
+    // A finger on either side edge is held back from iOS until we know what it is: holding it
+    // still for EDGE_LOCK_MS leaves iOS and returns to the app's home screen (Android side). A
+    // swipe or a quick tap is an ordinary touch, replayed to iOS. Both side edges are excluded
+    // from the system gesture (updateGestureExclusion) so these reach this view.
     private static final long EDGE_LOCK_MS = 1200;
-    // [本地定制] 边缘手势锁定区宽度。原 14dp 太窄，手指必须精确贴边才触发；按用户标注的红框
-    // 扩大为左/右/下三边各 40dp（约屏宽 10%），更容易按到。顶部不设（避免下拉通知栏误触）。
-    // 注意：宽区会覆盖键盘最边缘一列，但短按(<300ms)会在 EDGE_TAP_MAX_MS 内正常回放给 iOS，
-    // 不会吞键；只有"按住不动 1.2 秒"才返回首页。
-    private static final float EDGE_LOCK_WIDTH_DP = 40f, EDGE_LOCK_BOTTOM_DP = 40f, EDGE_LOCK_MOVE_DP = 12f;
+    // [本地定制] 边缘手势锁定区宽度：仅左/右两边各 40dp（约屏宽 10%），更容易按到。
+    // 顶部和底部都不设——底部是 iOS 从上滑回主屏/多任务的核心手势区，绝不能被长按手势占用，
+    // 顶部避免下拉通知栏误触。短按(<300ms)会在 EDGE_TAP_MAX_MS 内正常回放给 iOS，不会吞键；
+    // 只有"按住不动 1.2 秒"才返回首页。
+    private static final float EDGE_LOCK_WIDTH_DP = 40f, EDGE_LOCK_MOVE_DP = 12f;
     private static final long EDGE_TAP_MAX_MS = 300;
     private static final float EDGE_SWIPE_SLOP_DP = 14f;
     private int edgeLockSide = EDGE_NONE;
@@ -2185,20 +2185,17 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** Kept for MainActivity's lock/unlock call: the panel already fills the screen, no inset. */
     void setLockBottomInset(int px) { }
 
-    /** Arm a candidate for a lone finger on the left/right/bottom edge; iOS does not see it yet. */
+    /** Arm a candidate for a lone finger on the left/right side edge; iOS does not see it yet. */
     private boolean armEdgeLock(MotionEvent e) {
         if (edgeBackAction == null || mac || watch || zoomButton != null) return false;
         if (e.getPointerCount() != 1) return false;
         float x = e.getX(0), y = e.getY(0);
-        float density = getResources().getDisplayMetrics().density;
-        float strip = EDGE_LOCK_WIDTH_DP * density;
-        float bottomStrip = EDGE_LOCK_BOTTOM_DP * density;
+        float strip = EDGE_LOCK_WIDTH_DP * getResources().getDisplayMetrics().density;
         boolean left = x >= 0 && x <= strip;
         boolean right = x >= getWidth() - strip && x <= getWidth();
-        boolean bottom = y >= getHeight() - bottomStrip && y <= getHeight();
-        if (!left && !right && !bottom) return false;
-        // 底部优先：角落同时落入左右和底部时按底部处理（三者动作相同，仅便于日志）。
-        edgeLockSide = bottom ? EDGE_BOTTOM : (left ? EDGE_LEFT : EDGE_RIGHT);
+        // 只认左/右两侧边缘。底部是 iOS 上滑回主屏/多任务的核心手势区，不占用。
+        if (!left && !right) return false;
+        edgeLockSide = left ? EDGE_LEFT : EDGE_RIGHT;
         edgeLockArmed = true;
         edgeLockPointer = e.getPointerId(0);
         edgeLockX = x;

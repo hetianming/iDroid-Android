@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  启动系统</string>
     <string name="custom_g_tip">完全正常使用原生 iOS 全部手势——顶部下拉通知中心/控制中心、底部上滑回主屏等，再也不用担心误触安卓导航栏和状态栏。\n\n前提：在 LSPosed 中激活 NoNavBar 模块（勾选「系统界面」作用域后重启手机）。模块 APK 已内置本软件，更新或启动时会自动安装——前提是已给本软件授予 ROOT 权限（Magisk / KernelSU / APatch）。若没装上，请先授权 ROOT 再重开本软件。</string>
     <string name="custom_g_group_top">屏幕上方</string>
-    <string name="custom_g_group_bottom">长按左/右/底部边缘返回软件首页</string>
+    <string name="custom_g_group_bottom">长按左/右边缘返回软件首页</string>
     <string name="custom_g_group_other">其他</string>
     <string name="custom_g_top_left_down">左上角下滑</string>
     <string name="custom_g_top_left_down_detail">展开通知中心</string>
     <string name="custom_g_top_right_down">右上角下滑</string>
     <string name="custom_g_top_right_down_detail">展开控制中心（音量 / 亮度 / 手电筒）</string>
-    <string name="custom_g_edge_down">长按左/右/底部边缘</string>
-    <string name="custom_g_edge_down_detail">在 iOS 界面长按左边缘、右边缘或底部边缘 1.2 秒即可返回软件首页（三边约 40dp 宽的感应区更容易按到；顶部边缘不响应，避免下拉通知栏）。短按仍正常传给 iOS，不会误吞按键。手机横屏状态（如躺着玩、传感器判定横屏）下长按边缘无效，请按 iOS 底部横条返回。</string>
+    <string name="custom_g_edge_down">长按左/右边缘</string>
+    <string name="custom_g_edge_down_detail">在 iOS 界面长按左边缘或右边缘 1.2 秒即可返回软件首页（左右两边各约 40dp 宽的感应区，更容易按到）。底部边缘留给 iOS 原生的上滑回主屏手势，不响应；顶部边缘也不响应，避免下拉通知栏。短按仍正常传给 iOS，不会误吞按键。手机横屏状态（如躺着玩、传感器判定横屏）下长按边缘无效，请按 iOS 底部横条返回。</string>
     <string name="custom_g_edge_up">底部边缘上滑</string>
     <string name="custom_g_edge_up_detail">回到 iOS 主屏（Home）</string>
     <string name="custom_g_edge_double">边缘双击</string>
@@ -187,4 +187,14 @@ IPA 会先加入安装队列，启动 iDroid 后自动安装。</string>
     <string name="custom_store_dl_section_done">已完成</string>
     <string name="custom_store_dl_cancel">取消</string>
     <string name="custom_store_dl_retry">重试</string>
+    <!-- [custom] 模拟机型 -->
+    <string name="custom_model_title">模拟机型信息</string>
+    <string name="custom_model_off">默认（iPhone 14）</string>
+    <string name="custom_model_detail">把客体机型标识符伪装成所选 iPhone 型号，App 与「关于本机」会按此显示。下次启动客体后生效。仅改变上报的机型名称，固件与功能不变。</string>
+    <string name="custom_model_pick">选择机型</string>
+    <string name="custom_model_custom">自定义标识符…</string>
+    <string name="custom_model_custom_hint">iPhone16,2</string>
+    <string name="custom_model_custom_detail">输入 Apple 机型标识符，如 iPhone16,2，必须以 iPhone 开头。填错可能导致异常。</string>
+    <string name="custom_model_invalid">标识符无效——应形如 iPhone16,2</string>
+    <string name="custom_model_saved">已保存——下次启动按新机型生效</string>
 </resources>

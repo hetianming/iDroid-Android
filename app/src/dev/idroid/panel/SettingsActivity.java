@@ -798,6 +798,9 @@ public final class SettingsActivity extends Activity {
         indexSetting(R.string.settings_serial,
                 "serial number device id 序列号 设备标识", Page.DEVICE,
                 R.drawable.ic_ui_home_device, grey);
+        if (phone) indexSetting(R.string.custom_model_title,
+                "device model spoof iphone 15 16 17 模拟机型 机型 伪装", Page.DEVICE,
+                R.drawable.ic_ui_home_device, grey);
         indexSetting(R.string.settings_download_connections,
                 "download connection firmware parallel 下载 连接数 固件 并行", Page.DEVICE,
                 R.drawable.ic_ui_home_device, grey);
@@ -1281,6 +1284,12 @@ public final class SettingsActivity extends Activity {
                 ? customSerial
                 : getString(R.string.settings_serial_default, Kernel.defaultSerial(this));
         row(g, getString(R.string.settings_serial), serialDetail, v -> editSerial());
+        // [本地定制] 模拟机型信息：把 hw.machine 伪装成所选 iPhone 机型（下次启动生效）。
+        String spoofModel = DeviceModelSpoof.get(this);
+        String modelDetail = spoofModel == null
+                ? getString(R.string.custom_model_off)
+                : DeviceModelSpoof.label(spoofModel);
+        row(g, getString(R.string.custom_model_title), modelDetail, v -> editDeviceModel());
         ui.row(g, getString(R.string.settings_download_connections),
                 FirmwareConnectionChooser.label(this, FirmwareConnectionChooser.get(this)),
                 R.string.settings_download_connections_help,
@@ -2060,6 +2069,74 @@ public final class SettingsActivity extends Activity {
                     }, "restart guest").start();
                 })
                 .show());
+    }
+
+    /** [本地定制] 选择/自定义要伪装的 iPhone 机型，写入 identity 文件，下次启动客体生效。 */
+    private void editDeviceModel() {
+        java.util.List<CharSequence> items = new java.util.ArrayList<>();
+        final java.util.List<String> values = new java.util.ArrayList<>();
+        items.add(getString(R.string.custom_model_off)); values.add(null);
+        for (String[] p : DeviceModelSpoof.PRESETS) { items.add(p[0]); values.add(p[1]); }
+        items.add(getString(R.string.custom_model_custom)); values.add("");  // "" = 自定义输入
+        Dialogs.builder(this)
+                .setTitle(R.string.custom_model_pick)
+                .setMessage(R.string.custom_model_detail)
+                .setItems(items.toArray(new CharSequence[0]), (dialog, which) -> {
+                    String chosen = values.get(which);
+                    if (chosen == null || !chosen.isEmpty()) {
+                        DeviceModelSpoof.set(this, chosen);
+                        render();
+                        android.widget.Toast.makeText(this, R.string.custom_model_saved,
+                                android.widget.Toast.LENGTH_LONG).show();
+                    } else {
+                        askCustomDeviceModel();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** [本地定制] 手动输入机型标识符。 */
+    private void askCustomDeviceModel() {
+        android.widget.EditText edit = new android.widget.EditText(this);
+        edit.setSingleLine(true);
+        edit.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        edit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        edit.setHint(R.string.custom_model_custom_hint);
+        String cur = DeviceModelSpoof.get(this);
+        if (cur != null) edit.setText(cur);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(20);
+        box.setPadding(pad, dp(8), pad, 0);
+        TextView hint = new TextView(this);
+        hint.setText(R.string.custom_model_custom_detail);
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        hint.setTextColor(GREY);
+        box.addView(hint);
+        box.addView(edit, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        Dialogs.Modal dialog = Dialogs.builder(this)
+                .setTitle(R.string.custom_model_custom)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String raw = edit.getText().toString().trim();
+                    if (!DeviceModelSpoof.valid(raw)) {
+                        edit.setError(getString(R.string.custom_model_invalid));
+                        return;
+                    }
+                    DeviceModelSpoof.set(this, raw);
+                    dialog.dismiss();
+                    render();
+                    android.widget.Toast.makeText(this, R.string.custom_model_saved,
+                            android.widget.Toast.LENGTH_LONG).show();
+                }));
+        dialog.show();
     }
 
     /**

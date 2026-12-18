@@ -55,6 +55,9 @@ final class GuestFiles {
         shallowFramebuffer(root);
         timeZone(root, device);
         registry(c, root);
+        // [本地定制] 模拟机型：在 launchd 之前写 identity 文件的 machine=，并按需清 MobileGestalt 缓存。
+        // 必须在 registry() 之后——fwprep 刷新 registry 时会对手机删掉 identity 文件。
+        DeviceModelSpoof.apply(c, root, device);
         if (enableCamera) camera(c, root);
         File downloads = SileoDownload.dir(root.getParentFile());
         try {

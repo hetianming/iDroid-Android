@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  Start system</string>
     <string name="custom_g_tip">All native iOS gestures work exactly as on a real iPhone — pull down from the top for Notification Center / Control Center, swipe up from the bottom for Home — with no more mis-touches of Android\'s navigation bar or status bar.\n\nRequires the bundled NoNavBar module: enable it in LSPosed (check the System UI scope) and reboot. The module APK is installed automatically on app update or startup, BUT ONLY if iDroid is granted ROOT (Magisk / KernelSU / APatch). If it is not installed, grant iDroid ROOT and reopen the app.</string>
     <string name="custom_g_group_top">Top of screen</string>
-    <string name="custom_g_group_bottom">Long-press the left, right or bottom edge to return to the app home</string>
+    <string name="custom_g_group_bottom">Long-press the left or right edge to return to the app home</string>
     <string name="custom_g_group_other">More</string>
     <string name="custom_g_top_left_down">Swipe down from top-left</string>
     <string name="custom_g_top_left_down_detail">Open Notification Center</string>
     <string name="custom_g_top_right_down">Swipe down from top-right</string>
     <string name="custom_g_top_right_down_detail">Open Control Center (volume / brightness / flashlight)</string>
-    <string name="custom_g_edge_down">Long-press the left / right / bottom edge</string>
-    <string name="custom_g_edge_down_detail">In the iOS screen, long-press the left edge, right edge or bottom edge for 1.2s to return to the app home (a wider ~40dp zone is active; the top edge is not, to avoid pulling down notifications). A short tap is passed through to iOS as a normal touch. When the phone is in landscape (e.g. lying down, sensor reports landscape), edge long-press does not work - use the iOS bottom Home Bar instead.</string>
+    <string name="custom_g_edge_down">Long-press the left / right edge</string>
+    <string name="custom_g_edge_down_detail">In the iOS screen, long-press the left edge or right edge for 1.2s to return to the app home (a wider ~40dp zone on each side). The bottom edge is reserved for iOS\'s own swipe-up Home gesture and is not used; the top edge is not used either, to avoid pulling down notifications. A short tap is passed through to iOS as a normal touch. When the phone is in landscape (e.g. lying down, sensor reports landscape), edge long-press does not work - use the iOS bottom Home Bar instead.</string>
     <string name="custom_g_edge_up">Swipe up from bottom edge</string>
     <string name="custom_g_edge_up_detail">Back to the iOS Home Screen (Home)</string>
     <string name="custom_g_edge_double">Double-tap edge</string>
@@ -187,4 +187,14 @@ The IPA is queued and installs automatically after iDroid starts.</string>
     <string name="custom_store_dl_section_done">Finished</string>
     <string name="custom_store_dl_cancel">Cancel</string>
     <string name="custom_store_dl_retry">Retry</string>
+    <!-- [custom] simulated device model -->
+    <string name="custom_model_title">Simulated device model</string>
+    <string name="custom_model_off">Default (iPhone 14)</string>
+    <string name="custom_model_detail">Shown to apps as the selected iPhone model. Applies after the guest restarts. Only affects the reported model name — firmware and features stay as they are.</string>
+    <string name="custom_model_pick">Choose a model</string>
+    <string name="custom_model_custom">Custom identifier…</string>
+    <string name="custom_model_custom_hint">iPhone16,2</string>
+    <string name="custom_model_custom_detail">Enter an Apple model identifier, e.g. iPhone16,2. Must start with iPhone. Wrong values may cause issues.</string>
+    <string name="custom_model_invalid">Invalid identifier — must look like iPhone16,2</string>
+    <string name="custom_model_saved">Saved — restarts with the new model</string>
 </resources>

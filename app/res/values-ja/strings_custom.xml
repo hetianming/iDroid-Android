@@ -16,14 +16,14 @@
     <string name="custom_launch_system">▶  システムを起動</string>
     <string name="custom_g_tip">iOS のネイティブジェスチャーがすべて正常に動作します — 上部から下へスワイプで通知センター/コントロールセンター、下部から上へスワイプでホームに戻るなど。Android のナビゲーションバーやステータスバーを誤操作する心配はもうありません。\n\n同梱の NoNavBar モジュールが必要です：LSPosed で有効にし（「システム UI」スコープにチェック）再起動してください。モジュール APK はアプリの更新・起動時に自動インストールされますが、iDroid に ROOT 権限（Magisk / KernelSU / APatch）が必要です。インストールされない場合は ROOT を許可してアプリを再起動してください。</string>
     <string name="custom_g_group_top">画面上部</string>
-    <string name="custom_g_group_bottom">左/右/下の縁を長押ししてアプリのホームに戻る</string>
+    <string name="custom_g_group_bottom">左/右の縁を長押ししてアプリのホームに戻る</string>
     <string name="custom_g_group_other">その他</string>
     <string name="custom_g_top_left_down">左上から下にスワイプ</string>
     <string name="custom_g_top_left_down_detail">通知センターを開く</string>
     <string name="custom_g_top_right_down">右上から下にスワイプ</string>
     <string name="custom_g_top_right_down_detail">コントロールセンターを開く（音量 / 明るさ / 懐中電灯）</string>
-    <string name="custom_g_edge_down">左/右/下の縁を長押し</string>
-    <string name="custom_g_edge_down_detail">iOS 画面で左端・右端・下端の縁を 1.2 秒長押しするとアプリのホームに戻ります（3 辺とも約 40dp の広い検知域で押しやすくしました。上端は通知パネルの誤操作を防ぐため対象外）。短押しは通常どおり iOS に渡されるためキーが飲み込まれません。横画面（横になって操作するなどセンサーが横向きと判定）では縁の長押しが効かないため、iOS 下部のホームバーを使ってください。</string>
+    <string name="custom_g_edge_down">左/右の縁を長押し</string>
+    <string name="custom_g_edge_down_detail">iOS 画面で左端・右端の縁を 1.2 秒長押しするとアプリのホームに戻ります（左右とも約 40dp の広い検知域で押しやすくしました。下端は iOS 本来の下からスワイプしてホームに戻るジェスチャーのため、上端は通知パネルの誤操作を防ぐため対象外）。短押しは通常どおり iOS に渡されるためキーが飲み込まれません。横画面（横になって操作するなどセンサーが横向きと判定）では縁の長押しが効かないため、iOS 下部のホームバーを使ってください。</string>
     <string name="custom_g_edge_up">下端縁を上にスワイプ</string>
     <string name="custom_g_edge_up_detail">iOS ホーム画面に戻る（Home）</string>
     <string name="custom_g_edge_double">端縁をダブルタップ</string>
@@ -181,4 +181,14 @@ IPA はキューに追加され、iDroid 起動後に自動でインストール
     <string name="custom_store_dl_section_done">完了</string>
     <string name="custom_store_dl_cancel">キャンセル</string>
     <string name="custom_store_dl_retry">再試行</string>
+    <!-- [custom] 機種の偽装 -->
+    <string name="custom_model_title">偽装する機種</string>
+    <string name="custom_model_off">既定 (iPhone 14)</string>
+    <string name="custom_model_detail">ゲストの機種識別子を選択した iPhone 機種に偽装します。アプリや「この iPhone について」に反映されます。次回ゲスト起動時に適用。機種名のみの変更で、ファームウェアや機能は変わりません。</string>
+    <string name="custom_model_pick">機種を選択</string>
+    <string name="custom_model_custom">カスタム識別子…</string>
+    <string name="custom_model_custom_hint">iPhone16,2</string>
+    <string name="custom_model_custom_detail">Apple の機種識別子を入力してください（例: iPhone16,2）。iPhone で始まる必要があります。誤った値は不具合の原因になります。</string>
+    <string name="custom_model_invalid">識別子が無効です（例: iPhone16,2 の形式）</string>
+    <string name="custom_model_saved">保存しました — 次回起動時に適用されます</string>
 </resources>
