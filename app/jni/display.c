@@ -85,9 +85,12 @@ static int g_size_changed;                     // the frames' size is not the on
 
 // [黑边裁剪 / custom] 在显示层去掉第三方 IPA 上下黑边。
 // 铁律：不碰客体启动参数、不改 buffer 内容、只改 setGeometry 的 source 矩形。
-// 检测本身有抖动（视频画面在动 / GPU 读回偶发失败 / 深色主题误判），所以裁剪开关
-// 用迟滞"粘住"：失败要连续多次才撤销、新值要连续一致才采纳，避免全屏/黑边反复跳。
-// 任何不确定性都退回"不裁剪"（g_crop_valid=0），最差与官方行为一致，绝不会更糟。
+// 迟滞策略（custom7 修正）：开启要快、撤销要慢——非对称迟滞。
+//   开启：检测到可信黑边立即开启裁剪（App 主界面一出现黑边就能铺满，不会糊着黑边）。
+//   撤销：检测失败要连续多次才撤销（视频内容变化/深色画面偶发读不到黑边时不跳回）。
+//   改值：新黑边高度要连续一致才采纳（避免逐帧抖动把裁剪值跳走）。
+// 之前把"开启"也设成连续多次才生效，导致从无黑边的启动图切到有黑边的主界面时裁剪
+// 迟迟开不起来——这正是"前1秒全屏、过后黑边"的根因。任何不确定仍退回不裁剪（安全）。
 static int g_crop_valid;                 // 当前是否采用裁剪
 static int g_crop_top, g_crop_bottom;    // 当前采用的上下黑边像素高度
 static uint32_t g_crop_w, g_crop_h;      // 当前裁剪值对应的 buffer 尺寸
@@ -98,9 +101,9 @@ static int g_crop_next_top, g_crop_next_bottom;  // 候选新黑边值
 
 // 保险开关：该文件存在即禁用裁剪（无需重装 APK 即可回退到官方行为）。
 #define CROP_DISABLE_FILE "/data/local/tmp/idroid_no_crop"
-#define CROP_INTERVAL_NS  1500000000LL  // 每 1.5s 检测一次，避免每帧读回造成卡顿
-#define CROP_FAIL_LIMIT   3             // 连续 3 次检测失败（约 4.5s）才撤销裁剪
-#define CROP_HIT_LIMIT    2             // 连续 2 次读到一致新值才开启/改值
+#define CROP_INTERVAL_NS  600000000LL   // 每 0.6s 检测一次：App 主界面黑边一出现就能快速裁掉
+#define CROP_FAIL_LIMIT   5             // 连续 5 次检测失败（约 3s）才撤销裁剪（撤销要慢、防抖）
+#define CROP_HIT_LIMIT    2             // 改值时：连续 2 次读到一致新值才采纳（开启已改为即检即开）
 #define CROP_SAME_TOL     12            // 黑边高度差 <=12px 视为同一值（容忍逐帧抖动）
 
 // 两次黑边读数是否视为同一值（抗逐帧 ±few px 抖动）。
@@ -1022,11 +1025,10 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
     ASurfaceTransaction_setBufferTransparency(t, g_layer->control, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
     ASurfaceTransaction_setBufferDataSpace(t, g_layer->control, ADATASPACE_SRGB);
 
-    // [黑边裁剪 / custom] 低频检测黑边：尺寸变化或每隔约 1.5 秒才读一次像素，
+    // [黑边裁剪 / custom] 低频检测黑边：尺寸变化或每隔约 0.6 秒才读一次像素，
     // 避免每帧读回造成卡顿。禁用文件存在时一律不裁剪。
-    // 用迟滞消除抖动：检测失败不再单次就清零（那是"全屏↔黑边反复跳"的根因），
-    // 而是连续 CROP_FAIL_LIMIT 次失败才撤销；新黑边值要连续 CROP_HIT_LIMIT 次
-    // 读到一致才采纳；尺寸变化/旋转时旧值失效，立即重建。
+    // 非对称迟滞（custom7）：检测到黑边立即开启；连续 CROP_FAIL_LIMIT 次失败才撤销；
+    // 新黑边值要连续 CROP_HIT_LIMIT 次一致才采纳；尺寸变化/旋转时旧值失效立即重建。
     int size_changed = (width != g_crop_w || height != g_crop_h);
     int64_t now_ns = mono_ns();
     if (access(CROP_DISABLE_FILE, F_OK) == 0) {
@@ -1067,18 +1069,16 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
             g_crop_hit = 1;
           }
         } else {
-          // 当前未裁剪：连续一致若干次才开启，避免一帧深色内容误判把画面裁掉。
-          if (g_crop_hit > 0 && crop_same(ct, g_crop_next_top) && crop_same(cb, g_crop_next_bottom)) {
-            if (++g_crop_hit >= CROP_HIT_LIMIT) {
-              g_crop_top = ct, g_crop_bottom = cb;
-              g_crop_valid = 1;
-              g_crop_hit = 0;
-              LOGI("crop: %ux%u blackbars enabled top=%d bottom=%d", width, height, ct, cb);
-            }
-          } else {
-            g_crop_next_top = ct, g_crop_next_bottom = cb;
-            g_crop_hit = 1;
-          }
+          // [custom7 核心修复] 未裁剪时：检测到可信黑边就"立即"开启，不等连续N次。
+          // 旧逻辑要求连续 CROP_HIT_LIMIT 次一致才开启——第三方 App 从全屏启动图
+          // (splash 无黑边) 切到带 letterbox 黑边的主界面后，画面变化/转场偶发检测失败
+          // 会把计数清零，裁剪迟迟开不起来，黑边就一直糊在屏幕上（"前1秒全屏、过后黑边"）。
+          // detect_black_bars 已有纯黑/高度下限/上限/占比多重保护，误判概率低；开启的代价
+          // （裁掉几像素边缘）远小于不裁（整条黑边）。所以开启要快，防抖交给下面的撤销慢。
+          g_crop_top = ct, g_crop_bottom = cb;
+          g_crop_valid = 1;
+          g_crop_hit = 0;
+          LOGI("crop: %ux%u enabled immediately top=%d bottom=%d", width, height, ct, cb);
         }
       } else {
         // 检测失败：单次不动摇，连续失败到阈值才撤销裁剪（回退官方行为）。
