@@ -55,8 +55,10 @@ final class GuestFiles {
         shallowFramebuffer(root);
         timeZone(root, device);
         registry(c, root);
-        // [custom17 / 机型模拟] 机型改由 IpaBox 定制内核的 --device-model 参数在内核层统一覆写
-        // （见 Kernel.java），不再在 Java 层改 identity/registry.bin，避免与内核覆写冲突。
+        // [custom19 / 完整机型模拟] registry 刚重新生成，这里在 launchd 前 patch 三栏机型信息：
+        // 型号栏(model-number SKU) + IOKit model 在 registry.bin，名称栏(hostname) + sysctl 在
+        // identity。型号名称栏由 IpaBox 内核的 --device-model 覆写（见 Kernel.java），二者互补不冲突。
+        DeviceModelSpoof.apply(c, root, device);
         if (enableCamera) camera(c, root);
         File downloads = SileoDownload.dir(root.getParentFile());
         try {
