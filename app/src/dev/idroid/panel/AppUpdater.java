@@ -103,8 +103,10 @@ final class AppUpdater {
             info = null;
         }
         if (info == null || info.tag == null || info.tag.trim().isEmpty()) {
-            state[0] = STATE_FAILED;
-            msg[0] = c.getString(R.string.custom_up_no_update);
+            // [本地定制] 拿到的 release 没有可解析的更新数据（例如刚发布、APK 尚未挂上，
+            // 或返回内容异常）——这不是"检查失败"，只是暂时没有可用更新。
+            // 真正的网络异常在上面 raw == null 分支已是 STATE_FAILED，保留失败提示。
+            state[0] = STATE_NO_UPDATE;
             return;
         }
         long local = versionValue(currentVersion(c));
