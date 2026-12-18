@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/eventfd.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -940,6 +941,97 @@ static uint8_t* crop_map_lock(AHardwareBuffer* buffer, uint64_t desc_usage) {
   return NULL;
 }
 
+// [黑边裁剪 / custom8] 路径 0（首选）：dmabuf mmap 直接读像素。
+// 客体 swapchain buffer 是 GPU-only（无 CPU_READ），AHardwareBuffer_lock 必失败；
+// EGLImage + glReadPixels 在部分设备/usage 下会失败或读到 GPU 未提交的旧数据。
+// dmabuf fd 直接 mmap 是最底层的一条路：不依赖 EGL，也不需要 CPU_READ flag，
+// 对 GPU-only buffer 同样有效。AHardwareBuffer_getNativeHandle 是 API 33+，
+// 这里用 dlsym 动态解析，低版本安全降级到下面的 GPU/lock 路径。
+static uint8_t* crop_map_dmabuf(AHardwareBuffer* buffer, const AHardwareBuffer_Desc* desc,
+                                size_t bpp, size_t* out_len) {
+  typedef const int* (*get_native_handle_fn)(const AHardwareBuffer*);
+  static get_native_handle_fn get_nh;
+  static int looked;
+  if (!looked) {
+    looked = 1;
+    get_nh = (get_native_handle_fn)dlsym(RTLD_DEFAULT, "AHardwareBuffer_getNativeHandle");
+  }
+  if (!get_nh) {
+    LOGI("crop-diag: no AHardwareBuffer_getNativeHandle (API<33) -> skip dmabuf");
+    return NULL;
+  }
+  const int* nh = get_nh(buffer);
+  // native_handle_t 布局: [0]=version [1]=numFds [2]=numInts [3..]=fds, then ints.
+  // graphic/dmabuf buffer 的第一个 fd（data[0]=nh[3]）就是 dmabuf。
+  if (!nh || nh[1] < 1) {
+    LOGI("crop-diag: native handle has no dmabuf fd (numFds=%d)", nh ? nh[1] : -1);
+    return NULL;
+  }
+  const int fd = nh[3];
+  if (fd < 0) return NULL;
+  const size_t len = (size_t)desc->stride * bpp * desc->height;
+  if (!len) return NULL;
+  void* p = mmap(NULL, len, PROT_READ, MAP_SHARED, fd, 0);
+  if (p == MAP_FAILED) {
+    LOGI("crop-diag: dmabuf mmap failed fd=%d len=%zu (%s)", fd, len, strerror(errno));
+    return NULL;
+  }
+  LOGI("crop-diag: dmabuf mmap OK fd=%d len=%zu stride=%u fmt=%d",
+       fd, len, desc->stride, desc->format);
+  *out_len = len;
+  return (uint8_t*)p;
+}
+
+// [黑边裁剪 / custom9] 诊断/配置文件路径。
+// native 显示线程是普通 app 进程，写不了 /data/local/tmp（root-only），之前文件一直没生成。
+// 改用 app 私有 files 目录（/data/user/0/<pkg>/files/，app 100% 有权读写），包名从
+// /proc/self/cmdline 取，避免硬编码。MT 管理器等 root 文件管理器可进该目录查看。
+static void crop_file_path(const char* name, char* out, size_t cap) {
+  char pkg[128] = {0};
+  FILE* cl = fopen("/proc/self/cmdline", "rb");
+  if (cl) {
+    size_t n = fread(pkg, 1, sizeof(pkg) - 1, cl);
+    fclose(cl);
+    pkg[n] = 0;  // cmdline 以 NUL 分隔，第一段即包名
+  }
+  if (!pkg[0]) snprintf(pkg, sizeof(pkg), "dev.idroid.panel.custom1");
+  snprintf(out, cap, "/data/user/0/%s/files/%s", pkg, name);
+}
+
+// 诊断状态：写 app files 目录，同时打 logcat（抓 logcat 也能看）。
+static void crop_write_status(const char* stage, uint32_t w, uint32_t h,
+                              int detected, int top, int bottom, const char* via) {
+  char path[256];
+  crop_file_path("idroid_crop_status", path, sizeof(path));
+  FILE* f = fopen(path, "w");
+  if (f) {
+    fprintf(f, "stage=%s buf=%ux%u transform=%d detected=%d top=%d bottom=%d "
+               "valid=%d crop_top=%d crop_bottom=%d via=%s\n",
+            stage, w, h, g_transform, detected, top, bottom,
+            g_crop_valid, g_crop_top, g_crop_bottom, via ? via : "-");
+    fclose(f);
+  }
+}
+
+// 手动强制裁剪值：app files 目录 idroid_crop_force，内容 "top bottom"（像素）。
+// 存在即跳过检测、直接按给定值裁剪。root 文件管理器进 app files 目录创建，或 adb:
+//   adb shell 'echo "10 10" > /data/user/0/dev.idroid.panel.custom1/files/idroid_crop_force'
+static int crop_read_force(int* top, int* bottom) {
+  char path[256];
+  crop_file_path("idroid_crop_force", path, sizeof(path));
+  FILE* f = fopen(path, "r");
+  if (!f) return 0;
+  int t = -1, b = -1;
+  if (fscanf(f, "%d %d", &t, &b) != 2 || t < 0 || b < 0 || t > 1000 || b > 1000) {
+    fclose(f);
+    return 0;
+  }
+  fclose(f);
+  *top = t;
+  *bottom = b;
+  return 1;
+}
+
 // [黑边裁剪 / custom] 检测第三方 IPA 上下黑边高度。返回 1 且写出 *top/*bottom 表示
 // 检测到可信黑边；任何失败返回 0（调用方保持原样，绝不影响画面）。
 // 先试 dmabuf mmap（对 GPU-only buffer 也有效），失败再试 lock。
@@ -966,16 +1058,30 @@ static int detect_black_bars(AHardwareBuffer* buffer, uint32_t width, uint32_t h
     LOGI("crop-diag: SKIP format/stride check failed");
     return 0;
   }
-  // 主路径：GPU 读回（对 GPU-only buffer 也有效）。
+  // [custom8 首选] dmabuf mmap：对 GPU-only buffer 也有效，不依赖 EGL/GPU 提交时机。
+  // 只有 mmap 成功并且确实读到可信黑边才采纳；读到但不像黑边则继续走下面两条兜底。
+  size_t dm_len = 0;
+  uint8_t* dm = crop_map_dmabuf(buffer, &desc, bpp, &dm_len);
+  if (dm) {
+    const size_t dm_stride = (size_t)desc.stride * bpp;
+    int dm_ok = crop_sample_bars(dm, dm_stride, width, height, bpp, top, bottom);
+    munmap(dm, dm_len);
+    if (dm_ok) {
+      LOGI("crop: DETECTED %ux%u top=%d bottom=%d (dmabuf)", width, height, *top, *bottom);
+      return 1;
+    }
+    LOGI("crop-diag: dmabuf mapped but no trustworthy bars -> try GPU fallback");
+  }
+  // 兜底 1：GPU 读回（EGLImage + glReadPixels）。
   if (crop_gpu_read(buffer, width, height, top, bottom)) {
     LOGI("crop: DETECTED %ux%u top=%d bottom=%d (GPU)", width, height, *top, *bottom);
     return 1;
   }
-  // 兜底：CPU lock（buffer 恰好带 CPU_READ 时可用）。
+  // 兜底 2：CPU lock（buffer 恰好带 CPU_READ 时可用）。
   const size_t stride = (size_t)desc.stride * bpp;
   uint8_t* base = crop_map_lock(buffer, desc.usage);
   if (!base) {
-    LOGI("crop-diag: GPU read + CPU lock both failed -> no crop (safe)");
+    LOGI("crop-diag: dmabuf + GPU read + CPU lock all failed -> no crop (safe)");
     return 0;
   }
   int ok = crop_sample_bars(base, stride, width, height, bpp, top, bottom);
@@ -1031,26 +1137,43 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
     // 新黑边值要连续 CROP_HIT_LIMIT 次一致才采纳；尺寸变化/旋转时旧值失效立即重建。
     int size_changed = (width != g_crop_w || height != g_crop_h);
     int64_t now_ns = mono_ns();
+    int ft = 0, fb = 0;
     if (access(CROP_DISABLE_FILE, F_OK) == 0) {
       g_crop_valid = 0;
       g_crop_fail = g_crop_hit = 0;
+      crop_write_status("disabled", width, height, 0, 0, 0, "kill-switch");
+    } else if (crop_read_force(&ft, &fb)) {
+      // [custom8] 手动强制值优先：自动检测在这台设备仍读不到像素时，写
+      // /data/local/tmp/idroid_crop_force ("top bottom") 即可强制裁剪并验证链路。
+      g_crop_top = ft, g_crop_bottom = fb;
+      g_crop_valid = 1;
+      g_crop_fail = g_crop_hit = 0;
+      g_crop_w = width, g_crop_h = height;
+      g_crop_last_ns = now_ns;
+      crop_write_status("forced", width, height, 1, ft, fb, "force-file");
     } else if (size_changed) {
       // 尺寸变了：旧裁剪值不适用，清掉迟滞状态，用这一帧立即重建。
       g_crop_valid = 0;
       g_crop_fail = g_crop_hit = 0;
       int ct = 0, cb = 0;
-      if (g_transform == ANATIVEWINDOW_TRANSFORM_IDENTITY &&
-          detect_black_bars(buffer, width, height, &ct, &cb)) {
+      // [custom9] 去掉 g_transform==IDENTITY 限制：source 裁剪在 buffer 坐标上做，
+      // 与显示变换无关；方向锁/传感器让 quarter_turns 非0时旧代码直接跳过检测，
+      // 是裁剪始终不开的可疑根因。横竖屏都检测。
+      int detected = detect_black_bars(buffer, width, height, &ct, &cb);
+      if (detected) {
         g_crop_top = ct, g_crop_bottom = cb;
         g_crop_valid = 1;
         LOGI("crop: %ux%u size change, blackbars top=%d bottom=%d", width, height, ct, cb);
       }
       g_crop_w = width, g_crop_h = height;
       g_crop_last_ns = now_ns;
+      crop_write_status("sizechange", width, height, detected, ct, cb, "auto");
     } else if (now_ns - g_crop_last_ns >= CROP_INTERVAL_NS) {
       int ct = 0, cb = 0;
-      int detected = (g_transform == ANATIVEWINDOW_TRANSFORM_IDENTITY) &&
-                     detect_black_bars(buffer, width, height, &ct, &cb);
+      // [custom9] 去掉 g_transform==IDENTITY 限制：source 裁剪在 buffer 坐标上做，
+      // 与显示变换无关；方向锁/传感器让 quarter_turns 非0时旧代码直接跳过检测，
+      // 是裁剪始终不开的可疑根因。横竖屏都检测。
+      int detected = detect_black_bars(buffer, width, height, &ct, &cb);
       if (detected) {
         g_crop_fail = 0;  // 检测到黑边：失败链断掉
         if (g_crop_valid && crop_same(ct, g_crop_top) && crop_same(cb, g_crop_bottom)) {
@@ -1069,12 +1192,7 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
             g_crop_hit = 1;
           }
         } else {
-          // [custom7 核心修复] 未裁剪时：检测到可信黑边就"立即"开启，不等连续N次。
-          // 旧逻辑要求连续 CROP_HIT_LIMIT 次一致才开启——第三方 App 从全屏启动图
-          // (splash 无黑边) 切到带 letterbox 黑边的主界面后，画面变化/转场偶发检测失败
-          // 会把计数清零，裁剪迟迟开不起来，黑边就一直糊在屏幕上（"前1秒全屏、过后黑边"）。
-          // detect_black_bars 已有纯黑/高度下限/上限/占比多重保护，误判概率低；开启的代价
-          // （裁掉几像素边缘）远小于不裁（整条黑边）。所以开启要快，防抖交给下面的撤销慢。
+          // 未裁剪时：检测到可信黑边就"立即"开启，不等连续N次。
           g_crop_top = ct, g_crop_bottom = cb;
           g_crop_valid = 1;
           g_crop_hit = 0;
@@ -1090,6 +1208,7 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
         }
       }
       g_crop_last_ns = now_ns;
+      crop_write_status("periodic", width, height, detected, ct, cb, "auto");
     }
 
     // 只从 source 矩形裁掉上下黑边；dest 保持不变 -> 内容铺满宿主屏，分辨率数值不变。
