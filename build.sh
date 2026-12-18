@@ -27,7 +27,7 @@ BT="$SDK/build-tools/34.0.0"
 JAR="$SDK/platforms/android-36/android.jar"
 SRC="$ROOT_DIR/app"
 BASE_APK="$ROOT_DIR/releases/iDroid-official-beta-base.apk"
-OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-custom50.apk}"
+OUT="${OUT_APK:-$ROOT_DIR/releases/iDroid-0.10-140-gd3be70f-custom1.apk}"
 O="${BUILD_TMP:-$ROOT_DIR/build/release}"
 
 if [ -z "$RELEASE_KEYSTORE" ] || [ -z "$RELEASE_KEYSTORE_PASS" ]; then
@@ -48,7 +48,7 @@ echo "[1/7] aapt2 compile res"
 echo "[2/7] aapt2 link (release, rename manifest package for dual install)"
 "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
   --manifest "$SRC/AndroidManifest.xml" --java "$O/gen" \
-  --version-code 994 --version-name 0.10-custom50 \
+  --version-code 1102 --version-name 0.10-140-gd3be70f-custom1 \
   --rename-manifest-package dev.idroid.panel.custom1 "$O/res.zip"
 
 echo "[3/7] javac (official source + hidden-api stubs + runtime jars)"
@@ -83,10 +83,19 @@ if [ "${SKIP_NATIVE_CROP:-0}" != "1" ]; then
   CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
   if [ -x "$CC" ] && [ -f "$ROOT_DIR/app/jni/display.c" ]; then
     echo "[6c/7] NDK 重编 libidroidpanel.so（官方源码 + native 黑边裁剪）"
+    # [custom50+ 跟进官方beta] 官方 cd74 后把 VideoFrames 的 3 个 JNI(map/reduce/unmap)
+    # 编进 video.c，最终与 display.c 一起产出 libidroidpanel.so。若只编 display.c 会丢这
+    # 3 个符号，导致 VideoFrames.java 调用崩溃。故这里 display.c + video.c 一起编译。
+    JNI_SRCS="$ROOT_DIR/app/jni/display.c"
+    if [ -f "$ROOT_DIR/app/jni/video.c" ]; then
+      JNI_SRCS="$JNI_SRCS $ROOT_DIR/app/jni/video.c"
+    fi
     "$CC" -O2 -Wall -Wextra -shared -fPIC \
       -o "$O/extract/lib/arm64-v8a/libidroidpanel.so" \
-      "$ROOT_DIR/app/jni/display.c" -landroid -lnativewindow -llog -ldl
+      $JNI_SRCS -landroid -lnativewindow -llog -ldl
     echo "  panel so md5: $(md5sum "$O/extract/lib/arm64-v8a/libidroidpanel.so" | cut -d' ' -f1)"
+    echo "  panel so JNI 符号:"
+    "$SDK/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D "$O/extract/lib/arm64-v8a/libidroidpanel.so" 2>/dev/null | grep ' T Java_' | awk '{print $3}' | sort || true
   else
     echo "  警告：未找到 NDK 29 或 display.c，沿用官方 so（无黑边裁剪）"
   fi

@@ -1,10 +1,30 @@
 # iDroid 定制版（iDroid-Android）
 
 > ## ⚠️ 升级铁律（每次跟随官方更新前必读）
-> **基于官方最新正式版的完整源码，加入我们全部独有定制；官方功能一点不能砍；我们重复的实现若官方已修复就撤掉用官方的。目标是「官方完整功能 + 我们全部定制」的去重叠加。**
+> **基于官方最新版本的完整源码，加入我们全部独有定制；官方功能一点不能砍；我们重复的实现若官方已修复就撤掉用官方的。目标是「官方完整功能 + 我们全部定制」的去重叠加。**
 > 详见 [CUSTOMIZATION_RULES.md](CUSTOMIZATION_RULES.md)。历史教训：custom14 曾只换 so 未融合官方 Java 新功能，已列为反面案例，绝不再犯。
+> 2026-12-18 起：官方大更新（内测/正式）都跟进，但只在用户明确说更新时才动，不逐个内测版更新。
 
-基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方正式版 `v0.10 / e8f8d3c`**，versionCode 970）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
+基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的**第三方定制构建**，跟随官方版本更新（当前基线：**官方内测版 `0.10-140-gd3be70f`**，versionCode 1101）。版本号跟随官方版本，末尾加 `-customN` 标识我们的定制。此前基于未合并 PR #2395 的蓝牙桥接因实际不可用，已在 custom9 撤回并回归官方实现。
+
+## 本次更新（内测版 / 0.10-140-gd3be70f-custom1 · 跟进官方 v0.10 之后 140 个提交）
+
+> **跟随官方最新内测版 `cd74fd1`+`d3be70f` 完整源码**（v0.10 之后 140 提交），按升级铁律去重叠加。签名指纹不变（`1996…bc47`），可覆盖安装。versionCode 1102。
+
+**官方本次更新（全部保留）**，其中直接改善 B站/QQ音乐等视频类 App 的关键修复：
+- **视频解码**：#3135 Android 硬件解码接入 VideoToolbox、#3037 H264 NAL 修复、#3058 semi-planar YUV 兜底、#2862 AVC 高度宏块边界重试、#3042 NV12 overlap 校验；新增 `VideoFrames` NEON 缩放 native 路径（`app/jni/video.c`，编入 libidroidpanel.so）。
+- **GPU 渲染**：#2198 BGRA10_XR blend、#3075 十位数照片平面、#2834 OpenGL ES 视频表面、#1357 Adreno PencilKit 笔迹、Mali-G78 补丁、swizzled 渲染目标等大量修复。
+- **内核/网络/sandbox**：PTY 名称解析、CoreMedia 缓存 fcntl、app 数据容器隔离、AppleKeyStore 加密等。
+- **IPA 安装**：#3227 TrollDecrypt 归档安装。
+- **macOS**：Aerial HEVC 播放、Files 下载/Dock、磁盘镜像挂载（.dmg/sparse，d3be70f）。
+- **翻译**：新增西班牙语（values-es）全套，繁中/日/韩/俄/印尼补全。
+- **ADP/display**：display_link.h 帧流检测重构（kDisplayFlowFrames/display_frames_flowing）。
+
+**我们的定制（全部保留）**：iOS 风格首页/IPA 商店/边缘手势/息屏保活/满屏/自定义分辨率/音量独立/7 语言文案/自更新/**NoNavBar v17**（顶部下拉拦截 + 隐藏安卓状态栏）。
+- 适配官方 API 变更：官方移除 `Kernel.isRunning(Context)`，在 Kernel 里补等价兼容方法供首页判断客体运行状态。
+- 构建脚本跟进：`libidroidpanel.so` 改为 `display.c + video.c` 一起编译，保住 3 个 VideoFrames JNI 符号（否则视频修复会崩）。
+
+**核验**：12 个官方 so 逐字节一致、assets（除 NoNavBar.apk）逐字节一致、libidroidpanel.so 15 个 JNI 符号与官方完全一致、签名指纹不变。
 
 ## 本次更新（正式版 / 0.10-custom37 · 旋转按钮跟随传感器按需弹出 + 去掉系统文件选择入口）
 

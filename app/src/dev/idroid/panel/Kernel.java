@@ -33,11 +33,7 @@ final class Kernel {
     private static volatile String activeMacPanelSpec;
     private static volatile File lastMacPanelFile;
     private static Process process;  // the first ikernel process (launchd), if this app process started it
-    private static final String AVC_DECODER = "--avc-decoder";
-    private static final String HEVC_DECODER = "--hevc-decoder";
     private static VideoDecoderLink video;  // owned by this boot, not by an Activity
-    // [本地定制] 视频黑屏修复：关闭宿主硬件视频解码链路，让客体回退软件解码。
-    private static final boolean FORCE_GUEST_DECODER = true;
     private static boolean shuttingDown;  // terminal for this app process, guarded by Kernel.class
     private static volatile int generation;  // one more for each boot, to tell a watcher its boot is gone
     private static final Object bootLock = new Object();  // a boot beginning and a watcher reporting do not cross
@@ -76,7 +72,7 @@ final class Kernel {
         if (DownloadService.running())
             throw new IOException(c.getString(R.string.settings_device_busy));
         if (Installer.busy())
-            throw new IOException(c.getString(R.string.settings_delete_system_installing));
+            throw new IOException(c.getString(Installer.busyMessage()));
         // Safe mode draws on the CPU: a way around a GPU setting that went wrong, not a way
         // to run iOS where the GPU cannot draw for it.
         if (!Gpu.cpuAllowed(c, home(c)) && Gpu.probe(c).cpuRendering())
@@ -100,8 +96,8 @@ final class Kernel {
         if (process == null && panelAnswers(c)) {
             Device current = Device.current(c);
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
-            if ((current == Device.PHONE || current == Device.MAC) && video == null && !FORCE_GUEST_DECODER)
-                video = VideoDecoderLink.reattach(home(c));
+            if ((current == Device.PHONE || current == Device.MAC) && video == null)
+                video = VideoDecoderLink.reattach(home(c), current == Device.MAC);
             if (current.ios()) {
                 final int reattachBoot;
                 synchronized (bootLock) {
@@ -123,7 +119,7 @@ final class Kernel {
         Device device = Device.current(c);
         java.util.List<String> extra = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.args"));
         if (device != Device.PHONE) extra = BootStats.withoutPhonePackageFlags(extra);
-        java.util.List<String> decoders = takeDecoderOptions(extra);
+        java.util.List<String> decoders = takeDecoderOptions(extra, device == Device.MAC);
         String customSerial = serial(c);
         String bootSerial = resolveBootSerial(defaultSerial(c), customSerial, extra);
         SafeModeNotice.forget(c);
@@ -276,10 +272,8 @@ final class Kernel {
         File ended = new File(home, "ikernel.reboot");
         ended.delete();  // what an earlier system said as it ended
         final int thisBoot = generation;
-        if (device == Device.MAC) decoders.remove("--hevc-decoder");
         if (device == Device.PHONE || device == Device.MAC) {
-            // [本地定制] FORCE_GUEST_DECODER=true 时不传 --avc/--hevc-decoder，让客体软解。
-            video = FORCE_GUEST_DECODER ? null : VideoDecoderLink.forBoot(home, !decoders.isEmpty());
+            video = VideoDecoderLink.forBoot(home, decoders, device == Device.MAC);
             if (video != null) cmd.addAll(beforeExtra, decoders);
         }
         try {
@@ -315,11 +309,12 @@ final class Kernel {
 
     // Extract these value-less flags before parsing serial, panel and GPU options.
     // A value or an argument to a guest executable is not a request to start a listener.
-    private static java.util.List<String> takeDecoderOptions(java.util.List<String> args) {
+    private static java.util.List<String> takeDecoderOptions(java.util.List<String> args, boolean mac) {
         java.util.List<String> requested = new java.util.ArrayList<>();
         for (int i = 0; i < args.size() && args.get(i).startsWith("-"); ) {
-            if (AVC_DECODER.equals(args.get(i)) || HEVC_DECODER.equals(args.get(i))) {
-                requested.add(args.remove(i));
+            if (BootStats.decoderFlag(args.get(i))) {
+                String flag = args.remove(i);
+                if (mac || "--avc-decoder".equals(flag) || "--hevc-decoder".equals(flag)) requested.add(flag);
             } else i += BootStats.optionWidth(args.get(i));
         }
         return requested;
@@ -352,13 +347,6 @@ final class Kernel {
      * Whether the system now running is the one this app process started: boot did not find
      * one already (another app process's, which outlives this one's watching).
      */
-    /** [本地定制] iOS 是否在运行（首页启动/进入按钮的只读探测，无副作用）。 */
-    static boolean isRunning(android.content.Context c) {
-        Process p = process;
-        if (p != null && p.isAlive()) return true;
-        return panelAnswers(c);
-    }
-
     static boolean started() {
         return process != null;
     }
@@ -511,13 +499,16 @@ final class Kernel {
         File home = d.home(c), trash = trash(c);
         trash.mkdirs();
         boolean moved = true;
-        for (String name : new String[] {"root", "root.new", "firmware", "pending-shares"}) {
+        for (String name : new String[] {"root", "root.new", "firmware", "pending-shares", "mac-apps.new"}) {
+            if (d != Device.MAC && name.equals("mac-apps.new")) continue;
             File f = new File(home, name);
             if (!f.exists()) continue;
             File to = new File(trash, d.model + "-" + name + "-" + System.nanoTime());
             if (!f.renameTo(to)) {
                 Log.w(TAG, "cannot move " + f + " aside");
                 moved = false;
+            } else if (d == Device.MAC && name.equals("root")) {
+                IosFiles.rootsChanged(c);
             }
         }
         return moved;
@@ -999,6 +990,18 @@ final class Kernel {
         } catch (IOException e) {
             return false;
         }
+    }
+
+    /**
+     * [custom 兼容] 官方 cd74 起移除了旧的 isRunning(Context)，我们的 HomeActivity 首页
+     * 需要判断"客体是否在运行"以决定按钮文案（进入桌面 / 重新启动）。等价于旧实现：
+     * 本进程启动的 launchd 还活着，或 panel socket 有响应（另一个进程启动的客体仍在跑）。
+     * 仅新增这一个方法，不改动官方任何逻辑。
+     */
+    static boolean isRunning(Context c) {
+        Process p = process;
+        if (p != null && p.isAlive()) return true;
+        return panelAnswers(c);
     }
 
     /**
