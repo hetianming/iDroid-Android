@@ -2,6 +2,7 @@
 package dev.idroid.panel;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.util.Log;
 
@@ -25,6 +26,9 @@ import java.io.OutputStream;
  * 2) 成功判定从 installedVersion>=0 改为 >=MODULE_VERSION，防止装了旧版也误报成功。
  * 3) root 失败给出明确诊断（没 su / 没授权 / 签名冲突 / 空间不足），不再静默跳过。
  * 4) 覆盖安装即使版本够也校验签名，签名不一致先 -R 卸载再装（保留配置失败时兜底）。
+ * ★ custom24 修复：原先用 getPackageInfo(模块包) 读版本判断是否安装，但 LSPosed 开启
+ *   「隐藏模块」后该 API 返回 -1，导致每次打开首页都重装、LSPosed 每次弹"模块已更新"。
+ *   改为以本 App versionCode 为锚点：同一版本只成功装一次，升级后才重装；成功判定改用 pm 返回码。
  *
  * 无 root 时静默跳过（没有 root 就没有 LSPosed，模块本来也用不了），
  * 手动安装/激活步骤写在手势引导里：LSPosed 启用模块 → 勾选「系统界面」作用域 → 重启。
@@ -42,13 +46,77 @@ final class HookModuleInstaller {
     /** assets 里的文件名 */
     private static final String ASSET_NAME = "NoNavBar.apk";
 
+    /**
+     * [custom24 修复] 记住"已成功安装模块的 iDroid 自身 versionCode"。
+     * 背景：ensureInstalled 原来靠 getPackageInfo(MODULE_PKG) 读模块版本判断是否要装，
+     * 但 LSPosed 开启「隐藏模块」后该 API 抛 NameNotFoundException → 返回 -1，
+     * 于是每次打开首页都判定"未安装"→ 反复 pm install → LSPosed 每次弹"模块已更新"。
+     * 改为：以本 App 版本为锚点——同一 App 版本只成功装一次模块，之后直接跳过；
+     * 只有软件升级（versionCode 变）才重新装一遍内置模块，保证模块随软件配套更新。
+     */
+    private static final String PREFS = "panel";
+    private static final String KEY_MODULE_DONE_APP_VERSION = "nonavbar_module_done_app_version";
+
     private HookModuleInstaller() {}
 
-    /** 已安装的模块 versionCode；未安装返回 -1 */
+    /** 本 App 自身的 versionCode（用于判断软件是否升级）；读不到返回 -1 */
+    private static int appVersionCode(Context ctx) {
+        try {
+            PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            return pi.versionCode;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    /** 上次已成功安装模块时本 App 的 versionCode；没记录返回 -1 */
+    private static int doneAppVersion(Context ctx) {
+        try {
+            return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getInt(KEY_MODULE_DONE_APP_VERSION, -1);
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    private static void markModuleDone(Context ctx, int appVersion) {
+        try {
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putInt(KEY_MODULE_DONE_APP_VERSION, appVersion).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 已安装的模块 versionCode；未安装/读不到返回 -1。
+     * [custom24] 双通道：先走 PackageManager（快、免 root），但 LSPosed「隐藏模块」会让它
+     * 抛 NameNotFoundException 返回 -1 —— 此时用 root shell 的 `pm listing/dumpsys` 兜底读取，
+     * 绕过包可见性限制，确保"模块确实已装 v17"能被正确识别，不再误判成未安装而反复重装。
+     */
     static int installedVersion(Context ctx) {
         try {
             PackageInfo pi = ctx.getPackageManager().getPackageInfo(MODULE_PKG, 0);
-            return pi.versionCode;
+            if (pi.versionCode > 0) return pi.versionCode;
+        } catch (Throwable t) {
+            // 被隐藏或没装，落到 root shell 兜底
+        }
+        return installedVersionViaRoot();
+    }
+
+    /** root shell 读取模块 versionCode（兼容「隐藏模块」导致的包不可见）；读不到返回 -1 */
+    private static int installedVersionViaRoot() {
+        try {
+            // dumpsys 输出形如：  versionCode=17 minSdk=... targetSdk=...
+            RootShell.ShellResult r = RootShell.exec(
+                    "dumpsys package " + MODULE_PKG + " | grep -m1 versionCode", 15000);
+            if (r == null || r.stdout == null) return -1;
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("versionCode\\s*=\\s*(\\d+)").matcher(r.stdout);
+            if (m.find()) {
+                try { return Integer.parseInt(m.group(1)); }
+                catch (NumberFormatException ignored) { }
+            }
+            return -1;
         } catch (Throwable t) {
             return -1;
         }
@@ -60,12 +128,28 @@ final class HookModuleInstaller {
      */
     static boolean ensureInstalled(Context ctx) {
         try {
+            int appVer = appVersionCode(ctx);
+            int doneVer = doneAppVersion(ctx);
+
+            // [custom24] 第一优先：直接检测模块是否已安装且版本不低于内置(MODULE_VERSION=17)。
+            // installedVersion() 现在带 root shell 兜底，LSPosed 隐藏模块也能正确读到 v17，
+            // 读到就跳过 —— 这正是"模块已存在且是内置17就不触发重装"。
             int cur = installedVersion(ctx);
             if (cur >= MODULE_VERSION) {
-                Log.i(TAG, "模块已是最新 (cur=" + cur + " >= " + MODULE_VERSION + ")，跳过安装");
+                Log.i(TAG, "模块已安装且为内置版本 (cur=" + cur + " >= " + MODULE_VERSION
+                        + ")，跳过安装（不触发 LSPosed 模块更新提示）");
+                if (appVer > 0 && doneVer != appVer) markModuleDone(ctx, appVer);
                 return true;
             }
-            Log.i(TAG, "NoNavBar 模块需要安装/升级 (cur=" + cur + " → v" + MODULE_VERSION + ")");
+
+            // 第二保险：本 App 版本已记录成功装过、但上面没读到版本（例如瞬间读失败），
+            // 也跳过重装，避免反复 pm install。
+            if (appVer > 0 && doneVer == appVer) {
+                Log.i(TAG, "模块已随本 App 版本(v" + appVer + ")成功安装过，跳过（避免重复安装）");
+                return true;
+            }
+            Log.i(TAG, "模块未安装或版本旧 (cur=" + cur + " → " + MODULE_VERSION
+                    + "，本 App v" + appVer + "/记录=" + doneVer + ")，执行安装");
 
             // 先探测 root 可用性，给出明确诊断
             boolean rootOk = RootShell.available(15000);
@@ -85,7 +169,9 @@ final class HookModuleInstaller {
             String detail = describe(r);
             Log.i(TAG, "pm install -r 结果: code=" + r.code + " | " + detail);
 
-            boolean ok = installedVersion(ctx) >= MODULE_VERSION;
+            // 成功判定改用 pm 返回码（getPackageInfo 在 LSPosed 隐藏模块时读到 -1，不可靠）；
+            // 仍保留版本读取作为兜底：返回码非0但已装到足够新版本也算成功。
+            boolean ok = r.success() || installedVersion(ctx) >= MODULE_VERSION;
 
             // 失败兜底：签名不一致(-12/INSTALL_FAILED_UPDATE_INCOMPATIBLE)时先卸载再装
             // （会丢 LSPosed 勾选配置，但比模块装上却用不了强；手势引导里有重新启用步骤）
@@ -95,11 +181,13 @@ final class HookModuleInstaller {
                 r = RootShell.exec("pm install '" + apk.getAbsolutePath() + "'", 180000);
                 detail = describe(r);
                 Log.i(TAG, "pm install(卸载后) 结果: code=" + r.code + " | " + detail);
-                ok = installedVersion(ctx) >= MODULE_VERSION;
+                ok = r.success() || installedVersion(ctx) >= MODULE_VERSION;
             }
 
             if (ok) {
-                Log.i(TAG, "★ NoNavBar 模块 v" + installedVersion(ctx) + " 自动安装成功 ★");
+                // 只有确认成功后才记锚点；失败则不记，下次打开还会重试
+                if (appVer > 0) markModuleDone(ctx, appVer);
+                Log.i(TAG, "★ NoNavBar 模块自动安装成功，已记本 App 版本 v" + appVer + " ★");
             } else {
                 Log.w(TAG, "★ NoNavBar 模块安装失败 ★ " + diagnoseFailure(detail));
             }
