@@ -2164,6 +2164,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private static final float EDGE_LOCK_WIDTH_DP = 40f, EDGE_LOCK_MOVE_DP = 12f;
     private static final long EDGE_TAP_MAX_MS = 300;
     private static final float EDGE_SWIPE_SLOP_DP = 14f;
+    // [本地定制] 纵向排除区:底部给 iOS 键盘(打字时最左/最右字母键正好压在 40dp 边缘感应区,
+    // 长按会误触返回首页),顶部给状态栏下拉通知。边缘长按只在中间这段高度内生效。
+    private static final float EDGE_LOCK_TOP_SAFE_DP = 56f;
+    private static final float EDGE_LOCK_BOTTOM_SAFE_DP = 300f;
     private int edgeLockSide = EDGE_NONE;
     private boolean edgeLockArmed;
     private int edgeLockPointer = -1;
@@ -2190,7 +2194,13 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (edgeBackAction == null || mac || watch || zoomButton != null) return false;
         if (e.getPointerCount() != 1) return false;
         float x = e.getX(0), y = e.getY(0);
-        float strip = EDGE_LOCK_WIDTH_DP * getResources().getDisplayMetrics().density;
+        float density = getResources().getDisplayMetrics().density;
+        // [本地定制] 纵向排除:顶部状态栏下拉区、底部 iOS 键盘区都不触发边缘长按。
+        // 键盘弹起时最左列(q/a/shift)与最右列(p/delete)字母正好落在左右 40dp 感应区内,
+        // 打字/长按这些键会被误判成"长按边缘返回首页"。排除底部这段后,键盘打字不再误触。
+        if (y < EDGE_LOCK_TOP_SAFE_DP * density) return false;
+        if (y > getHeight() - EDGE_LOCK_BOTTOM_SAFE_DP * density) return false;
+        float strip = EDGE_LOCK_WIDTH_DP * density;
         boolean left = x >= 0 && x <= strip;
         boolean right = x >= getWidth() - strip && x <= getWidth();
         // 只认左/右两侧边缘。底部是 iOS 上滑回主屏/多任务的核心手势区，不占用。
