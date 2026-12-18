@@ -74,11 +74,18 @@ public final class StoreActivity extends Activity {
     private static final String TAG = "StoreActivity";
 
     private static final String[][] BUILTIN_SOURCES = {
+            {"AltStore 官方源", "https://apps.altstore.io"},
+            {"SideStore 社区源", "https://community-apps.sidestore.io/sidecommunity.json"},
+            {"AltGallery", "https://raw.githubusercontent.com/bebound/AltGallery/refs/heads/master/all-apps.json"},
             {"OwO Repo（微信/抖音/B站）", "https://repo.owo.network/"},
             {"nabzclan Repo（常用App）", "https://apps.nabzclan.vip/repos/altstore.php"},
             {"CyPwn IPA Library", "https://ipa.cypwn.xyz/cypwn.json"},
             {"Omni Repository", "https://raw.githubusercontent.com/Omni-Development/The-Omni-Repository/refs/heads/main/app-repo.json"},
             {"wuxu Complete+", "https://wuxu1.github.io/wuxu-complete-plus.json"},
+            {"Yakult00 iOS 源", "https://raw.githubusercontent.com/Yakult00/ios-source/main/apps.json"},
+            {"GodKerwin SideStore 源", "https://raw.githubusercontent.com/GodKerwin/sidestore-source/main/source.json"},
+            {"Bakaflamemaster iOS 源", "https://raw.githubusercontent.com/Bakaflamemaster/ios-source/main/apps.json"},
+            {"laincat AltStore 源", "https://github.com/laincat/AltStore/releases/download/latest/apps.json"},
             {"AIO Repo", "https://aio.yippee.rip/repo.json"},
     };
     private static final String PREF = "store";
@@ -665,23 +672,43 @@ public final class StoreActivity extends Activity {
         List<App> apps = new ArrayList<>();
         String json = fetchJsonAccelerated(url);
         if (json == null) return apps;
-        // 容错：部分源的 JSON 有尾随逗号（如 },] ），标准解析器会报错，先剥掉。
+        // 容错：BOM + 尾随逗号（如 },] ），标准解析器会报错，先剥掉。
+        json = json.trim();
+        if (json.startsWith("\uFEFF")) json = json.substring(1).trim();
         json = json.replaceAll(",\\s*([}\\]])", "$1");
         JSONObject root = new JSONObject(json);
         JSONArray arr = root.optJSONArray("apps");
         if (arr == null) arr = root.optJSONArray("packages");
+        if (arr == null) arr = root.optJSONArray("data");
         if (arr == null) return apps;
         for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.getJSONObject(i);
-            String dl = firstString(o, "downloadURL", "downloadUrl", "download", "url");
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            // AltStore/SideStore 的 lock 应用不可下载，跳过。
+            if (isLocked(o)) continue;
+            String name = firstString(o, "name", "title", "appName");
+            if (name == null || name.isEmpty()) continue;
+
+            // 关键优化：多数 AltStore/SideStore 源把版本与下载地址放在 versions[] 里，
+            // 只认顶层 downloadURL 会解析出 0 个应用。这里取版本号最高的一个版本。
+            JSONObject v = newestVersion(o);
+            String dl = firstString(v, "downloadURL", "downloadUrl", "download", "down", "url", "ipa");
+            if (dl == null || dl.isEmpty()) dl = firstString(o, "downloadURL", "downloadUrl", "download", "down", "url", "ipa");
             if (dl == null || dl.isEmpty()) continue;
+            if (!isHttpUrl(dl)) continue;
+
             App a = new App();
-            a.name = firstString(o, "name", "title");
-            a.bundle = firstString(o, "bundleIdentifier", "bundleID", "identifier");
-            a.version = firstString(o, "version");
-            a.size = firstString(o, "size");
-            a.desc = firstString(o, "localizedDescription", "description", "subtitle", "versionDescription");
-            a.icon = firstString(o, "iconURL", "iconUrl", "icon");
+            a.name = name;
+            a.bundle = firstString(o, "bundleIdentifier", "bundleID", "bundleId", "identifier");
+            a.version = firstString(v, "version", "ver", "buildVersion");
+            if (a.version == null || a.version.isEmpty()) a.version = firstString(o, "version", "ver");
+            String size = firstString(v, "size", "fileSize");
+            if (size == null || size.isEmpty()) size = firstString(o, "size", "fileSize");
+            a.size = normalizeSize(size);
+            a.desc = firstString(v, "localizedDescription", "changelog", "description", "versionDescription");
+            if (a.desc == null || a.desc.isEmpty())
+                a.desc = firstString(o, "localizedDescription", "description", "subtitle", "versionDescription");
+            a.icon = firstString(o, "iconURL", "iconUrl", "icon", "img");
             a.url = dl;
             if (a.name == null) a.name = a.bundle;
             if (a.name == null) continue;
@@ -692,7 +719,58 @@ public final class StoreActivity extends Activity {
         return apps;
     }
 
+    /** 取 versions[] 中版本号最高的一条（无 versions 时返回 app 节点自身）。 */
+    private static JSONObject newestVersion(JSONObject app) {
+        JSONArray vers = app.optJSONArray("versions");
+        if (vers == null || vers.length() == 0) return app;
+        JSONObject best = null;
+        String bestVer = null;
+        for (int i = 0; i < vers.length(); i++) {
+            JSONObject v = vers.optJSONObject(i);
+            if (v == null) continue;
+            String ver = firstString(v, "version", "ver", "buildVersion");
+            if (best == null || versionCompare(ver != null ? ver : "", bestVer != null ? bestVer : "") > 0) {
+                best = v; bestVer = ver;
+            }
+        }
+        return best != null ? best : app;
+    }
+
+    /** lock 字段为 true/1 的应用不可下载，跳过。 */
+    private static boolean isLocked(JSONObject o) {
+        if (o == null || o.isNull("lock")) return false;
+        Object v = o.opt("lock");
+        if (v instanceof Boolean) return (Boolean) v;
+        if (v instanceof Number) return ((Number) v).intValue() != 0;
+        String s = String.valueOf(v).trim();
+        return "1".equals(s) || "true".equalsIgnoreCase(s);
+    }
+
+    private static boolean isHttpUrl(String s) {
+        if (s == null) return false;
+        String l = s.toLowerCase(Locale.ROOT);
+        return l.startsWith("http://") || l.startsWith("https://");
+    }
+
+    /** 把 "18.5 MB" / "2.1G" 等字符串大小归一化为字节数字符串（humanSize 可再格式化）。 */
+    private static String normalizeSize(String s) {
+        if (s == null || s.isEmpty()) return s;
+        String t = s.trim().toUpperCase(Locale.ROOT);
+        try {
+            long mult = 1L;
+            if (t.endsWith("GB") || t.endsWith("G")) { mult = 1073741824L; t = t.replaceAll("(GB|G)$", "").trim(); }
+            else if (t.endsWith("MB") || t.endsWith("M")) { mult = 1048576L; t = t.replaceAll("(MB|M)$", "").trim(); }
+            else if (t.endsWith("KB") || t.endsWith("K")) { mult = 1024L; t = t.replaceAll("(KB|K)$", "").trim(); }
+            else if (t.endsWith("B")) { t = t.replaceAll("B$", "").trim(); }
+            double d = Double.parseDouble(t);
+            return String.valueOf(Math.round(d * mult));
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
     private static String firstString(JSONObject o, String... keys) {
+        if (o == null) return null;
         for (String k : keys) {
             String v = o.optString(k, null);
             if (v != null && !v.isEmpty()) return v;
