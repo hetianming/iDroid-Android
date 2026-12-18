@@ -85,14 +85,29 @@ static int g_size_changed;                     // the frames' size is not the on
 
 // [黑边裁剪 / custom] 在显示层去掉第三方 IPA 上下黑边。
 // 铁律：不碰客体启动参数、不改 buffer 内容、只改 setGeometry 的 source 矩形。
-// 任何检测失败都保持原样（g_crop_valid=0），最差与官方行为一致，绝不会更糟。
-static int g_crop_valid;                 // 是否检测到可信的上下黑边
-static int g_crop_top, g_crop_bottom;    // 上下黑边像素高度
-static uint32_t g_crop_w, g_crop_h;      // 检测对应的 buffer 尺寸
+// 检测本身有抖动（视频画面在动 / GPU 读回偶发失败 / 深色主题误判），所以裁剪开关
+// 用迟滞"粘住"：失败要连续多次才撤销、新值要连续一致才采纳，避免全屏/黑边反复跳。
+// 任何不确定性都退回"不裁剪"（g_crop_valid=0），最差与官方行为一致，绝不会更糟。
+static int g_crop_valid;                 // 当前是否采用裁剪
+static int g_crop_top, g_crop_bottom;    // 当前采用的上下黑边像素高度
+static uint32_t g_crop_w, g_crop_h;      // 当前裁剪值对应的 buffer 尺寸
 static int64_t g_crop_last_ns;           // 上次检测时间
+static int g_crop_fail;                  // 连续检测失败次数（达阈值才撤销裁剪）
+static int g_crop_hit;                   // 连续读到一致的新黑边次数（达阈值才采纳/开启）
+static int g_crop_next_top, g_crop_next_bottom;  // 候选新黑边值
 
 // 保险开关：该文件存在即禁用裁剪（无需重装 APK 即可回退到官方行为）。
 #define CROP_DISABLE_FILE "/data/local/tmp/idroid_no_crop"
+#define CROP_INTERVAL_NS  1500000000LL  // 每 1.5s 检测一次，避免每帧读回造成卡顿
+#define CROP_FAIL_LIMIT   3             // 连续 3 次检测失败（约 4.5s）才撤销裁剪
+#define CROP_HIT_LIMIT    2             // 连续 2 次读到一致新值才开启/改值
+#define CROP_SAME_TOL     12            // 黑边高度差 <=12px 视为同一值（容忍逐帧抖动）
+
+// 两次黑边读数是否视为同一值（抗逐帧 ±few px 抖动）。
+static int crop_same(int a, int b) {
+  int d = a > b ? a - b : b - a;
+  return d <= CROP_SAME_TOL;
+}
 
 static struct Buffer g_buffers[kBuffers];
 static int g_started;
@@ -1007,23 +1022,73 @@ static void apply(AHardwareBuffer* buffer, uint32_t width, uint32_t height, int 
     ASurfaceTransaction_setBufferTransparency(t, g_layer->control, ASURFACE_TRANSACTION_TRANSPARENCY_OPAQUE);
     ASurfaceTransaction_setBufferDataSpace(t, g_layer->control, ADATASPACE_SRGB);
 
-    // [黑边裁剪 / custom] 低频检测黑边：尺寸变化或每隔约 1.5 秒才 lock 读一次像素，
-    // 避免每帧 lock 造成卡顿。禁用文件存在时一律不裁剪。
+    // [黑边裁剪 / custom] 低频检测黑边：尺寸变化或每隔约 1.5 秒才读一次像素，
+    // 避免每帧读回造成卡顿。禁用文件存在时一律不裁剪。
+    // 用迟滞消除抖动：检测失败不再单次就清零（那是"全屏↔黑边反复跳"的根因），
+    // 而是连续 CROP_FAIL_LIMIT 次失败才撤销；新黑边值要连续 CROP_HIT_LIMIT 次
+    // 读到一致才采纳；尺寸变化/旋转时旧值失效，立即重建。
     int size_changed = (width != g_crop_w || height != g_crop_h);
     int64_t now_ns = mono_ns();
     if (access(CROP_DISABLE_FILE, F_OK) == 0) {
       g_crop_valid = 0;
-    } else if (size_changed || now_ns - g_crop_last_ns >= 1500000000LL) {
+      g_crop_fail = g_crop_hit = 0;
+    } else if (size_changed) {
+      // 尺寸变了：旧裁剪值不适用，清掉迟滞状态，用这一帧立即重建。
+      g_crop_valid = 0;
+      g_crop_fail = g_crop_hit = 0;
       int ct = 0, cb = 0;
       if (g_transform == ANATIVEWINDOW_TRANSFORM_IDENTITY &&
           detect_black_bars(buffer, width, height, &ct, &cb)) {
         g_crop_top = ct, g_crop_bottom = cb;
         g_crop_valid = 1;
-        LOGI("crop: %ux%u blackbars top=%d bottom=%d", width, height, ct, cb);
-      } else {
-        g_crop_valid = 0;
+        LOGI("crop: %ux%u size change, blackbars top=%d bottom=%d", width, height, ct, cb);
       }
       g_crop_w = width, g_crop_h = height;
+      g_crop_last_ns = now_ns;
+    } else if (now_ns - g_crop_last_ns >= CROP_INTERVAL_NS) {
+      int ct = 0, cb = 0;
+      int detected = (g_transform == ANATIVEWINDOW_TRANSFORM_IDENTITY) &&
+                     detect_black_bars(buffer, width, height, &ct, &cb);
+      if (detected) {
+        g_crop_fail = 0;  // 检测到黑边：失败链断掉
+        if (g_crop_valid && crop_same(ct, g_crop_top) && crop_same(cb, g_crop_bottom)) {
+          // 与当前采用值一致：只是正常波动，保持现状（不刷新数值，避免矮几像素的跳）。
+          g_crop_hit = 0;
+        } else if (g_crop_valid) {
+          // 值明显变了：连续一致若干次才采纳，避免一次异常读数把裁剪值跳走。
+          if (g_crop_hit > 0 && crop_same(ct, g_crop_next_top) && crop_same(cb, g_crop_next_bottom)) {
+            if (++g_crop_hit >= CROP_HIT_LIMIT) {
+              g_crop_top = ct, g_crop_bottom = cb;
+              g_crop_hit = 0;
+              LOGI("crop: %ux%u blackbars adjusted top=%d bottom=%d", width, height, ct, cb);
+            }
+          } else {
+            g_crop_next_top = ct, g_crop_next_bottom = cb;
+            g_crop_hit = 1;
+          }
+        } else {
+          // 当前未裁剪：连续一致若干次才开启，避免一帧深色内容误判把画面裁掉。
+          if (g_crop_hit > 0 && crop_same(ct, g_crop_next_top) && crop_same(cb, g_crop_next_bottom)) {
+            if (++g_crop_hit >= CROP_HIT_LIMIT) {
+              g_crop_top = ct, g_crop_bottom = cb;
+              g_crop_valid = 1;
+              g_crop_hit = 0;
+              LOGI("crop: %ux%u blackbars enabled top=%d bottom=%d", width, height, ct, cb);
+            }
+          } else {
+            g_crop_next_top = ct, g_crop_next_bottom = cb;
+            g_crop_hit = 1;
+          }
+        }
+      } else {
+        // 检测失败：单次不动摇，连续失败到阈值才撤销裁剪（回退官方行为）。
+        g_crop_hit = 0;
+        if (g_crop_valid && ++g_crop_fail >= CROP_FAIL_LIMIT) {
+          g_crop_valid = 0;
+          g_crop_fail = 0;
+          LOGI("crop: %ux%u cleared after %d consecutive failed detects", width, height, CROP_FAIL_LIMIT);
+        }
+      }
       g_crop_last_ns = now_ns;
     }
 
@@ -1480,9 +1545,15 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setPanel(JNIEnv* env, j
   (void)cls;
   pthread_mutex_lock(&g_lock);
   g_left = left, g_top = top, g_width = width, g_height = height;
-  g_transform = transform_for_quarter_turns(quarter_turns);
-  // [黑边裁剪 / custom] 旋转后黑边方向变化，清掉旧缓存，等 apply 重新检测。
-  if (g_transform != ANATIVEWINDOW_TRANSFORM_IDENTITY) g_crop_valid = 0;
+  int32_t new_transform = transform_for_quarter_turns(quarter_turns);
+  // [黑边裁剪 / custom] 旋转方向变了则黑边方向也变：清掉裁剪值与迟滞状态，
+  // 并把 g_crop_w 置 0 强制下一帧 apply 走 size_changed 分支立即重新检测（横竖屏都重建）。
+  if (new_transform != g_transform) {
+    g_crop_w = 0;
+    g_crop_valid = 0;
+    g_crop_fail = g_crop_hit = 0;
+  }
+  g_transform = new_transform;
   g_shown = on;
   if (!on) pace(0, 0, 0);
   if (g_layer) {
