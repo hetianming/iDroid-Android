@@ -292,24 +292,33 @@ public final class UpdateService extends Service {
      * system install screen. Returns false if no installer can handle the request.
      */
     private boolean openSystemInstaller() {
+        android.net.Uri uri = UpdateFileProvider.apkUri();
+        // ACTION_INSTALL_PACKAGE 在 Android 11+(targetSdk 30+) 属受限 intent，
+        // 且 resolveActivity() 受 package visibility 限制常返回 null 导致误判失败——
+        // 这正是"下载完卡在无法安装"的根因。改用官方推荐的 ACTION_VIEW + mime。
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(uri, "application/vnd.android.package-archive");
+        install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        // 尽力给解析到的安装器显式授权（ColorOS/部分 ROM 需要）。解析不到也照样发起，
+        // 不再因为 resolveActivity()==null 就判失败——FLAG_GRANT_READ_URI_PERMISSION 已够用。
         try {
-            android.net.Uri uri = UpdateFileProvider.apkUri();
-            Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-            install.setDataAndType(uri, "application/vnd.android.package-archive");
-            install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
-            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            // Explicitly grant read access to the installer package; some ROMs need this.
-            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(
-                    new Intent(Intent.ACTION_INSTALL_PACKAGE), 0);
+            android.content.pm.ResolveInfo ri = getPackageManager().resolveActivity(install, 0);
             if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
                 grantUriPermission(ri.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Log.i(TAG, "系统安装器包: " + ri.activityInfo.packageName);
+            } else {
+                Log.i(TAG, "resolveActivity 未解析到安装器（package visibility），仍尝试 ACTION_VIEW");
             }
-            if (getPackageManager().resolveActivity(install, 0) == null) return false;
+        } catch (Throwable ignored) {
+        }
+        try {
             startActivity(install);
             Log.i(TAG, "已拉起系统安装器: " + uri);
             return true;
         } catch (Exception e) {
-            Log.w(TAG, "无法拉起系统安装器: " + e.getMessage());
+            Log.w(TAG, "ACTION_VIEW 拉起失败: " + e.getMessage());
             return false;
         }
     }
@@ -334,7 +343,7 @@ public final class UpdateService extends Service {
         if ("system_installer".equals(phase)) {
             // Tapping the notification re-opens the system installer for confirmation.
             android.net.Uri uri = UpdateFileProvider.apkUri();
-            Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            Intent install = new Intent(Intent.ACTION_VIEW);
             install.setDataAndType(uri, "application/vnd.android.package-archive");
             install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
             install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);

@@ -39,6 +39,11 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- 无 root 更新：让系统安装器在 package visibility 限制下可见 -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
     </queries>
 
     <application
