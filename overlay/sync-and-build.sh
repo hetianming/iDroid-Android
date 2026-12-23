@@ -72,6 +72,8 @@ cp -f "$OV/app/src/dev/idroid/panel/StoreActivity.java" "$WORK/app/src/dev/idroi
 cp -f "$OV/app/src/dev/idroid/panel/StoreDownloader.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/DownloadsActivity.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/FileManagerActivity.java" "$WORK/app/src/dev/idroid/panel/"
+cp -f "$OV/app/src/dev/idroid/panel/UpdateActivity.java" "$WORK/app/src/dev/idroid/panel/"
+cp -f "$OV/app/src/dev/idroid/panel/UpdateChecker.java" "$WORK/app/src/dev/idroid/panel/"
 # [REVERTED] Independent-volume: purge leftovers of the rolled-back feature from the
 # official work tree. The sync only copies files and never deletes, so a feature that
 # was later removed must be cleaned here or its stale sources keep being compiled.
@@ -591,6 +593,21 @@ if 'android:name=".DownloadsActivity"' not in s:
         print('   DownloadsActivity 已注入 Manifest')
     else:
         print('   WARN: 找不到 MainActivity 锚点，DownloadsActivity 未注入')
+if 'android:name=".UpdateActivity"' not in s:
+    up = '''        <!-- ColorOS-17-style software update: GitHub Release auto-check + accelerated download. -->
+        <activity
+            android:name=".UpdateActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.Home" />
+'''
+    anchor = '        <activity\n            android:name=".MainActivity"'
+    if anchor in s:
+        s = s.replace(anchor, up + anchor, 1)
+        print('   UpdateActivity 已注入 Manifest')
+    else:
+        print('   WARN: 找不到 MainActivity 锚点，UpdateActivity 未注入')
 if 'android:name=".HomeActivity"' in s:
     open(p, 'w', encoding='utf-8').write(s)
     print('   已含 HomeActivity，跳过 activity 注入'); sys.exit(0)

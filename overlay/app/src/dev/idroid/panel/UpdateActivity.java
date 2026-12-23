@@ -1,0 +1,975 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package dev.idroid.panel;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * ColorOS-17-inspired software update screen for AndmiOS.
+ *
+ * - Auto-checks the GitHub latest Release on every Home launch (via UpdateChecker).
+ * - Detects the fastest domestic acceleration route by probing candidate mirrors with
+ *   a small ranged request, then downloads with resume + automatic failover.
+ * - Full download progress (percent, speed, size, ETA, active route) and silent root install.
+ */
+public final class UpdateActivity extends Activity {
+    private static final String TAG = "AndmiOSUpdate";
+    static final String REPO_API = "https://api.github.com/repos/hetianming/iDroid-Android/releases/latest";
+    static final String RAW_RELEASE = "https://github.com/hetianming/iDroid-Android/releases/download/";
+
+    // Domestic acceleration prefixes, probed for real throughput before the full download.
+    private static final String[] MIRRORS = {
+            "https://gh-proxy.com/",
+            "https://gh-proxy.org/",
+            "https://gh-proxy.cc/",
+            "https://ghproxy.net/",
+            "https://ghfast.top/",
+            "" // direct GitHub CDN as final fallback
+    };
+
+    static final class Release {
+        String tag = "";
+        String name = "";
+        String body = "";
+        String downloadUrl = "";
+        long size = -1;
+    }
+
+    private int BLUE, LABEL, SECONDARY, SEPARATOR, GLASS, GLASS_STROKE;
+    private boolean night;
+
+    private TextView statusTitle, statusSub, detailText, percentText, speedText, routeText, actionBtn;
+    private LinearLayout progressShell;
+    private LinearLine progressActions, infoActions;
+    private View progressFill;
+    private FrameLayout barBox;
+    private TextView pauseBtn, cancelBtn;
+    private LinearLayout card;
+
+    private volatile boolean busy = false;
+    private volatile boolean canceled = false;
+    private volatile boolean paused = false;
+    private volatile Thread worker;
+    private Release release;
+    private String chosenRoute = "";
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(AppLanguage.wrap(base));
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        palette();
+        if (Build.VERSION.SDK_INT >= 23) {
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(flags);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 28) {
+                getWindow().getAttributes().layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+            }
+        }
+        buildUi();
+        check(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        canceled = true;
+        Thread t = worker;
+        if (t != null) t.interrupt();
+        super.onDestroy();
+    }
+
+    private void palette() {
+        night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        BLUE = night ? 0xFF0A84FF : 0xFF007AFF;
+        LABEL = night ? 0xFFFFFFFF : 0xFF1C1C1E;
+        SECONDARY = night ? 0xFF98989E : 0xFF6E6E73;
+        SEPARATOR = night ? 0x40FFFFFF : 0x28000000;
+        GLASS = night ? 0xD92C2C2E : 0xD9F2F2F7;
+        GLASS_STROKE = night ? 0x38FFFFFF : 0x38FFFFFF;
+    }
+
+    private int dp(float v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void buildUi() {
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(new Backdrop(this), new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(16), dp(20), dp(24));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top;
+            if (Build.VERSION.SDK_INT >= 30) {
+                top = insets.getInsets(android.view.WindowInsets.Type.statusBars()).top;
+                if (insets.getDisplayCutout() != null)
+                    top = Math.max(top, insets.getDisplayCutout().getSafeInsetTop());
+            } else {
+                top = insets.getSystemWindowInsetTop();
+            }
+            root.setPadding(dp(20), top + dp(12), dp(20), dp(24));
+            return insets;
+        });
+        frame.addView(root, new FrameLayout.LayoutParams(-1, -1));
+
+        // Top bar: back circle + title + overflow circle
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+
+        TextView back = circleButton("‹");
+        back.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28);
+        back.setOnClickListener(v -> finish());
+        bar.addView(back);
+
+        TextView title = new TextView(this);
+        title.setText("软件更新");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        title.setTextColor(Color.WHITE);
+        title.setPadding(dp(14), 0, 0, 0);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1f);
+        bar.addView(title, tp);
+
+        TextView more = circleButton("⋮");
+        more.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        more.setOnClickListener(v -> showMenu());
+        bar.addView(more);
+        root.addView(bar);
+
+        // Center: ColorOS-17-style hero number + brand + device line
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        hero.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        hero.setGravity(Gravity.CENTER);
+
+        TextView big = new TextView(this);
+        String ver = localVersionName();
+        String major = majorNumber(ver);
+        big.setText(major);
+        big.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 108);
+        big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        big.setTextColor(Color.WHITE);
+        big.setLetterSpacing(-0.03f);
+        hero.addView(big);
+
+        TextView brand = new TextView(this);
+        brand.setText("AndmiOS");
+        brand.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 38);
+        brand.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
+        brand.setTextColor(Color.WHITE);
+        hero.addView(brand);
+
+        TextView device = new TextView(this);
+        device.setText("在手机上原生运行 iOS · " + ver);
+        device.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        device.setTextColor(0xCCFFFFFF);
+        device.setPadding(0, dp(6), 0, 0);
+        hero.addView(device);
+        root.addView(hero);
+
+        // Bottom frosted glass card
+        card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setShape(GradientDrawable.RECTANGLE);
+        surface.setColor(GLASS);
+        surface.setCornerRadius(dp(24));
+        surface.setStroke(dp(1), GLASS_STROKE);
+        card.setBackground(surface);
+        card.setPadding(dp(22), dp(22), dp(22), dp(22));
+        root.addView(card);
+
+        statusTitle = new TextView(this);
+        statusTitle.setText("正在检查更新…");
+        statusTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+        statusTitle.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        statusTitle.setTextColor(Color.WHITE);
+        card.addView(statusTitle);
+
+        statusSub = new TextView(this);
+        statusSub.setText("正在连接 GitHub 发布服务器");
+        statusSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        statusSub.setTextColor(0xC8FFFFFF);
+        statusSub.setPadding(0, dp(6), 0, 0);
+        card.addView(statusSub);
+
+        // Download progress block (hidden unless downloading)
+        progressShell = new LinearLayout(this);
+        progressShell.setOrientation(LinearLayout.VERTICAL);
+        progressShell.setVisibility(View.GONE);
+        progressShell.setPadding(0, dp(16), 0, 0);
+        card.addView(progressShell);
+
+        LinearLayout pctRow = new LinearLayout(this);
+        pctRow.setOrientation(LinearLayout.HORIZONTAL);
+        pctRow.setGravity(Gravity.CENTER_VERTICAL);
+        percentText = new TextView(this);
+        percentText.setText("0%");
+        percentText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26);
+        percentText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        percentText.setTextColor(Color.WHITE);
+        pctRow.addView(percentText);
+        View sp = new View(this);
+        pctRow.addView(sp, new LinearLayout.LayoutParams(0, 1, 1f));
+        routeText = new TextView(this);
+        routeText.setText("测速选线中");
+        routeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        routeText.setTextColor(0xB0FFFFFF);
+        pctRow.addView(routeText);
+        progressShell.addView(pctRow);
+
+        progressFill = new View(this);
+        progressFill.setBackground(gradientPill(0xFF5AC8FA, 0xFF0A84FF));
+        barBox = new FrameLayout(this);
+        barBox.setBackground(rounded(0x33FFFFFF, dp(6)));
+        barBox.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(8)));
+        barBox.addView(progressFill, new FrameLayout.LayoutParams(0, -1));
+        progressShell.addView(barBox, new LinearLayout.LayoutParams(-1, dp(8)));
+
+        detailText = new TextView(this);
+        detailText.setText("准备下载…");
+        detailText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        detailText.setTextColor(0xB8FFFFFF);
+        detailText.setPadding(0, dp(8), 0, 0);
+        progressShell.addView(detailText);
+
+        speedText = new TextView(this);
+        speedText.setText("");
+        speedText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        speedText.setTextColor(0x90FFFFFF);
+        speedText.setPadding(0, dp(3), 0, 0);
+        progressShell.addView(speedText);
+
+        LinearLine progressActions = new LinearLine(this);
+        progressActions.setPadding(0, dp(10), 0, 0);
+        pauseBtn = pillButton("暂停", false);
+        cancelBtn = pillButton("取消", false);
+        progressActions.addView(pauseBtn, new LinearLayout.LayoutParams(0, -2, 1f));
+        progressActions.addSpace(dp(10));
+        progressActions.addView(cancelBtn, new LinearLayout.LayoutParams(0, -2, 1f));
+        progressShell.addView(progressActions);
+        this.progressActions = progressActions;
+
+        // Info actions: 亮点功能 / 查看更新说明 / 立即更新
+        infoActions = new LinearLine(this);
+        infoActions.setPadding(0, dp(18), 0, 0);
+        card.addView(infoActions);
+
+        TextView highlight = pillButton("亮点功能", false);
+        TextView notes = pillButton("查看更新说明", false);
+        actionBtn = pillButton("立即更新", true);
+        infoActions.addView(highlight, new LinearLayout.LayoutParams(-1, -2));
+        infoActions.addSpace(dp(10));
+        infoActions.addView(notes, new LinearLayout.LayoutParams(-1, -2));
+        infoActions.addSpace(dp(10));
+        infoActions.addView(actionBtn, new LinearLayout.LayoutParams(-1, -2));
+        actionBtn.setOnClickListener(v -> {
+            if (busy) return;
+            if (release == null || TextUtils.isEmpty(release.downloadUrl)) {
+                check(true);
+            } else {
+                startDownload();
+            }
+        });
+        highlight.setOnClickListener(v -> toast("AndmiOS：iOS 原生手势、应用商店、文件管理、独立音量与导航隔离"));
+        notes.setOnClickListener(v -> showNotes());
+    }
+
+    /** Simple vertical stack with even spacing. */
+    private static final class LinearLine extends LinearLayout {
+        LinearLine(Context c) { super(c); setOrientation(VERTICAL); }
+        void addSpace(int px) { View s = new View(getContext()); s.setLayoutParams(new LayoutParams(-1, px)); addView(s); }
+    }
+
+    private TextView circleButton(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(0x2BFFFFFF, dp(20)));
+        t.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        return t;
+    }
+
+    private TextView pillButton(String text, boolean primary) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        t.setTypeface(Typeface.create(Typeface.DEFAULT, primary ? Typeface.BOLD : Typeface.NORMAL));
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(12), dp(12), dp(12), dp(12));
+        StateListDrawable bg = new StateListDrawable();
+        GradientDrawable normal = rounded(primary ? 0xFFE8E8ED : 0x3DFFFFFF, dp(22));
+        GradientDrawable pressed = rounded(primary ? 0xFFD1D1D6 : 0x66FFFFFF, dp(22));
+        bg.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        bg.addState(new int[]{}, normal);
+        t.setBackground(bg);
+        t.setTextColor(primary ? 0xFF1C1C1E : Color.WHITE);
+        return t;
+    }
+
+    private GradientDrawable rounded(int color, float radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    private GradientDrawable gradientPill(int c1, int c2) {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{c1, c2});
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(6));
+        return d;
+    }
+
+    /** ColorOS-17-style flowing aurora backdrop (deep violet + orange/pink glow arcs). */
+    private static final class Backdrop extends View {
+        private Paint p;
+        Backdrop(Context c) { super(c); p = new Paint(Paint.ANTI_ALIAS_FLAG); }
+        @Override
+        protected void onDraw(Canvas c) {
+            try {
+                int w = getWidth(), h = getHeight();
+                if (w <= 0 || h <= 0) return;
+                p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
+                        new int[]{0xFF0D0B24, 0xFF1A1240, 0xFF2B1446, 0xFF120C2A},
+                        new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+
+                p.setShader(new RadialGradient(w * 0.82f, h * 0.62f, w * 0.52f,
+                        new int[]{0x99FF7A59, 0x55FF4E8B, 0x00000000},
+                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+
+                p.setShader(new RadialGradient(w * 0.15f, h * 0.72f, w * 0.45f,
+                        new int[]{0x80FF9B3D, 0x30FF6A5E, 0x00000000},
+                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+
+                p.setShader(new RadialGradient(w * 0.55f, h * 0.18f, w * 0.6f,
+                        new int[]{0x558A6BFF, 0x00000000},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+
+                // Soft translucent arc sweeping across the lower half
+                p.setShader(null);
+                p.setColor(0x1AFFFFFF);
+                Path arc = new Path();
+                arc.addOval(new RectF(w * 0.35f, h * 0.42f, w * 1.35f, h * 1.18f),
+                        Path.Direction.CW);
+                c.drawPath(arc, p);
+            } catch (Throwable ignored) { }
+        }
+    }
+
+    private void showMenu() {
+        String[] items = {"重新检测更新", "查看更新说明", "手动选择下载线路"};
+        new AlertDialog.Builder(this)
+                .setTitle("软件更新")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) check(true);
+                    else if (which == 1) showNotes();
+                    else showRoutePicker();
+                })
+                .show();
+    }
+
+    private void showRoutePicker() {
+        List<String> names = new ArrayList<>();
+        for (String m : MIRRORS) names.add(routeLabel(m));
+        new AlertDialog.Builder(this)
+                .setTitle("选择下载线路")
+                .setItems(names.toArray(new String[0]), (d, which) -> {
+                    if (release == null || TextUtils.isEmpty(release.downloadUrl)) {
+                        toast("请先检测更新");
+                        return;
+                    }
+                    chosenRoute = MIRRORS[which];
+                    startDownload();
+                })
+                .show();
+    }
+
+    private static String routeLabel(String prefix) {
+        if (TextUtils.isEmpty(prefix)) return "GitHub 官方直连";
+        return prefix.replace("https://", "").replace("/", "");
+    }
+
+    private void showNotes() {
+        String body = (release == null || TextUtils.isEmpty(release.body))
+                ? "AndmiOS 跟随 tiann/iDroid 官方最新版本，叠加首页、App Store、文件管理、独立音量与导航隔离等定制。"
+                : release.body;
+        ScrollView s = new ScrollView(this);
+        TextView t = new TextView(this);
+        t.setText(body);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        t.setTextColor(LABEL);
+        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setLineSpacing(0, 1.4f);
+        s.addView(t);
+        new AlertDialog.Builder(this).setTitle("更新说明").setView(s)
+                .setPositiveButton("知道了", null).show();
+    }
+
+    private String localVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName == null ? "" : pi.versionName;
+        } catch (Throwable e) { return ""; }
+    }
+
+    /** Big hero number: "17"-style display from the semantic version, e.g. 0.12.0 -> 0.12. */
+    private static String majorNumber(String ver) {
+        String[] parts = ver.split("-");
+        String head = parts.length > 0 ? parts[0] : ver;
+        String[] seg = head.split("\\.");
+        if (seg.length >= 2) return seg[0] + "." + seg[1];
+        return head.isEmpty() ? "17" : head;
+    }
+
+    /** Compare upstream tag with local versionName by upstream short commit hash. */
+    static boolean isNewer(String tag, String localVer) {
+        if (TextUtils.isEmpty(tag)) return false;
+        String remoteHash = commitHash(tag);
+        String localHash = commitHash(localVer);
+        if (!TextUtils.isEmpty(remoteHash) && !TextUtils.isEmpty(localHash))
+            return !localHash.equals(remoteHash);
+        return !tag.equals(localVer);
+    }
+
+    private static String commitHash(String s) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(g[0-9a-f]{7,})").matcher(s);
+        return m.find() ? m.group(1) : "";
+    }
+
+    private void check(boolean showProgress) {
+        if (busy) return;
+        busy = true;
+        actionBtn.setEnabled(false);
+        if (showProgress) {
+            statusTitle.setText("正在检查更新…");
+            statusSub.setText("正在连接 GitHub 发布服务器");
+        }
+        Thread t = new Thread(() -> {
+            Release fetched = fetchLatest();
+            final Release r = fetched != null ? fetched : UpdateChecker.lastRelease();
+            runOnUiThread(() -> {
+                busy = false;
+                actionBtn.setEnabled(true);
+                release = r;
+                if (r == null || TextUtils.isEmpty(r.downloadUrl)) {
+                    statusTitle.setText("检查更新失败");
+                    statusSub.setText("无法连接发布服务器，稍后重试或切换网络");
+                    actionBtn.setText("重新检测");
+                    actionBtn.setOnClickListener(v -> check(true));
+                    return;
+                }
+                String ver = localVersionName();
+                UpdateChecker.remember(r);
+                if (isNewer(r.tag, ver)) {
+                    statusTitle.setText("发现新版本");
+                    statusSub.setText(r.tag + (r.size > 0 ? " · " + humanSize(r.size) : ""));
+                    actionBtn.setText("立即更新");
+                    actionBtn.setOnClickListener(v -> { if (!busy) startDownload(); });
+                    chosenRoute = "";
+                } else {
+                    statusTitle.setText("已是最新版本");
+                    statusSub.setText(ver);
+                    actionBtn.setText("重新检测");
+                    actionBtn.setOnClickListener(v -> check(true));
+                }
+            });
+        }, "andmios-check-update");
+        worker = t;
+        t.start();
+    }
+
+    private void startDownload() {
+        if (release == null || busy) return;
+        final Release target = release;
+        canceled = false;
+        paused = false;
+        busy = true;
+        actionBtn.setEnabled(false);
+        statusTitle.setText("正在下载更新");
+        statusSub.setText(target.tag + (target.size > 0 ? " · " + humanSize(target.size) : ""));
+        progressShell.setVisibility(View.VISIBLE);
+        percentText.setText("0%");
+        detailText.setText("正在测速选择国内最快线路…");
+        speedText.setText("");
+        routeText.setText("测速选线中");
+        progressFill.setLayoutParams(new FrameLayout.LayoutParams(0, -1));
+
+        pauseBtn.setText("暂停");
+        pauseBtn.setOnClickListener(v -> {
+            paused = !paused;
+            pauseBtn.setText(paused ? "继续" : "暂停");
+            detailText.setText(paused ? "已暂停" : "继续下载…");
+        });
+        cancelBtn.setOnClickListener(v -> {
+            canceled = true;
+            paused = false;
+            worker = null;
+            busy = false;
+            progressShell.setVisibility(View.GONE);
+            statusTitle.setText("已取消下载");
+            statusSub.setText(target.tag);
+            actionBtn.setEnabled(true);
+            actionBtn.setText("立即更新");
+        });
+
+        Thread t = new Thread(() -> downloadWithBestRoute(target), "andmios-download-update");
+        worker = t;
+        t.start();
+    }
+
+    /** Probe candidate mirrors with a 256KB ranged request, pick fastest, then download. */
+    private void downloadWithBestRoute(final Release target) {
+        File out = new File(getCacheDir(), "AndmiOS-update.apk");
+        try {
+            // Phase 1: probe all routes for throughput.
+            String[] order = probeRoutes(target.downloadUrl);
+            if (order.length == 0) {
+                ui(() -> failDownload("全部线路测速失败，请检查网络"));
+                return;
+            }
+            ui(() -> routeText.setText("最快：" + routeLabel(order[0])));
+
+            // Phase 2: download with resume, failover across ordered routes.
+            long done = 0;
+            long total = target.size > 0 ? target.size : -1;
+            String active = order[0];
+            int routeIdx = 0;
+            int fails = 0;
+            long lastTick = System.currentTimeMillis();
+            long lastDone = 0;
+            double smoothBps = 0;
+            boolean headerChecked = false;
+
+            if (out.exists() && out.length() > 0) {
+                // Only resume if file name matches this release tag.
+                File mark = new File(getCacheDir(), "AndmiOS-update.tag");
+                String savedTag = mark.exists() ? new String(readAll(mark), "UTF-8").trim() : "";
+                if (savedTag.equals(target.tag)) done = out.length();
+                else { out.delete(); mark.delete(); }
+            }
+
+            while (!canceled && routeIdx < order.length && fails < order.length * 2) {
+                active = order[routeIdx];
+                String url = active + target.downloadUrl;
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(url).openConnection();
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(15000);
+                    conn.setInstanceFollowRedirects(true);
+                    if (done > 0) conn.setRequestProperty("Range", "bytes=" + done + "-");
+                    conn.connect();
+                    int code = conn.getResponseCode();
+                    if (code != 200 && code != 206) {
+                        fails++;
+                        routeIdx++;
+                        continue;
+                    }
+                    long contentLength = conn.getContentLengthLong();
+                    if (code == 206) total = done + contentLength;
+                    else if (contentLength > 0) { total = contentLength; done = 0; }
+                    if (!headerChecked) {
+                        File mark = new File(getCacheDir(), "AndmiOS-update.tag");
+                        try (FileOutputStream mf = new FileOutputStream(mark)) {
+                            mf.write(target.tag.getBytes("UTF-8"));
+                        }
+                        headerChecked = true;
+                    }
+                    fails = 0;
+                    boolean eof = false;
+                    try (InputStream in = conn.getInputStream();
+                         FileOutputStream fo = new FileOutputStream(out, code == 206 && done > 0)) {
+                        byte[] buf = new byte[1 << 16];
+                        int n;
+                        while (!canceled) {
+                            n = in.read(buf);
+                            if (n < 0) { eof = true; break; }
+                            while (paused && !canceled) Thread.sleep(120);
+                            if (canceled) break;
+                            fo.write(buf, 0, n);
+                            done += n;
+                            long now = System.currentTimeMillis();
+                            long dt = now - lastTick;
+                            if (dt >= 300) {
+                                double inst = (done - lastDone) * 1000.0 / dt;
+                                smoothBps = smoothBps <= 0 ? inst : smoothBps * 0.6 + inst * 0.4;
+                                final long d = done, tot = total, db = (long) smoothBps;
+                                final String label = routeLabel(active);
+                                ui(() -> updateProgress(d, tot, db, label));
+                                lastTick = now;
+                                lastDone = done;
+                            }
+                        }
+                    }
+                    if (canceled) { ui(this::cancelDone); return; }
+                    if (eof || (total > 0 && done >= total)) {
+                        out.setReadable(true, false);
+                        final long finalDone = done;
+                        final String finalRoute = routeLabel(active);
+                        ui(() -> {
+                            percentText.setText("100%");
+                            progressFill.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+                            detailText.setText("下载完成 · " + humanSize(finalDone));
+                            speedText.setText("");
+                            routeText.setText("线路：" + finalRoute);
+                            pauseBtn.setEnabled(false);
+                            actionBtn.setEnabled(true);
+                        });
+                        installApk(out);
+                        return;
+                    }
+                    // Connection dropped mid-way: try next route and resume.
+                    routeIdx++;
+                } catch (Throwable e) {
+                    fails++;
+                    routeIdx++;
+                    final String failedRoute = routeLabel(active);
+                    ui(() -> routeText.setText("切换线路：" + failedRoute));
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+            if (canceled) ui(this::cancelDone);
+            else ui(() -> failDownload("下载失败，请检查网络后重试"));
+        } catch (Throwable e) {
+            ui(() -> failDownload("下载异常：" + (e.getMessage() == null ? e.toString() : e.getMessage())));
+        }
+    }
+
+    private String[] probeRoutes(String rawUrl) {
+        final long[] speeds = new long[MIRRORS.length];
+        Thread[] ts = new Thread[MIRRORS.length];
+        for (int i = 0; i < MIRRORS.length; i++) {
+            final int idx = i;
+            ts[i] = new Thread(() -> {
+                HttpURLConnection conn = null;
+                try {
+                    long t0 = System.currentTimeMillis();
+                    conn = (HttpURLConnection) new URL(MIRRORS[idx] + rawUrl).openConnection();
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(8000);
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setRequestProperty("Range", "bytes=0-262143");
+                    conn.connect();
+                    int code = conn.getResponseCode();
+                    if (code != 200 && code != 206) return;
+                    long got = 0;
+                    try (InputStream in = conn.getInputStream()) {
+                        byte[] b = new byte[8192];
+                        int n;
+                        long deadline = t0 + 6000;
+                        while ((n = in.read(b)) > 0 && System.currentTimeMillis() < deadline) {
+                            got += n;
+                            if (got >= 262144) break;
+                        }
+                    }
+                    long ms = Math.max(1, System.currentTimeMillis() - t0);
+                    speeds[idx] = got >= 32768 ? got * 1000L / ms : 0;
+                } catch (Throwable ignored) {
+                    speeds[idx] = 0;
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }, "probe-" + idx);
+            ts[i].start();
+        }
+        for (Thread t : ts) {
+            try { t.join(7500); } catch (InterruptedException ignored) { }
+        }
+        List<Integer> ok = new ArrayList<>();
+        for (int i = 0; i < speeds.length; i++) if (speeds[i] > 0) ok.add(i);
+        ok.sort((a, b) -> Long.compare(speeds[b], speeds[a]));
+        String[] order = new String[ok.size()];
+        for (int i = 0; i < ok.size(); i++) order[i] = MIRRORS[ok.get(i)];
+        return order;
+    }
+
+    private void updateProgress(long done, long total, long bps, String route) {
+        int pct = total > 0 ? (int) Math.min(99, done * 100 / total) : 0;
+        percentText.setText(pct + "%");
+        int barW = barBox.getWidth() > 0 ? barBox.getWidth() : getResources().getDisplayMetrics().widthPixels - dp(84);
+        progressFill.setLayoutParams(new FrameLayout.LayoutParams(
+                total > 0 ? (int) (barW * pct / 100f) : dp(40), -1));
+        detailText.setText(humanSize(done) + (total > 0 ? " / " + humanSize(total) : "")
+                + (total > 0 && bps > 0 ? " · 剩余 " + eta(done, total, bps) : ""));
+        speedText.setText(bps > 0 ? "速度 " + humanSize(bps) + "/s" : "连接中…");
+        routeText.setText("线路：" + route);
+    }
+
+    private void failDownload(String msg) {
+        busy = false;
+        actionBtn.setEnabled(true);
+        actionBtn.setText("重试下载");
+        actionBtn.setOnClickListener(v -> { if (!busy) startDownload(); });
+        statusSub.setText(msg);
+        toast(msg);
+    }
+
+    private void cancelDone() {
+        busy = false;
+        progressShell.setVisibility(View.GONE);
+        statusTitle.setText("已取消下载");
+        actionBtn.setEnabled(true);
+        actionBtn.setText("立即更新");
+        actionBtn.setOnClickListener(v -> { if (!busy) startDownload(); });
+    }
+
+    private void installApk(File apk) {
+        statusTitle.setText("正在安装更新…");
+        statusSub.setText("请稍候，安装完成后将自动打开 AndmiOS");
+        Thread t = new Thread(() -> {
+            String res = runRoot("pm install -r -d '" + apk.getAbsolutePath() + "'");
+            boolean ok = res.toLowerCase(Locale.ROOT).contains("success");
+            ui(() -> {
+                busy = false;
+                actionBtn.setEnabled(true);
+                if (ok) {
+                    statusTitle.setText("安装完成");
+                    statusSub.setText("更新已安装，可返回首页重新启动");
+                    actionBtn.setText("重新开始检测");
+                    actionBtn.setOnClickListener(v -> check(true));
+                    toast("更新安装成功");
+                } else {
+                    statusTitle.setText("下载完成，需手动安装");
+                    statusSub.setText("root 静默安装失败，请打开文件管理安装 " + apk.getName());
+                    actionBtn.setText("用系统安装器");
+                    actionBtn.setOnClickListener(v -> {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            i.setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive");
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(i);
+                        } catch (Throwable e) { toast("请到文件管理手动安装更新的 APK"); }
+                    });
+                }
+            });
+        }, "andmios-install-update");
+        worker = t;
+        t.start();
+    }
+
+    private String runRoot(String cmd) {
+        try {
+            Process p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) sb.append(line).append('\n');
+            }
+            if (!p.waitFor(90, TimeUnit.SECONDS)) { p.destroy(); return "timeout"; }
+            return sb.toString().trim();
+        } catch (Throwable e) {
+            return "root error: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
+    private void ui(Runnable r) { runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) r.run(); }); }
+
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    private static String humanSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        double v = bytes;
+        String[] u = {"KB", "MB", "GB"};
+        int i = -1;
+        while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+        return String.format(Locale.ROOT, "%.1f %s", v, u[i]);
+    }
+
+    private static String eta(long done, long total, long bps) {
+        if (bps <= 0 || total <= done) return "--";
+        long s = (total - done) / bps;
+        if (s < 60) return s + " 秒";
+        return (s / 60) + " 分 " + (s % 60) + " 秒";
+    }
+
+    private static byte[] readAll(File f) {
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[4096]; int n;
+            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+            return bo.toByteArray();
+        } catch (Throwable e) { return new byte[0]; }
+    }
+
+    // ---------- lightweight GitHub Release API (no third-party deps) ----------
+
+    static Release fetchLatest() {
+        // Domestic acceleration first for the API call itself, direct GitHub last.
+        String[] apis = {
+                "https://gh-proxy.com/" + REPO_API,
+                "https://gh-proxy.org/" + REPO_API,
+                REPO_API
+        };
+        String json = null;
+        for (String url : apis) {
+            try {
+                json = get(url, 9000);
+                if (json != null && json.contains("\"tag_name\"")) break;
+            } catch (Throwable ignored) { }
+            json = null;
+        }
+        if (json == null) return null;
+        try {
+            Release r = new Release();
+            r.tag = stringField(json, "tag_name");
+            r.name = stringField(json, "name");
+            r.body = unescape(stringField(json, "body"));
+            int a = json.indexOf("\"assets\"");
+            if (a >= 0) {
+                String arr = json.substring(a);
+                int first = arr.indexOf('[');
+                int end = arr.indexOf(']', first);
+                if (first >= 0 && end > first) {
+                    String assets = arr.substring(first, end + 1);
+                    // prefer .apk asset
+                    String[] objs = assets.split("\\}\\s*,\\s*\\{");
+                    for (String o : objs) {
+                        String u = stringField(o, "browser_download_url");
+                        if (u.endsWith(".apk")) {
+                            r.downloadUrl = u;
+                            String sz = numberField(o, "size");
+                            if (!TextUtils.isEmpty(sz)) r.size = Long.parseLong(sz);
+                            break;
+                        }
+                    }
+                }
+            }
+            return TextUtils.isEmpty(r.tag) ? null : r;
+        } catch (Throwable e) { return null; }
+    }
+
+    private static String get(String url, int timeout) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(timeout);
+        c.setReadTimeout(timeout);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setRequestProperty("User-Agent", "AndmiOS-Updater");
+        c.connect();
+        try (InputStream in = c.getInputStream()) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192]; int n;
+            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+            return bo.toString("UTF-8");
+        } finally { c.disconnect(); }
+    }
+
+    private static String stringField(String json, String key) {
+        String needle = "\"" + key + "\"";
+        int i = json.indexOf(needle);
+        if (i < 0) return "";
+        int c = json.indexOf(':', i + needle.length());
+        if (c < 0) return "";
+        int q = json.indexOf('"', c + 1);
+        if (q < 0) return "";
+        int q2 = q + 1;
+        while (q2 < json.length()) {
+            char ch = json.charAt(q2);
+            if (ch == '\\') { q2 += 2; continue; }
+            if (ch == '"') return json.substring(q + 1, q2);
+            q2++;
+        }
+        return "";
+    }
+
+    private static String numberField(String json, String key) {
+        String needle = "\"" + key + "\"";
+        int i = json.indexOf(needle);
+        if (i < 0) return "";
+        int c = json.indexOf(':', i + needle.length());
+        if (c < 0) return "";
+        int s = c + 1;
+        while (s < json.length() && Character.isWhitespace(json.charAt(s))) s++;
+        int e = s;
+        while (e < json.length() && Character.isDigit(json.charAt(e))) e++;
+        return e > s ? json.substring(s, e) : "";
+    }
+
+    private static String unescape(String s) {
+        if (s == null || s.indexOf('\\') < 0) return s == null ? "" : s;
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '\\' || i + 1 >= s.length()) { b.append(c); continue; }
+            char n = s.charAt(++i);
+            switch (n) {
+                case 'n': b.append('\n'); break;
+                case 'r': b.append('\r'); break;
+                case 't': b.append('\t'); break;
+                case '"': b.append('"'); break;
+                case '\\': b.append('\\'); break;
+                case '/': b.append('/'); break;
+                case 'u':
+                    if (i + 4 < s.length()) {
+                        try { b.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16)); i += 4; }
+                        catch (Throwable e) { b.append(n); }
+                    } else b.append(n);
+                    break;
+                default: b.append(n);
+            }
+        }
+        return b.toString();
+    }
+}

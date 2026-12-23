@@ -206,7 +206,14 @@ public final class HomeActivity extends Activity {
 
         animateIn(root);
         refresh();
+
+        // Auto-check GitHub latest Release on every launch; badge the update icon if newer.
+        UpdateChecker.checkOnLaunch(this, () -> {
+            if (updateBadge != null)
+                updateBadge.setVisibility(UpdateChecker.hasUpdate(this) ? View.VISIBLE : View.GONE);
+        });
     }
+    private View updateBadge;
 
     /**
      * Brand header: the real Apple vector mark in white on a dark circular disc with a soft
@@ -338,10 +345,26 @@ public final class HomeActivity extends Activity {
                     startActivity(new Intent(this, FileManagerActivity.class));
                     overridePendingTransition(0, 0);
                 });
-        // Two empty cells keep the same 4-column rhythm so icons align with row 1.
+        // Software Update: unique rose/magenta gradient, red badge when a new GitHub Release exists.
+        View s3 = appIcon(R.drawable.ic_app_update, 0xFFFF6B8B, 0xFFC2185B,
+                R.string.home_update_entry, v -> {
+                    startActivity(new Intent(this, UpdateActivity.class));
+                    overridePendingTransition(0, 0);
+                });
+        View badge = new View(this);
+        badge.setBackground(roundRect(0xFFFF3B30, dp(5), 0, 0));
+        FrameLayout stage3 = (FrameLayout) ((LinearLayout) s3).getChildAt(0);
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(dp(10), dp(10));
+        bp.gravity = Gravity.TOP | Gravity.RIGHT;
+        bp.rightMargin = dp(10);
+        bp.topMargin = dp(10);
+        stage3.addView(badge, bp);
+        updateBadge = badge;
+        badge.setVisibility(UpdateChecker.hasUpdate(this) ? View.VISIBLE : View.GONE);
+
+        // One empty cell keeps the same 4-column rhythm so icons align with row 1.
         View e1 = new View(this);
-        View e2 = new View(this);
-        weightRow(row2, s1, s2, e1, e2);
+        weightRow(row2, s1, s2, s3, e1);
         root.addView(row2);
     }
 

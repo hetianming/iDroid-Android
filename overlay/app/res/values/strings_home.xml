@@ -73,4 +73,5 @@
     <string name="home_hint_first">Install the firmware and finish setup to begin</string>
     <string name="home_store_entry">App Store</string>
     <string name="home_filemanager_entry">Files</string>
+    <string name="home_update_entry">Software Update</string>
 </resources>
