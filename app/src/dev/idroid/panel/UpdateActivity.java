@@ -326,6 +326,8 @@ public final class UpdateActivity extends Activity {
         });
         highlight.setOnClickListener(v -> toast("AndmiOS：iOS 原生手势、应用商店、文件管理、独立音量与导航隔离"));
         notes.setOnClickListener(v -> showNotes());
+
+        setContentView(frame);
     }
 
     /** Simple vertical stack with even spacing. */
