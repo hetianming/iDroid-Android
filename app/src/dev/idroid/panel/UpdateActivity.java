@@ -11,11 +11,13 @@ import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -107,6 +109,9 @@ public final class UpdateActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         palette();
+        // Lock the window background to the deep aurora base so the light-mode
+        // Theme.Home windowBackground (#FFF2F2F7) can never leak through.
+        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0D0B24));
         if (Build.VERSION.SDK_INT >= 23) {
             // Backdrop is always a deep violet aurora, so status bar icons stay light
             // regardless of the system light/dark setting.
@@ -393,30 +398,36 @@ public final class UpdateActivity extends Activity {
         Backdrop(Context c) { super(c); p = new Paint(Paint.ANTI_ALIAS_FLAG); }
         @Override
         protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            // Always fill the deep base first; glow layers are additive polish only,
+            // so a shader issue on any device can never leave a pale/blank screen.
+            c.drawColor(0xFF0D0B24);
             try {
-                int w = getWidth(), h = getHeight();
-                if (w <= 0 || h <= 0) return;
                 p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
                         new int[]{0xFF0D0B24, 0xFF1A1240, 0xFF2B1446, 0xFF120C2A},
                         new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, p);
-
+            } catch (Throwable ignored) { }
+            try {
                 p.setShader(new RadialGradient(w * 0.82f, h * 0.62f, w * 0.52f,
                         new int[]{0x99FF7A59, 0x55FF4E8B, 0x00000000},
                         new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, p);
-
+            } catch (Throwable ignored) { }
+            try {
                 p.setShader(new RadialGradient(w * 0.15f, h * 0.72f, w * 0.45f,
                         new int[]{0x80FF9B3D, 0x30FF6A5E, 0x00000000},
                         new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, p);
-
+            } catch (Throwable ignored) { }
+            try {
                 p.setShader(new RadialGradient(w * 0.55f, h * 0.18f, w * 0.6f,
                         new int[]{0x558A6BFF, 0x00000000},
                         new float[]{0f, 1f}, Shader.TileMode.CLAMP));
                 c.drawRect(0, 0, w, h, p);
-
-                // Soft translucent arc sweeping across the lower half
+            } catch (Throwable ignored) { }
+            try {
                 p.setShader(null);
                 p.setColor(0x1AFFFFFF);
                 Path arc = new Path();
@@ -481,20 +492,90 @@ public final class UpdateActivity extends Activity {
         return out;
     }
 
-    /** Full-screen frosted layer + centred translucent card. */
+    /**
+     * Frosted glass background for the sheet card only: samples the already-blurred
+     * full-screen snapshot at the card's own screen rectangle, so ONLY the small card
+     * is blurred while the rest of the UI stays crisp and untouched (no dim, no shade).
+     */
+    private final class FrostedCardDrawable extends android.graphics.drawable.Drawable {
+        private final Bitmap blur;
+        private final float scale;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int offX, offY;
+        private final float radius;
+        private final Path clip = new Path();
+
+        FrostedCardDrawable(Bitmap blur, int fullW, int fullH) {
+            this.blur = blur;
+            this.scale = (blur != null && fullW > 0) ? blur.getWidth() / (float) fullW : 1f;
+            this.radius = dp(24);
+        }
+
+        void setOffset(int x, int y) { offX = x; offY = y; }
+
+        private Path rounded(float l, float t, float r, float b) {
+            Path path = new Path();
+            float rad = Math.min(radius, Math.min(r - l, b - t) / 2f);
+            path.moveTo(l + rad, t);
+            path.lineTo(r - rad, t);
+            path.quadTo(r, t, r, t + rad);
+            path.lineTo(r, b - rad);
+            path.quadTo(r, b, r - rad, b);
+            path.lineTo(l + rad, b);
+            path.quadTo(l, b, l, b - rad);
+            path.lineTo(l, t + rad);
+            path.quadTo(l, t, l + rad, t);
+            path.close();
+            return path;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            clip.set(rounded(b.left, b.top, b.right, b.bottom));
+            canvas.save();
+            canvas.clipPath(clip);
+            // Dark base (also covers the case where no snapshot was available).
+            p.setShader(null);
+            p.setColor(0xE01C1C1E);
+            canvas.drawRect(b, p);
+            if (blur != null) {
+                // Map screen coords to the downscaled blur bitmap at the card's position.
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.setScale(scale, scale);
+                m.postTranslate(-offX * scale, -offY * scale);
+                p.setShader(null);
+                canvas.drawBitmap(blur, m, p);
+                // Subtle dark tint keeps white labels legible over the blurred content.
+                p.setColor(0xB01C1C1E);
+                canvas.drawRect(b, p);
+            }
+            canvas.restore();
+            // Fine glass rim.
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(1));
+            p.setColor(GLASS_STROKE);
+            canvas.drawPath(clip, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+
+        @Override public void setAlpha(int a) { p.setAlpha(a); }
+        @Override public void setColorFilter(ColorFilter cf) { p.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Centred frosted card; everything outside the card is left completely unchanged. */
     private Dialog glassSheet(LinearLayout card) {
         card.setClickable(true);
-        FrameLayout wrap = new FrameLayout(this);
         Bitmap blur = backdropBlur();
-        if (blur != null) {
-            ImageView bg = new ImageView(this);
-            bg.setImageBitmap(blur);
-            bg.setScaleType(ImageView.ScaleType.FIT_XY);
-            wrap.addView(bg, new FrameLayout.LayoutParams(-1, -1));
-        }
-        View shade = new View(this);
-        shade.setBackgroundColor(0xA0000000);
-        wrap.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        final FrostedCardDrawable fd = new FrostedCardDrawable(
+                blur, getResources().getDisplayMetrics().widthPixels,
+                getResources().getDisplayMetrics().heightPixels);
+        card.setBackground(fd);
+
+        FrameLayout wrap = new FrameLayout(this);
         wrap.addView(card, new FrameLayout.LayoutParams(
                 Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(40)),
                 WindowManager.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
@@ -509,18 +590,20 @@ public final class UpdateActivity extends Activity {
             w.setLayout(-1, -1);
         }
         dlg.show();
+        // Locate the card after layout so the frosted background samples the exact
+        // region behind it, then redraw.
+        card.post(() -> {
+            int[] loc = new int[2];
+            card.getLocationOnScreen(loc);
+            fd.setOffset(loc[0], loc[1]);
+            card.invalidate();
+        });
         return dlg;
     }
 
     private LinearLayout sheetCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable surface = new GradientDrawable();
-        surface.setShape(GradientDrawable.RECTANGLE);
-        surface.setColor(0xC928282C);
-        surface.setCornerRadius(dp(24));
-        surface.setStroke(dp(1), GLASS_STROKE);
-        card.setBackground(surface);
         card.setPadding(0, dp(16), 0, 0);
         return card;
     }
