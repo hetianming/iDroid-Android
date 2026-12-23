@@ -2,55 +2,31 @@
 <resources>
     <color name="ic_launcher_background">#000000</color>
 
-    <!-- The app's one palette: SettingsActivity, SetupActivity and every dialog. A screen
-         names a role, never a raw colour, so the whole app can change together. -->
-    <!-- 与 iOS 风格首页同步的浅色调色板：浅灰底、白卡、iOS 蓝强调色。 -->
-    <color name="bg">#FFF2F2F7</color>
-    <color name="card">#FFFFFFFF</color>
-    <color name="line">#FFE5E5EA</color>
-    <color name="text_primary">#FF1C1C1E</color>
+    <!-- v0.1 minimalist OLED palette: black canvas, subtle dark surface, single Android green accent. -->
+    <color name="bg">#FF000000</color>
+    <color name="card">#FF1C1C1E</color>
+    <color name="line">#FF2C2C2E</color>
+    <color name="text_primary">#FFF5F5F7</color>
     <color name="text_secondary">#FF8E8E93</color>
-    <color name="accent">#FF007AFF</color>
-    <color name="ok">#FF34C759</color>
-    <color name="info">#FF007AFF</color>
-    <color name="warn">#FFFF9F0A</color>
-    <color name="error">#FFFF3B30</color>
+    <color name="accent">#FF3DDC84</color>
+    <color name="ok">#FF3DDC84</color>
+    <color name="info">#FF3DDC84</color>
+    <color name="warn">#FFFFB340</color>
+    <color name="error">#FFFF453A</color>
 
-    <!-- The glass the install history and the guest quick actions float on (light theme). -->
-    <color name="glass_top">#F0FFFFFF</color>
-    <color name="glass_bottom">#E6F2F2F7</color>
-    <color name="glass_line">#77B0B0B8</color>
+    <!-- The glass the install history and the guest quick actions float on. -->
+    <color name="glass_top">#F0434A57</color>
+    <color name="glass_bottom">#F51C1E27</color>
+    <color name="glass_line">#77FFFFFF</color>
 
-    <!-- 官方 v0.9 新增：dialog 正文与输入框填充（日间浅色主题取值，深色见 values-night）。 -->
-    <color name="dialog_message">#FF1C1C1E</color>
-    <color name="dialog_input_fill">#FFF2F2F7</color>
-
-    <!-- 首页语义色（亮色）。HomeActivity 运行时按 uiMode 取同一批名字，深色见 values-night。 -->
-    <color name="home_blue">#FF007AFF</color>
-    <!-- 实心主按钮（启动 iOS）专用蓝：日间同强调色，夜间收敛，避免大面积刺眼。 -->
-    <color name="home_fill_blue">#FF007AFF</color>
-    <color name="home_green">#FF34C759</color>
-    <color name="home_orange">#FFFF9F0A</color>
-    <!-- 手势说明图标的语义色：回主屏=青、多任务=紫、锁定=灰。 -->
-    <color name="home_cyan">#FF5AC8FA</color>
-    <color name="home_purple">#FFAF52DE</color>
-    <color name="home_icon_gray">#FF8E8E93</color>
-    <color name="home_label">#FF1C1C1E</color>
-    <color name="home_secondary">#FF8E8E93</color>
-    <color name="home_separator">#FFE5E5EA</color>
-    <color name="home_pressed">#FFE5E5EA</color>
-    <color name="home_chevron">#FFC7C7CC</color>
-    <color name="home_log_bg">#FFF2F2F7</color>
-    <color name="home_warn_fg">#FFB45309</color>
-    <color name="home_warn_bg">#FFFFF8EA</color>
-    <color name="home_warn_border">#FFFFE0A3</color>
-    <color name="home_btn_pressed">#FFE9E9EB</color>
-
-    <!-- 官方0.10新增配色（segment/quick actions） -->
     <!-- Dialog text and filled input fields. -->
+    <color name="dialog_message">#FFD1D1D6</color>
+    <color name="dialog_input_fill">#FF1C1C1E</color>
+
     <!-- Inline settings segmented control. -->
-    <color name="segment_track">#FF2C2C2E</color>
-    <color name="segment_selected">#FF48484A</color>
+    <color name="segment_track">#FF1C1C1E</color>
+    <color name="segment_selected">#FF2E2E30</color>
+
     <!-- Guest quick-action tiles and their floating handle. -->
     <color name="quick_ripple">#33FFFFFF</color>
     <color name="quick_tile_top">#558F99A8</color>

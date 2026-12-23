@@ -2,433 +2,354 @@
 package dev.idroid.panel;
 
 import android.app.Activity;
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.content.res.Configuration;
+import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import java.io.File;
 
 /**
- * [本地定制] IPA 商店的下载管理页：iOS 分组列表风格，替换原先的系统 AlertDialog。
- * 顶部实时汇总「正在下载数 + 总速度」，下面按「进行中 / 已完成」分组，
- * 每行可取消、失败可重试，底部清除已完成。数据来自下载服务的广播 + 本地历史。
+ * Standalone download-manager screen for the App Store. Lists every task with live speed,
+ * transferred/total size and estimated remaining time, and offers per-file actions
+ * (pause / resume / retry / cancel / install / remove / details). Backed by
+ * {@link StoreDownloader}, so downloads continue while this screen is closed.
  */
-public final class DownloadsActivity extends Activity {
-    private int BLUE, GRAY_BG, CARD, LABEL, SECONDARY, GREEN, RED, CHIP_BG;
-    private boolean night;
+public final class DownloadsActivity extends Activity implements StoreDownloader.Listener {
 
-    private final List<StoreDownloadService.TaskView> tasks = new ArrayList<>();
-    private LinearLayout listBox, emptyBox;
-    private TextView statCount, statSpeed;
-    private boolean registered = false;
-    private final android.os.Handler poll = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable pollTask = new Runnable() {
-        @Override public void run() {
-            // 广播兜底：直接读服务写入的实时快照，确保进度/速度持续刷新
-            try {
-                String json = getSharedPreferences(StoreDownloadService.PREFS, MODE_PRIVATE)
-                        .getString(StoreDownloadService.KEY_TASKS, "");
-                parse(json);
-                render();
-            } catch (Exception ignored) { }
-            poll.postDelayed(this, 600);
-        }
-    };
+    private int BG, SURFACE, CARD_STROKE, LABEL, SECONDARY, BLUE, GREEN, RED, ON_COLOR;
 
-    private final BroadcastReceiver receiver = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context c, Intent i) {
-            if (!StoreDownloadService.ACTION_STATE.equals(i.getAction())) return;
-            parse(i.getStringExtra("tasks"));
-            render();
-        }
+    private LinearLayout list;
+    private final Handler handler = new Handler();
+    private final Runnable ticker = new Runnable() {
+        public void run() { render(); handler.postDelayed(this, 700); }
     };
 
     @Override
-    protected void attachBaseContext(Context base) {
-        super.attachBaseContext(AppLanguage.wrap(base));
-    }
-
-    @Override
-    public void finish() {
-        super.finish();
-        overridePendingTransition(0, 0); // [延迟修复] 返回去掉 ColorOS 关闭窗口动画
-    }
-
-    @Override
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        palette();
-        if (android.os.Build.VERSION.SDK_INT >= 23) {
-            int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
-            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(resolveColor(R.color.home_bg));
+            boolean dark = (getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            if (!dark && Build.VERSION.SDK_INT >= 23)
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             getWindow().getDecorView().setSystemUiVisibility(flags);
-            getWindow().setStatusBarColor(Color.TRANSPARENT);
-            getWindow().setNavigationBarColor(GRAY_BG);
         }
+        palette();
+        StoreDownloader.get().init(this);
 
+        int side = dp(18);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(Backdrop.make(this, GRAY_BG));
+        root.setBackgroundColor(BG);
 
-        // 顶栏
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(16), dp(44), dp(16), dp(6));
-        TextView back = new TextView(this);
-        back.setText("‹");
-        back.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 34);
-        back.setTextColor(BLUE);
-        back.setPadding(0, 0, dp(10), 0);
-        back.setOnClickListener(v -> finish());
-        bar.addView(back);
         TextView title = new TextView(this);
-        title.setText(getString(R.string.custom_store_dl_manager));
-        title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 22);
+        title.setText(R.string.store_downloads_title);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 30);
+        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         title.setTextColor(LABEL);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        bar.addView(title);
-        root.addView(bar);
+        title.setPadding(side, dp(34), side, dp(6));
+        root.addView(title);
 
-        ScrollView sv = new ScrollView(this);
-        sv.setFillViewport(true);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(10), dp(16), dp(24));
+        TextView sub = new TextView(this);
+        sub.setText(R.string.store_dl_subtitle);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        sub.setTextColor(SECONDARY);
+        sub.setPadding(side, 0, side, dp(12));
+        root.addView(sub);
 
-        // 统计卡片
-        LinearLayout stat = new LinearLayout(this);
-        stat.setOrientation(LinearLayout.HORIZONTAL);
-        stat.setGravity(Gravity.CENTER_VERTICAL);
-        stat.setBackground(round(CARD, dp(16), 0, 0));
-        stat.setPadding(dp(18), dp(18), dp(18), dp(18));
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        statCount = new TextView(this);
-        statCount.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 30);
-        statCount.setTextColor(BLUE);
-        statCount.setTypeface(Typeface.DEFAULT_BOLD);
-        TextView cap = new TextView(this);
-        cap.setText(getString(R.string.custom_store_dl_stat_sub));
-        cap.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
-        cap.setTextColor(SECONDARY);
-        left.addView(statCount);
-        left.addView(cap);
-        stat.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
-        statSpeed = new TextView(this);
-        statSpeed.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20);
-        statSpeed.setTextColor(LABEL);
-        statSpeed.setTypeface(Typeface.DEFAULT_BOLD);
-        statSpeed.setGravity(Gravity.END);
-        stat.addView(statSpeed);
-        content.addView(stat, new LinearLayout.LayoutParams(-1, -2, 0));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(side, dp(4), side, dp(26));
+        scroll.addView(list, new ViewGroup.LayoutParams(-1, -2));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        // 列表容器 + 空状态
-        listBox = new LinearLayout(this);
-        listBox.setOrientation(LinearLayout.VERTICAL);
-        content.addView(listBox, new LinearLayout.LayoutParams(-1, -2, 0));
-
-        emptyBox = new LinearLayout(this);
-        emptyBox.setOrientation(LinearLayout.VERTICAL);
-        emptyBox.setGravity(Gravity.CENTER);
-        emptyBox.setPadding(dp(16), dp(56), dp(16), dp(56));
-        TextView eg = new TextView(this);
-        eg.setText("⇩");
-        eg.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 46);
-        eg.setTextColor(CHIP_BG);
-        eg.setGravity(Gravity.CENTER);
-        TextView et = new TextView(this);
-        et.setText(getString(R.string.custom_store_dl_empty));
-        et.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15);
-        et.setTextColor(SECONDARY);
-        et.setGravity(Gravity.CENTER);
-        et.setPadding(0, dp(10), 0, dp(20));
-        TextView go = new TextView(this);
-        go.setText(getString(R.string.custom_store_dl_go_store));
-        go.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
-        go.setTextColor(Color.WHITE);
-        go.setTypeface(Typeface.DEFAULT_BOLD);
-        go.setBackground(round(BLUE, dp(20), 0, 0));
-        go.setPadding(dp(24), dp(10), dp(24), dp(10));
-        go.setOnClickListener(v -> finish());
-        emptyBox.addView(eg);
-        emptyBox.addView(et);
-        emptyBox.addView(go);
-        content.addView(emptyBox, new LinearLayout.LayoutParams(-1, -2, 0));
-
-        // 底部操作
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setPadding(0, dp(18), 0, 0);
-        TextView clear = new TextView(this);
-        clear.setText(getString(R.string.custom_store_dl_clear));
-        clear.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14);
-        clear.setTextColor(SECONDARY);
-        clear.setGravity(Gravity.CENTER);
-        clear.setBackground(round(CHIP_BG, dp(12), 0, 0));
-        clear.setPadding(dp(12), dp(12), dp(12), dp(12));
-        clear.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        clear.setOnClickListener(v -> {
-            Intent c = new Intent(this, StoreDownloadService.class);
-            c.setAction(StoreDownloadService.ACTION_CLEAR);
-            startService(c);
-            new android.os.Handler().postDelayed(this::query, 300);
-        });
-        actions.addView(clear);
-        content.addView(actions);
-
-        sv.addView(content, new ScrollView.LayoutParams(-1, -1));
-        root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
-
-        restore();
-        query();
     }
 
     @Override
-    protected void onStart() {
-        super.onStart();
-        if (!registered) {
-            try {
-                registerReceiver(receiver, new IntentFilter(StoreDownloadService.ACTION_STATE));
-                registered = true;
-            } catch (Exception ignored) { }
-        }
-        query();
-        poll.removeCallbacks(pollTask);
-        poll.post(pollTask);
+    protected void onResume() {
+        super.onResume();
+        StoreDownloader.get().addListener(this);
+        render();
+        handler.postDelayed(ticker, 700);
     }
 
     @Override
-    protected void onStop() {
-        poll.removeCallbacks(pollTask);
-        if (registered) {
-            try { unregisterReceiver(receiver); } catch (Exception ignored) { }
-            registered = false;
-        }
-        super.onStop();
+    protected void onPause() {
+        super.onPause();
+        StoreDownloader.get().removeListener(this);
+        handler.removeCallbacks(ticker);
     }
 
-    private void query() {
-        try {
-            Intent q = new Intent(this, StoreDownloadService.class);
-            q.setAction(StoreDownloadService.ACTION_QUERY);
-            startService(q);
-        } catch (Exception ignored) { }
+    @Override
+    public void onChanged() { render(); }
+
+    private void palette() {
+        BG = resolveColor(R.color.home_bg);
+        SURFACE = resolveColor(R.color.home_card);
+        CARD_STROKE = resolveColor(R.color.home_card_stroke);
+        LABEL = resolveColor(R.color.home_label);
+        SECONDARY = resolveColor(R.color.home_secondary);
+        BLUE = resolveColor(R.color.home_blue);
+        GREEN = resolveColor(R.color.home_green);
+        RED = 0xFFFF453A;
+        ON_COLOR = resolveColor(R.color.home_on_color);
     }
 
-    private void restore() {
-        try {
-            String json = getSharedPreferences(StoreDownloadService.PREFS, MODE_PRIVATE)
-                    .getString(StoreDownloadService.KEY_TASKS, "");
-            parse(json);
-            render();
-        } catch (Exception ignored) { }
+    private int resolveColor(int res) {
+        if (Build.VERSION.SDK_INT >= 23) return getResources().getColor(res, getTheme());
+        //noinspection deprecation
+        return getResources().getColor(res);
     }
 
-    private void parse(String json) {
-        if (json == null) return;
-        try {
-            JSONArray arr = new JSONArray(json);
-            tasks.clear();
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
-                tasks.add(new StoreDownloadService.TaskView(
-                        o.optString("id", ""), o.optString("name", ""),
-                        o.optString("url", ""), o.optString("version", ""),
-                        o.optString("phase", ""), o.optString("phaseMsg", ""),
-                        o.optInt("percent", 0), o.optLong("speed", 0)));
-            }
-        } catch (Exception ignored) { }
+    private int dp(float v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v,
+                getResources().getDisplayMetrics()));
     }
 
     private void render() {
-        // 统计
-        int active = 0;
-        long speed = 0;
-        for (StoreDownloadService.TaskView t : tasks) if (t.active()) { active++; speed += t.speed; }
-        statCount.setText(active + "");
-        statSpeed.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20);
-        if (active > 0) {
-            statSpeed.setTextColor(LABEL);
-            statSpeed.setText(speed > 0 ? formatSpeed(speed) : getString(R.string.custom_store_dl_starting));
-        } else {
-            statSpeed.setTextColor(SECONDARY);
-            statSpeed.setText("—");
+        if (list == null) return;
+        list.removeAllViews();
+        java.util.List<StoreDownloader.Task> tasks = StoreDownloader.get().tasks();
+        if (tasks.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.store_downloads_empty);
+            empty.setTextColor(SECONDARY);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(60), 0, 0);
+            list.addView(empty);
+            return;
         }
-
-        listBox.removeAllViews();
-        boolean any = !tasks.isEmpty();
-        emptyBox.setVisibility(any ? View.GONE : View.VISIBLE);
-        listBox.setVisibility(any ? View.VISIBLE : View.GONE);
-
-        // 进行中
-        List<StoreDownloadService.TaskView> act = new ArrayList<>(), fin = new ArrayList<>();
-        for (StoreDownloadService.TaskView t : tasks) (t.active() ? act : fin).add(t);
-        if (!act.isEmpty()) {
-            listBox.addView(section(getString(R.string.custom_store_dl_section_active)));
-            for (StoreDownloadService.TaskView t : act) listBox.addView(row(t));
-        }
-        if (!fin.isEmpty()) {
-            listBox.addView(section(getString(R.string.custom_store_dl_section_done)));
-            for (StoreDownloadService.TaskView t : fin) listBox.addView(row(t));
-        }
+        for (StoreDownloader.Task t : tasks) list.addView(row(t));
     }
 
-    private View section(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
-        tv.setTextColor(SECONDARY);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(4), dp(16), dp(4), dp(8));
-        return tv;
-    }
-
-    private View row(StoreDownloadService.TaskView t) {
+    private View row(final StoreDownloader.Task t) {
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(round(CARD, dp(14), 0, 0));
-        card.setPadding(dp(14), dp(12), dp(12), dp(12));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(8);
-        card.setLayoutParams(lp);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setColor(SURFACE);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), CARD_STROKE);
+        card.setBackground(bg);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.bottomMargin = dp(12);
+        card.setLayoutParams(cp);
 
-        // 状态图标
-        TextView ico = new TextView(this);
-        String glyph;
-        int ic;
-        if (t.done()) { glyph = "✓"; ic = GREEN; }
-        else if (t.failed()) { glyph = "!"; ic = RED; }
-        else if ("canceled".equals(t.phase)) { glyph = "×"; ic = SECONDARY; }
-        else { glyph = "⇩"; ic = BLUE; }
-        ico.setText(glyph);
-        ico.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 18);
-        ico.setTextColor(Color.WHITE);
-        ico.setTypeface(Typeface.DEFAULT_BOLD);
-        ico.setGravity(Gravity.CENTER);
-        ico.setBackground(round(ic, dp(18), 0, 0));
-        ico.setLayoutParams(new LinearLayout.LayoutParams(dp(36), dp(36)));
-        card.addView(ico);
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
 
-        // 中间文字
-        LinearLayout mid = new LinearLayout(this);
-        mid.setOrientation(LinearLayout.VERTICAL);
-        mid.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-        mid.setPadding(dp(12), 0, dp(8), 0);
+        ImageView icon = new ImageView(this);
+        icon.setImageBitmap(letterIcon(t.name));
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        top.addView(icon);
+
+        LinearLayout meta = new LinearLayout(this);
+        meta.setOrientation(LinearLayout.VERTICAL);
+        meta.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        meta.setPadding(dp(10), 0, dp(6), 0);
+
         TextView name = new TextView(this);
         name.setText(t.name);
-        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        name.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         name.setTextColor(LABEL);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setSingleLine(true);
-        mid.addView(name);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        meta.addView(name);
 
-        String sub;
-        if (t.active()) {
-            sub = t.percent + "%" + (t.speed > 0 ? "  ·  " + formatSpeed(t.speed) : "");
-        } else sub = t.phaseMsg;
-        TextView subv = new TextView(this);
-        subv.setText(sub);
-        subv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
-        subv.setTextColor(SECONDARY);
-        subv.setSingleLine(true);
-        mid.addView(subv);
-        if (t.active()) {
-            ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-            pb.setMax(100);
-            pb.setProgress(t.percent);
-            pb.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(5)));
-            pb.setPadding(0, dp(4), 0, 0);
-            mid.addView(pb);
-        }
-        card.addView(mid);
+        TextView status = new TextView(this);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+        status.setTextColor(statusColor(t.status));
+        status.setText(statusText(t));
+        meta.addView(status);
+        top.addView(meta);
+        card.addView(top);
 
-        // 操作按钮
-        TextView act = new TextView(this);
-        if (t.active()) {
-            act.setText(getString(R.string.custom_store_dl_cancel));
-            act.setTextColor(RED);
-            act.setBackground(round(CHIP_BG, dp(14), 0, 0));
-            act.setOnClickListener(v -> {
-                Intent c = new Intent(this, StoreDownloadService.class);
-                c.setAction(StoreDownloadService.ACTION_CANCEL);
-                c.putExtra(StoreDownloadService.EXTRA_ID, t.id);
-                startService(c);
-                new android.os.Handler().postDelayed(this::query, 300);
-            });
-        } else if (t.failed() && t.url != null && !t.url.isEmpty()) {
-            act.setText(getString(R.string.custom_store_dl_retry));
-            act.setTextColor(BLUE);
-            act.setBackground(round(CHIP_BG, dp(14), 0, 0));
-            act.setOnClickListener(v -> {
-                Intent c = new Intent(this, StoreDownloadService.class);
-                c.setAction(StoreDownloadService.ACTION_START);
-                c.putExtra(StoreDownloadService.EXTRA_NAME, t.name);
-                c.putExtra(StoreDownloadService.EXTRA_URL, t.url);
-                c.putExtra(StoreDownloadService.EXTRA_VERSION, t.version);
-                startService(c);
-                new android.os.Handler().postDelayed(this::query, 300);
-            });
-        } else {
-            act.setText("");
+        // Detail line: speed · transferred/total · remaining time
+        TextView detail = new TextView(this);
+        detail.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        detail.setTextColor(SECONDARY);
+        detail.setPadding(dp(52), dp(4), 0, 0);
+        detail.setText(detailText(t));
+        card.addView(detail);
+
+        if (t.status == StoreDownloader.ST_DOWNLOADING || t.status == StoreDownloader.ST_QUEUED
+                || t.status == StoreDownloader.ST_PAUSED) {
+            ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(10000);
+            int pct = t.total > 0 ? (int) (t.done * 10000 / t.total) : 0;
+            bar.setProgress(pct);
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(6));
+            bp.topMargin = dp(8);
+            bar.setLayoutParams(bp);
+            card.addView(bar);
         }
-        act.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
-        act.setTypeface(Typeface.DEFAULT_BOLD);
-        act.setGravity(Gravity.CENTER);
-        act.setPadding(dp(12), dp(8), dp(12), dp(8));
-        card.addView(act);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
+        ap.topMargin = dp(10);
+        actions.setLayoutParams(ap);
+
+        switch (t.status) {
+            case StoreDownloader.ST_DOWNLOADING:
+            case StoreDownloader.ST_QUEUED:
+                actions.addView(action(getString(R.string.store_dl_pause), SECONDARY, v -> StoreDownloader.get().pause(t)));
+                actions.addView(action(getString(R.string.store_cancel), RED, v -> StoreDownloader.get().cancel(t)));
+                break;
+            case StoreDownloader.ST_PAUSED:
+                actions.addView(action(getString(R.string.store_dl_resume), BLUE, v -> StoreDownloader.get().resume(t)));
+                actions.addView(action(getString(R.string.store_dl_retry), SECONDARY, v -> StoreDownloader.get().retry(t)));
+                actions.addView(action(getString(R.string.store_dl_remove), RED, v -> confirmRemove(t)));
+                break;
+            case StoreDownloader.ST_DONE:
+                if (t.file != null && new File(t.file).exists()) {
+                    actions.addView(action(getString(R.string.store_dl_install), BLUE, v -> {
+                        StoreDownloader.get().install(t);
+                        toast(R.string.store_queued);
+                    }));
+                }
+                actions.addView(action(getString(R.string.store_dl_details), SECONDARY, v -> showDetails(t)));
+                actions.addView(action(getString(R.string.store_dl_remove), RED, v -> confirmRemove(t)));
+                break;
+            case StoreDownloader.ST_FAILED:
+            case StoreDownloader.ST_CANCELED:
+                actions.addView(action(getString(R.string.store_dl_retry), BLUE, v -> StoreDownloader.get().retry(t)));
+                actions.addView(action(getString(R.string.store_dl_remove), RED, v -> confirmRemove(t)));
+                break;
+        }
+        card.addView(actions);
         return card;
     }
 
-    private static String formatSpeed(long bps) {
-        if (bps >= 1024 * 1024) return String.format(Locale.ROOT, "%.1fM/s", bps / 1048576.0);
-        return String.format(Locale.ROOT, "%dK/s", bps / 1024);
+    private String statusText(StoreDownloader.Task t) {
+        switch (t.status) {
+            case StoreDownloader.ST_DOWNLOADING: return getString(R.string.store_dl_downloading_pct, pct(t));
+            case StoreDownloader.ST_PAUSED: return getString(R.string.store_dl_paused);
+            case StoreDownloader.ST_DONE: return getString(R.string.store_dl_done);
+            case StoreDownloader.ST_FAILED: return getString(R.string.store_dl_failed)
+                    + (t.error == null || t.error.isEmpty() ? "" : " · " + t.error);
+            case StoreDownloader.ST_CANCELED: return getString(R.string.store_dl_canceled);
+            default: return getString(R.string.store_loading);
+        }
     }
 
-    private void palette() {
-        night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        BLUE = getColor(R.color.home_blue);
-        GREEN = getColor(R.color.home_green);
-        GRAY_BG = getColor(R.color.bg);
-        CARD = getColor(R.color.card);
-        LABEL = getColor(R.color.home_label);
-        SECONDARY = getColor(R.color.home_secondary);
-        RED = Color.parseColor("#FF453A");
-        CHIP_BG = night ? 0x22FFFFFF : 0x12000000;
+    private int pct(StoreDownloader.Task t) {
+        return t.total > 0 ? (int) (t.done * 100 / t.total) : 0;
     }
 
-    private GradientDrawable round(int color, float radius, int stroke, int w) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(radius);
-        if (stroke > 0) d.setStroke(w, stroke);
-        return d;
+    private String detailText(StoreDownloader.Task t) {
+        String size = StoreDownloader.humanSize(t.done) + " / "
+                + (t.total > 0 ? StoreDownloader.humanSize(t.total) : "?");
+        if (t.status == StoreDownloader.ST_DOWNLOADING) {
+            String eta = getString(R.string.store_dl_eta, StoreDownloader.humanEta(t.total - t.done, t.speed));
+            return StoreDownloader.humanSpeed(t.speed) + "   ·   " + size + "   ·   " + eta;
+        }
+        if (t.status == StoreDownloader.ST_DONE) {
+            return size;
+        }
+        return size;
     }
 
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    private int statusColor(int status) {
+        switch (status) {
+            case StoreDownloader.ST_DONE: return GREEN;
+            case StoreDownloader.ST_FAILED: case StoreDownloader.ST_CANCELED: return RED;
+            default: return SECONDARY;
+        }
     }
+
+    private void showDetails(StoreDownloader.Task t) {
+        String msg = getString(R.string.store_dl_detail_size) + ": " + StoreDownloader.humanSize(t.done) + "\n"
+                + getString(R.string.store_dl_detail_path) + ": " + (t.file == null ? "-" : t.file);
+        new AlertDialog.Builder(this)
+                .setTitle(t.name)
+                .setMessage(msg)
+                .setPositiveButton(R.string.store_detail_close, null)
+                .show();
+    }
+
+    private void confirmRemove(final StoreDownloader.Task t) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.store_downloads_title)
+                .setMessage(R.string.store_dl_remove_confirm)
+                .setPositiveButton(R.string.store_yes, (d, w) -> StoreDownloader.get().remove(t))
+                .setNegativeButton(R.string.store_no, null)
+                .show();
+    }
+
+    private TextView action(String text, int color, View.OnClickListener click) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        t.setTextColor(color);
+        t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        t.setPadding(dp(12), dp(6), dp(12), dp(6));
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setColor(withAlpha(color, 0.12f));
+        g.setCornerRadius(dp(14));
+        t.setBackground(g);
+        t.setClickable(true);
+        t.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(8);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private Bitmap letterIcon(String name) {
+        int size = dp(42);
+        Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(size * 0.23f);
+        int hue = Math.abs((name == null ? "A" : name).hashCode()) % 360;
+        g.setColor(Color.HSVToColor(new float[]{hue, 0.45f, 0.72f}));
+        g.setBounds(0, 0, size, size);
+        g.draw(c);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.WHITE);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(size * 0.5f);
+        p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        String ch = (name == null || name.isEmpty()) ? "?" : name.substring(0, 1);
+        c.drawText(ch, size / 2f, size / 2f + size * 0.18f, p);
+        return bmp;
+    }
+
+    private int withAlpha(int color, float a) {
+        return Color.argb((int) (Color.alpha(color) * a), Color.red(color),
+                Color.green(color), Color.blue(color));
+    }
+
+    private void toast(int res) { Toast.makeText(this, res, Toast.LENGTH_SHORT).show(); }
 }

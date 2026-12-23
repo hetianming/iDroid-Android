@@ -22,17 +22,9 @@
         <item name="android:colorControlNormal">@color/text_secondary</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="android:windowAnimationStyle">@style/Animation.Idroid.Activity</item>
         <item name="android:alertDialogTheme">@style/Idroid.Dialog</item>
     </style>
 
-    <!-- [本地定制] iOS 风格首页主题：浅底 + 配套浅色对话框。 -->
-    <style name="Theme.Home" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="android:colorBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:alertDialogTheme">@style/Home.Dialog</item>
-    </style>
+    <!-- Fallback alias on API < 31 where Monet wallpaper colors are unavailable. -->
+    <style name="Theme.Idroid.Monet" parent="@style/Theme.Idroid" />
 </resources>

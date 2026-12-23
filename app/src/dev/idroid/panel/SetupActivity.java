@@ -41,7 +41,7 @@ public final class SetupActivity extends Activity {
 
     /** An extra: the guide starts at the firmware step (a device whose system Settings deleted). */
     static final String FIRMWARE_STEP = "dev.idroid.panel.setup.FIRMWARE";
-    /** Opens at the GPU step: a boot was refused there being no GPU to draw it (Kernel.gpuRequired). */
+    /** Opens at the GPU step after a host startup failure (Kernel.gpuRequired). */
     static final String GPU_STEP = "dev.idroid.panel.setup.GPU";
 
     private Ui ui;
@@ -54,10 +54,10 @@ public final class SetupActivity extends Activity {
     private ScrollView scroll;
     private Button back, next;
 
-    /** The GPU's answer, once asked (it takes a few seconds), and the device it was asked for: a watch's can differ. */
-    private static Gpu.Probe gpu;
-    private static Device gpuFor;
-    private static boolean probing;
+    // A new guide after a failed boot must not reuse an earlier guide's verdict.
+    private Gpu.Probe gpu;
+    private Device gpuFor;
+    private boolean probing;
 
     // The firmware step's moving parts, updated in place while a download runs.
     private ProgressBar progress;
@@ -87,24 +87,11 @@ public final class SetupActivity extends Activity {
         AMBER = ui.warn;
         RED = ui.error;
         CARD = ui.card;
-        // 与主界面一致的沉浸式状态栏：透明 + 毛玻璃延伸到状态栏底下；图标随夜间模式切换。
-        if (Build.VERSION.SDK_INT >= 23) {
-            boolean night = (getResources().getConfiguration().uiMode
-                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-            int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
-            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            getWindow().getDecorView().setSystemUiVisibility(flags);
-            getWindow().setStatusBarColor(Color.TRANSPARENT);
-            getWindow().setNavigationBarColor(ui.bg);
-        }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        // 与主界面一致的毛玻璃背景。
-        root.setBackground(Backdrop.make(this, ui.bg));
+        root.setBackgroundColor(ui.bg);
         int pad = dp(24);
-        // 沉浸式下内容会顶到状态栏区域，顶部 padding 含状态栏高度。
-        root.setPadding(pad, dp(52), pad, dp(16));
+        root.setPadding(pad, dp(32), pad, dp(16));
 
         stepLabel = text(root, "", 13, GREY);
         title = text(root, "", 28, WHITE);
@@ -140,7 +127,10 @@ public final class SetupActivity extends Activity {
         immersive = ImmersiveMode.attach(this, root);
 
         opened = Device.current(this);
-        if (saved != null) step = Step.valueOf(saved.getString("step", Step.WELCOME.name()));
+        if (saved != null) {
+            step = Step.valueOf(saved.getString("step", Step.WELCOME.name()));
+            phantomCommands = saved.getBoolean("phantomCommands");
+        }
         else if (DownloadService.cleaning())
             step = getIntent().getBooleanExtra(FIRMWARE_STEP, false) ? Step.FIRMWARE : Step.DEVICE;
         else if (DownloadService.running() || getIntent().getBooleanExtra(FIRMWARE_STEP, false)) step = Step.FIRMWARE;
@@ -154,6 +144,7 @@ public final class SetupActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("step", step.name());
+        out.putBoolean("phantomCommands", phantomCommands);
     }
 
     @Override
@@ -186,6 +177,8 @@ public final class SetupActivity extends Activity {
 
     private int ticks;
     private Setup.Phantom shownPhantom;
+    private PhantomGuide shownGuide;
+    private boolean phantomCommands;  // the user asked for the way with a computer
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -198,8 +191,11 @@ public final class SetupActivity extends Activity {
                 if (!firmwareShape().equals(firmwareShape)) render();
                 else updateProgress();
             } else if (step == Step.BACKGROUND && ++ticks % 2 == 0) {
-                // Lifted with ADB while the page is open: it says so without a round trip.
-                if (Setup.phantom(SetupActivity.this) != shownPhantom) render();
+                // Lifted with ADB, or a step done beside the app (split screen), while the page
+                // is open: it says so without a round trip.
+                Setup.Phantom p = Setup.phantom(SetupActivity.this);
+                if (p != shownPhantom || PhantomGuide.of(p == Setup.Phantom.ON,
+                        Setup.developerOptions(SetupActivity.this), Build.VERSION.SDK_INT) != shownGuide) render();
             }
             main.postDelayed(this, 500);
         }
@@ -230,7 +226,7 @@ public final class SetupActivity extends Activity {
         stepLabel.setText(n <= 0 ? "" : getString(R.string.setup_step, n, of));
         stepLabel.setVisibility(n <= 0 ? View.GONE : View.VISIBLE);  // the welcome step has none: no empty line
         back.setVisibility(n <= 0 ? View.INVISIBLE : View.VISIBLE);
-        back.setEnabled(!DownloadService.running());
+        back.setEnabled(!shownCleaning && !DownloadService.running());
         next.setText(R.string.next);
         next.setEnabled(!shownCleaning);
         next.setOnClickListener(v -> {
@@ -241,6 +237,7 @@ public final class SetupActivity extends Activity {
         if (shownCleaning) {
             title.setText(words(getText(R.string.firmware_title)));
             text(body, getText(R.string.staging_working), 16, WHITE);
+            ui.progress(body, dp(12)).setIndeterminate(true);
         } else switch (step) {
             case WELCOME: welcome(); break;
             case DEVICE: device(); break;
@@ -450,11 +447,7 @@ public final class SetupActivity extends Activity {
             button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
     }
 
-    /**
-     * The guide was opened because a boot was refused for want of a GPU (GPU_STEP): the GPU
-     * step offers the choice then whatever the probe answers now, which starts the host
-     * without all a boot needs of it.
-     */
+    /** A failed boot can be retried directly if this device passes the independent check. */
     private boolean bootRefused() {
         return getIntent().getBooleanExtra(GPU_STEP, false) && Device.current(this) == opened;
     }
@@ -465,6 +458,27 @@ public final class SetupActivity extends Activity {
     /** CPU rendering was chosen (Gpu.cpuAllowed): the guide stops at the GPU step otherwise. */
     private boolean cpuAllowed() {
         return Gpu.cpuAllowed(this, Kernel.home(this));
+    }
+
+    /**
+     * The way to chooseCpu, as the page's last and least word: a small line under all the
+     * step says, not a button beside its verdict. There for who looks for it, and nothing
+     * that reads as the next thing to press.
+     */
+    private void offerCpu() {
+        TextView link = text(body, getString(R.string.gpu_cpu_anyway), 13, GREY);
+        link.setPaintFlags(link.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        link.setAlpha(0.7f);
+        link.setPadding(0, dp(32), 0, dp(16));  // apart from what is above, and tall enough to touch
+        link.setOnClickListener(v -> chooseCpu());
+    }
+
+    /**
+     * To who had iOS running here before: why it does not start now. Versions before drew on
+     * the CPU without asking, and the system that worked yesterday is refused today.
+     */
+    private void sayWhatChanged() {
+        if (Kernel.hasFirmware(this)) text(body, words(getText(R.string.gpu_required_before)), 15, WHITE);
     }
 
     /** Seconds before CPU rendering can be confirmed: the time its dialog takes to read. */
@@ -482,6 +496,13 @@ public final class SetupActivity extends Activity {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.gpu_cpu_confirm, (d, which) -> {
                     Gpu.chooseCpu(this, true);
+                    if (bootRefused()) {
+                        // A system that was set up and in use: it starts, with no more of the
+                        // guide to go through, which was gone through when it was installed.
+                        startActivity(new Intent(this, MainActivity.class));
+                        finish();
+                        return;
+                    }
                     if (!probing) gpu = null;  // asked again: a host for the wallpapers alone now counts
                     render();
                 })
@@ -521,7 +542,7 @@ public final class SetupActivity extends Activity {
                 gpu = p;
                 gpuFor = asked;
                 probing = false;
-                if (!isFinishing()
+                if (!isFinishing() && !isDestroyed()
                         && (step == Step.GPU || step == Step.FIRMWARE))
                     render();
             });
@@ -530,7 +551,8 @@ public final class SetupActivity extends Activity {
 
     private void gpu() {
         title.setText(words(getText(R.string.gpu_title)));
-        text(body, getString(R.string.gpu_body), 16, WHITE);
+        if (bootRefused()) text(body, words(getText(R.string.gpu_start_failed)), 16, WHITE);
+        else if (gpu != Gpu.Probe.FAILED) text(body, getString(R.string.gpu_body), 16, WHITE);
         boolean allowed = cpuAllowed();
         if (!Gpu.supportsHost()) {
             if (allowed) {
@@ -538,8 +560,9 @@ public final class SetupActivity extends Activity {
                 if (Device.current(this) == Device.PHONE) text(body, getString(R.string.gpu_camera_unavailable), 14, GREY);
             } else {
                 item(R.string.gpu_title, getString(R.string.gpu_required_android), RED);
+                sayWhatChanged();
                 offerCancelDownload();
-                flat(button(body, getString(R.string.gpu_cpu_anyway), v -> chooseCpu()));
+                offerCpu();
                 next.setEnabled(false);
             }
             return;
@@ -553,28 +576,26 @@ public final class SetupActivity extends Activity {
             next.setEnabled(false);
             return;
         }
-        int appsMsg = Device.current(this) == Device.WATCH ? R.string.gpu_apps : R.string.gpu_apps_device;
-        int servicesMsg = Device.current(this) == Device.PAD ? R.string.gpu_pad_services : R.string.gpu_services;
-        // A device whose GPU cannot draw for iOS is not supported: the guide ends here, with
-        // what the host said for a report of the GPU, unless CPU rendering is chosen.
-        boolean blocked = (gpu.cpuRendering() || bootRefused()) && !allowed;
+        // Require a working GPU or explicit CPU consent, including after an inconclusive check.
+        boolean blocked = gpu.cpuRendering() && !allowed;
         if (firmwareNext && !blocked) {
             firmwareNext = false;
             go(Step.FIRMWARE);
             return;
         }
-        int what = blocked ? (gpu == Gpu.Probe.NO_HOST ? R.string.gpu_required_build : R.string.gpu_unsupported)
-                : gpu == Gpu.Probe.YES ? R.string.gpu_ok
-                : gpu == Gpu.Probe.EXPERIMENTAL ? R.string.gpu_experimental
-                : gpu == Gpu.Probe.APPS ? appsMsg
-                : gpu == Gpu.Probe.SERVICES ? servicesMsg
-                : gpu == Gpu.Probe.NO_HOST ? R.string.gpu_no_host : R.string.gpu_refused;
+        int what = gpu.message(Device.current(this), allowed);
         int color = blocked ? RED : gpu == Gpu.Probe.YES || gpu == Gpu.Probe.APPS ? GREEN
                 : gpu == Gpu.Probe.EXPERIMENTAL ? BLUE : AMBER;
-        item(R.string.gpu_title, getString(what), color);
-        if (gpu == Gpu.Probe.NO_HOST || gpu == Gpu.Probe.REFUSED) {
-            if (blocked) text(body, getString(R.string.gpu_required_report), 14, GREY);
-            else if (Device.current(this) == Device.PHONE) text(body, getString(R.string.gpu_camera_unavailable), 14, GREY);
+        item(R.string.gpu_title, getString(what), color,
+                gpu == Gpu.Probe.EXPERIMENTAL ? Ui.Verdict.INFO
+                        : color == GREEN ? Ui.Verdict.OK
+                        : color == RED ? Ui.Verdict.ERROR : Ui.Verdict.WARN);
+        boolean unsupported = blocked && gpu != Gpu.Probe.FAILED;
+        if (unsupported) sayWhatChanged();
+        if (gpu == Gpu.Probe.NO_HOST || gpu == Gpu.Probe.REFUSED || gpu == Gpu.Probe.FAILED) {
+            if (unsupported) text(body, getString(R.string.gpu_required_report), 14, GREY);
+            else if (allowed && Device.current(this) == Device.PHONE)
+                text(body, getString(R.string.gpu_camera_unavailable), 14, GREY);
             String detail = Gpu.probeDetail(this, gpu);
             text(body, detail, 14, GREY);
             Button copy = button(body, getString(R.string.gpu_copy), null);
@@ -584,10 +605,29 @@ public final class SetupActivity extends Activity {
                 copy.setText(R.string.phantom_copied);
             });
         }
+        if (gpu == Gpu.Probe.FAILED) {
+            View.OnClickListener retry = v -> {
+                gpu = null;
+                render();
+            };
+            if (allowed) button(body, getString(R.string.retry), retry);
+            else {
+                next.setText(R.string.retry);
+                next.setOnClickListener(retry);
+            }
+        }
         if (blocked) {
             offerCancelDownload();
-            flat(button(body, getString(R.string.gpu_cpu_anyway), v -> chooseCpu()));
-            next.setEnabled(false);
+            offerCpu();
+            if (unsupported) next.setEnabled(false);
+        } else if (bootRefused() && Kernel.hasFirmware(this)) {
+            next.setText(words(getText(R.string.first_boot_start)));
+            next.setOnClickListener(v -> {
+                startActivity(new Intent(this, MainActivity.class));
+                finish();
+            });
+            // The check runs without a display. Keep a way out if full boots keep failing.
+            if (!allowed) offerCpu();
         }
     }
 
@@ -603,24 +643,32 @@ public final class SetupActivity extends Activity {
             case ADB: item(R.string.phantom_item, getString(R.string.phantom_adb_confirmed), GREEN); break;
             case ON: item(R.string.phantom_item, getString(R.string.phantom_on), RED); break;
         }
-        if (p == Setup.Phantom.ON) {
-            // The monitor flag cannot distinguish a stock cap from one raised via device_config.
-            text(body, getString(R.string.phantom_adb_verify, getString(R.string.phantom_did_adb)), 15, WHITE);
-            code("adb shell \"dumpsys activity settings | grep max_phantom_processes\"");
-            // Android 14 has a switch for it in Developer options (some 13s too); 12 only ADB.
-            if (Build.VERSION.SDK_INT >= 33) {
-                if (!Setup.developerOptions(this)) {
-                    text(body, getText(R.string.phantom_how_devoptions), 15, WHITE);
-                    button(body, getString(R.string.phantom_open_about), v -> open(Settings.ACTION_DEVICE_INFO_SETTINGS));
-                } else {
-                    text(body, getText(R.string.phantom_how_settings), 15, WHITE);
-                    button(body, getString(R.string.phantom_open_devoptions),
-                            v -> open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
-                }
-                text(body, getString(R.string.phantom_how_adb_fallback), 15, GREY);
-            } else {
-                text(body, getString(R.string.phantom_how_adb), 15, WHITE);
+        PhantomGuide guide = PhantomGuide.of(p == Setup.Phantom.ON, Setup.developerOptions(this), Build.VERSION.SDK_INT);
+        shownGuide = guide;
+        if (guide.steps()) {
+            boolean step1 = guide.showStep1();
+            text(body, getString(R.string.phantom_steps), 15, WHITE);
+            item(R.string.phantom_step1, getString(step1 ? R.string.phantom_step_skip : R.string.phantom_step_done),
+                    step1 ? BLUE : GREEN, step1 ? Ui.Verdict.INFO : Ui.Verdict.OK);
+            if (step1) {
+                text(body, getText(R.string.phantom_how_devoptions), 15, WHITE);
+                button(body, getString(R.string.phantom_open_about), v -> open(Settings.ACTION_DEVICE_INFO_SETTINGS, "build_number"));
             }
+            item(R.string.phantom_step2, getString(R.string.phantom_step_next), AMBER);
+            if (guide.showStep2()) {
+                text(body, getText(R.string.phantom_how_settings), 15, WHITE);
+                button(body, getString(R.string.phantom_open_devoptions),
+                        v -> open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "disable_phantom_process_monitor"));
+            }
+            if (!phantomCommands)
+                button(body, getString(R.string.phantom_other_way), v -> {
+                    phantomCommands = true;
+                    render();
+                    scroll.post(() -> scroll.smoothScrollBy(0, dp(240)));  // the commands are below
+                });
+        }
+        if (guide.commands(phantomCommands)) {
+            text(body, getString(guide.steps() ? R.string.phantom_how_adb_fallback : R.string.phantom_how_adb), 15, WHITE);
             String maker = Build.MANUFACTURER.toLowerCase(Locale.ROOT);
             if (maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco"))
                 text(body, getText(R.string.phantom_adb_xiaomi), 15, AMBER);
@@ -631,12 +679,19 @@ public final class SetupActivity extends Activity {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("adb", Setup.PHANTOM_ADB_COMMANDS));
                 copy.setText(R.string.phantom_copied);
             });
-            button(row, getString(R.string.phantom_did_adb), v -> {
-                Setup.phantomLiftedWithAdb(this);
-                render();
-            });
             body.addView(row);
-            text(body, getString(R.string.phantom_adb_note), 13, GREY);
+            // Android 12: the monitor flag cannot distinguish a stock cap from one raised via
+            // device_config, so the user checks and tells. From 13 on the commands turn the flag
+            // off, and this page turns green by itself.
+            if (guide.takesWord()) {
+                text(body, getString(R.string.phantom_adb_verify, getString(R.string.phantom_did_adb)), 15, WHITE);
+                code("adb shell \"dumpsys activity settings | grep max_phantom_processes\"");
+                button(body, getString(R.string.phantom_did_adb), v -> {
+                    Setup.phantomLiftedWithAdb(this);
+                    render();
+                });
+                text(body, getString(R.string.phantom_adb_note), 13, GREY);
+            }
         }
 
         boolean battery = Setup.batteryUnrestricted(this);
@@ -665,8 +720,7 @@ public final class SetupActivity extends Activity {
         return Kernel.hasFirmware(this) + "/" + FirmwareDownload.downloaded(this) + "/" + DownloadService.running()
                 + "/" + (s.phase == FirmwareDownload.Phase.FAILED) + "/" + DownloadService.installing()
                 + "/" + FirmwareInstall.status.phase + "/" + DownloadService.localRunning()
-                + "/" + (FirmwareDownload.have(this) == 0) + "/" + hasStaging()
-                + "/" + (s.totalBytes > 0) + "/" + Aria2Download.have(this);
+                + "/" + (FirmwareDownload.have(this) == 0) + "/" + hasStaging();
     }
 
     private boolean hasStaging() {
@@ -679,11 +733,11 @@ public final class SetupActivity extends Activity {
         Device device = Device.current(this);
         button(body, getString(R.string.staging_clean), v -> Dialogs.builder(this)
                 .setTitle(getString(R.string.staging_title, device.name))
-                .setMessage(R.string.staging_detail)
+                .setMessage(words(getText(R.string.staging_detail)))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.staging_clean, (dialog, which) -> {
                     if (device == Device.current(this) && hasStaging()) DownloadService.clean(this, device);
-                    else render();
+                    render();  // show the pending request immediately, before the service starts
                 }).show());
     }
 
@@ -726,10 +780,8 @@ public final class SetupActivity extends Activity {
         if (!DownloadService.running() && !FirmwareDownload.downloaded(this)
                 && FirmwareDownload.have(this) == 0 && Setup.storageOkLocal(this)) {
             button(body, getString(R.string.local_open), v -> {
-                // 用应用内建文件管理器（根目录 /sdcard），只列出 IPSW。
-                Intent pick = new Intent(this, FileBrowserActivity.class);
-                pick.putExtra(FileBrowserActivity.EXTRA_FILTER, "ipsw");
-                pick.putExtra(FileBrowserActivity.EXTRA_TITLE, getString(R.string.local_open));
+                Intent pick = new Intent(this, FileManagerActivity.class);
+                pick.putExtra(FileManagerActivity.EXTRA_MODE, FileManagerActivity.MODE_PICK_FW);
                 startActivityForResult(pick, 42);
             });
             text(body, getString(R.string.local_hint), 14, GREY);
@@ -774,58 +826,22 @@ public final class SetupActivity extends Activity {
             button(body, getString(R.string.firmware_pause), v -> DownloadService.pause(this));
             return;
         }
-        long ariaHave = Aria2Download.have(this);
-        boolean started = FirmwareDownload.have(this) > 0 || ariaHave > 0;
-        boolean aria2On = Aria2Download.enabled(this);
-        if (!Setup.storageOk(this) && !Aria2Download.spaceOk(this)) {
+        boolean started = FirmwareDownload.have(this) > 0;
+        if (!Setup.storageOk(this)) {
             text(body, getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
-                    Setup.bytes(Math.max(Setup.storageNeeded(this), Aria2Download.spaceNeeded(this)))), 15, RED);
+                    Setup.bytes(Setup.storageNeeded(this))), 15, RED);
             button(body, getString(R.string.retry), v -> render());
         } else {
-            // [custom] The main button obeys the aria2 default switch; it is OFF normally.
-            android.view.View.OnClickListener normalClick = v -> {
+            button(body, getString(started ? R.string.firmware_resume : R.string.firmware_download), v -> {
                 if (Build.VERSION.SDK_INT >= 33
                         && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                     requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
-                if (aria2On) DownloadService.startAria2(this);
-                else DownloadService.start(this);
+                DownloadService.start(this);
                 FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING;
                 // The last install's failure is acted on now: do not show it beside the download.
                 FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE;
                 main.postDelayed(this::render, 100);
-            };
-            String normalLabel = getString(started ? R.string.firmware_resume : R.string.firmware_download);
-            // [custom] A dedicated aria2 button right in the firmware screen, so aria2 can be
-            // called on demand without changing any setting. Always visible when it is available.
-            if (Aria2Download.available(this)) {
-                android.view.View.OnClickListener ariaClick = v -> {
-                    if (!Aria2Download.spaceOk(this)) {
-                        android.widget.Toast.makeText(this,
-                                getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
-                                        Setup.bytes(Aria2Download.spaceNeeded(this))),
-                                android.widget.Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    if (Build.VERSION.SDK_INT >= 33
-                            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
-                    DownloadService.startAria2(this);
-                    FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING;
-                    FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE;
-                    main.postDelayed(this::render, 100);
-                };
-                // [custom] both download buttons on one row, left / right.
-                LinearLayout row = buttonRow(normalLabel, normalClick,
-                        getString(ariaHave > 0 ? R.string.aria2_resume : R.string.aria2_download), ariaClick);
-                LinearLayout.LayoutParams rowLp =
-                        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT);
-                rowLp.topMargin = dp(8);
-                body.addView(row, rowLp);
-                text(body, getString(R.string.aria2_hint), 14, GREY);
-            } else {
-                button(body, normalLabel, normalClick);
-            }
+            });
         }
         // Whatever the room: where it is too little, this is what frees it.
         if (started) button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
@@ -841,10 +857,7 @@ public final class SetupActivity extends Activity {
                 .setMessage(getString(R.string.firmware_cancel_detail, Setup.bytes(FirmwareDownload.have(this))))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.firmware_cancel_confirm, (dialog, which) -> {
-                    if (!DownloadService.running()) {
-                        FirmwareDownload.delete(this);
-                        Aria2Download.delete(this);  // [custom] also clear a partial aria2 IPSW
-                    }
+                    if (!DownloadService.running()) FirmwareDownload.delete(this);
                     render();
                 })
                 .show());
@@ -853,17 +866,13 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != 42 || result != RESULT_OK || data == null) return;
-        // 应用内建文件管理器返回绝对路径；旧的系统选择器则返回 content Uri。
-        Uri local = null;
-        String path = data.getStringExtra(FileBrowserActivity.EXTRA_PATH);
-        if (path != null) local = Uri.fromFile(new java.io.File(path));
-        else if (data.getData() != null) local = data.getData();
-        if (local == null || DownloadService.running() || Kernel.hasFirmware(this)
-                || FirmwareDownload.downloaded(this) || FirmwareDownload.have(this) != 0
-                || !Setup.storageOkLocal(this)) return;
-        DownloadService.startLocal(this, local);
-        main.postDelayed(this::render, 100);
+        if (request == 42 && result == RESULT_OK && data != null && data.getData() != null
+                && !DownloadService.running() && !Kernel.hasFirmware(this)
+                && !FirmwareDownload.downloaded(this) && FirmwareDownload.have(this) == 0
+                && Setup.storageOkLocal(this)) {
+            DownloadService.startLocal(this, data.getData());
+            main.postDelayed(this::render, 100);
+        }
     }
 
     private void updateProgress() {
@@ -880,18 +889,16 @@ public final class SetupActivity extends Activity {
         }
         FirmwareDownload.Status s = FirmwareDownload.status;
         boolean running = DownloadService.running();
-        boolean aria2Mode = s.totalBytes > 0;
-        long downloadTotal = FirmwareDownload.displayTotal(this);
-        long done = running ? s.done : (aria2Mode ? Aria2Download.have(this) : FirmwareDownload.have(this));
-        progress.setProgress((int) (done * 1000 / downloadTotal));
-        progressText.setText(getString(R.string.firmware_progress, Setup.bytes(done), Setup.bytes(downloadTotal)));
+        long done = running ? s.done : FirmwareDownload.have(this);
+        progress.setProgress((int) (done * 1000 / FirmwareDownload.total(this)));
+        progressText.setText(getString(R.string.firmware_progress, Setup.bytes(done), Setup.bytes(FirmwareDownload.total(this))));
         String detail = "";
         int color = GREY;
         switch (s.phase) {
-            case CONNECTING: detail = getString(aria2Mode ? R.string.aria2_connecting : R.string.firmware_connecting); break;
+            case CONNECTING: detail = getString(R.string.firmware_connecting); break;
             case DOWNLOADING:
                 if (s.speed > 0) detail = getString(R.string.firmware_speed, Setup.bytes((long) s.speed),
-                        Setup.duration(this, (long) ((downloadTotal - done) / s.speed)));
+                        Setup.duration(this, (long) ((FirmwareDownload.total(this) - done) / s.speed)));
                 break;
             case WAITING: detail = getString(R.string.firmware_waiting, s.retryIn); color = AMBER; break;
             case VERIFYING: detail = getString(R.string.firmware_verifying); break;
@@ -902,7 +909,7 @@ public final class SetupActivity extends Activity {
                 break;
             default: break;
         }
-        progressDetail.setText(detail);
+        progressDetail.setText(words(detail));
         progressDetail.setTextColor(color);
     }
 
@@ -924,8 +931,18 @@ public final class SetupActivity extends Activity {
     // ---- views ----
 
     private void open(String action) {
+        open(action, null);
+    }
+
+    /**
+     * @param key the entry that AOSP's Settings scrolls to and highlights, or null. Not a public
+     *            API: a Settings app that does not know the key opens the page at its top.
+     */
+    private void open(String action, String key) {
         try {
-            startActivity(new Intent(action));
+            Intent page = new Intent(action);
+            if (key != null) page.putExtra(":settings:fragment_args_key", key);
+            startActivity(page);
         } catch (RuntimeException e) {
             startActivity(new Intent(Settings.ACTION_SETTINGS));
         }
@@ -954,33 +971,17 @@ public final class SetupActivity extends Activity {
         ui.check(body, getText(label), finding, color);
     }
 
+    /** As {@link #item(int, String, int)}, with the verdict named so the mark never follows colour. */
+    private void item(int label, String finding, int color, Ui.Verdict verdict) {
+        ui.check(body, getText(label), finding, color, verdict);
+    }
+
     private void code(String s) {
         ui.code(body, s);
     }
 
     private Button button(LinearLayout parent, String label, View.OnClickListener click) {
         return ui.button(parent, label, click);
-    }
-
-    /**
-     * [custom] Two download buttons on one row, one hugging each side (equal half width).
-     * Ui.button() adds its own WRAP_CONTENT params + margins, so replace them here.
-     */
-    private LinearLayout buttonRow(String leftLabel, View.OnClickListener leftClick,
-                                   String rightLabel, View.OnClickListener rightClick) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        Button left = button(row, leftLabel, leftClick);
-        Button right = button(row, rightLabel, rightClick);
-        LinearLayout.LayoutParams lpL =
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lpL.rightMargin = dp(4);
-        left.setLayoutParams(lpL);
-        LinearLayout.LayoutParams lpR =
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lpR.leftMargin = dp(4);
-        right.setLayoutParams(lpR);
-        return row;
     }
 
     private void primary(Button b) {

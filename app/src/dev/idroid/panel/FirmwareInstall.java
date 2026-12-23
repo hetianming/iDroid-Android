@@ -99,26 +99,6 @@ final class FirmwareInstall {
         if (p != null) p.destroyForcibly();
     }
 
-    /**
-     * Opens the selected firmware for reading.
-     * - content Uri (system file picker): through ContentResolver, with its granted permission.
-     * - file Uri (built-in file manager's absolute path): opened directly with the calling
-     *   process uid. ContentResolver.openFileDescriptor() rejects file:// under scoped storage
-     *   (EACCES), while a direct open works because iDroid runs as root and can read /sdcard.
-     *   This mirrors Installer's local-IPA path (new FileInputStream(File)).
-     */
-    private ParcelFileDescriptor openLocal(Uri uri) throws IOException {
-        if (uri == null) return null;
-        if ("content".equals(uri.getScheme()))
-            return context.getContentResolver().openFileDescriptor(uri, "r");
-        // [custom34] 内建文件管理器返回的 file:// 绝对路径：需要 app 进程持有存储权限。
-        // manifest 已声明 READ/MANAGE_EXTERNAL_STORAGE，这里同步确保 root 授予已生效。
-        StoragePermission.ensureForLocalFile(context);
-        String path = uri.getPath();
-        if (path == null) throw new IOException("Invalid local firmware path");
-        return ParcelFileDescriptor.open(new File(path), ParcelFileDescriptor.MODE_READ_ONLY);
-    }
-
     /** Runs the install to its end; returns whether the root is in place. */
     boolean run() {
         final Device device = Device.current(context);
@@ -132,12 +112,7 @@ final class FirmwareInstall {
         String libs = context.getApplicationInfo().nativeLibraryDir;
         String lastError = null;
         File socketPath = local == null ? null : new File(home, "ipsw-" + UUID.randomUUID().toString().substring(0, 12) + ".sock");
-        // [本地固件的 EACCES 修复] content Uri（系统文件选择器）走 ContentResolver；但内建
-        // 文件管理器返回的是绝对路径 → Uri.fromFile（file://），ContentResolver 对 file://
-        // 会做 provider 权限检查，在 scoped storage 下无存储权限即 EACCES，装不了。
-        // 本地 File 走 ParcelFileDescriptor.open（与 Installer 读本地 IPA 的 FileInputStream
-        // 同源，用调用进程 uid 直接 open），iDroid 跑在 root 环境、app 进程可直接读 /sdcard。
-        try (ParcelFileDescriptor fd = openLocal(local)) {
+        try (ParcelFileDescriptor fd = local == null ? null : context.getContentResolver().openFileDescriptor(local, "r")) {
             if (local != null && fd == null) throw new IOException("Cannot open local IPSW");
             ProcessBuilder b = new ProcessBuilder(libs + "/libfwprep.so", "install",
                     "-firmware", FirmwareDownload.dir(context).getPath(),
@@ -184,6 +159,7 @@ final class FirmwareInstall {
             }
             if (exit != 0 || !finished) throw new IOException(lastError != null ? lastError : "fwprep exited with " + exit);
             AndroidFolder.stop(device);
+            GuestFiles.cancelAppCryptexBackfill(root);
             if (root.exists() && !deleteTree(root)) throw new IOException("cannot remove the old " + root);
             if (!staging.renameTo(root)) throw new IOException("cannot rename " + staging);
             status.done = total();

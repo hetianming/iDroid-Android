@@ -11,7 +11,6 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.StatFs;
 import android.provider.OpenableColumns;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -22,7 +21,6 @@ import android.widget.Toast;
 import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileDescriptor;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -287,129 +285,6 @@ final class Installer {
                 toast(app, app.getString(R.string.ipa_status_error));
             }
         });
-    }
-
-    /** Completion of a local (file-browser or URL) install: true if queued into iOS's inbox. */
-    interface InstallDone { void run(boolean ok); }
-
-    /** Installs a local file chosen in the app's file browser (no completion callback). */
-    static void installLocal(Context c, File file) {
-        installLocal(c, file, null);
-    }
-
-    /** [系统文件选择] Installs a local IPA given as a content Uri (system file picker).
-     *  Reuses the Uri-capable install() path so no large file copy into private storage is needed. */
-    static void installLocal(Context c, Uri uri) {
-        Context app = c.getApplicationContext();
-        Device device = Device.current(app);
-        if (!device.ios()) return;
-        File home = device.home(app);
-        worker.execute(() -> {
-            try {
-                InstallJobs store = new InstallJobs(home);
-                try { store.recover(); }
-                catch (IOException e) { Log.w(TAG, "Cannot recover earlier IPA jobs", e); }
-                String name = displayName(app, uri);
-                InstallJobs.Job j = new InstallJobs.Job(InstallJobs.newId(), name);
-                store.save(j, "queued", "");
-                install(app, store, j, uri);  // Uri-capable: openFileDescriptor via ContentResolver
-                store.recover();
-            } catch (IOException | RuntimeException e) {
-                Log.e(TAG, "Cannot queue local IPA (uri)", e);
-                toast(app, app.getString(R.string.ipa_status_error));
-            }
-        });
-    }
-
-    /** Installs a local file (from the in-app browser or a URL download), reusing the InstallJobs
-     *  queue so it gets the same progress/history as a shared IPA. */
-    static void installLocal(Context c, File file, InstallDone onDone) {
-        Context app = c.getApplicationContext();
-        Device device = Device.current(app);
-        if (!device.ios()) {
-            if (onDone != null) onDone.run(false);
-            return;
-        }
-        File home = device.home(app);
-        worker.execute(() -> {
-            boolean ok = false;
-            try {
-                InstallJobs store = new InstallJobs(home);
-                try { store.recover(); }
-                catch (IOException e) { Log.w(TAG, "Cannot recover earlier IPA jobs", e); }
-                String name = file.getName();
-                InstallJobs.Job j = new InstallJobs.Job(InstallJobs.newId(), name);
-                store.save(j, "queued", "");
-                ok = installLocalJob(app, store, j, file);
-                store.recover();
-            } catch (IOException | RuntimeException e) {
-                Log.e(TAG, "Cannot queue local IPA", e);
-                toast(app, app.getString(R.string.ipa_status_error));
-            }
-            if (onDone != null) onDone.run(ok);
-        });
-    }
-
-    /** Unpacks a local IPA file into the inbox as one InstallJobs job. */
-    private static boolean installLocalJob(Context c, InstallJobs store, InstallJobs.Job job, File src) {
-        File inbox = store.inbox, part = new File(inbox, job.id + ".part");
-        File staging = null;
-        String failure = null;
-        try {
-            if (!inbox.isDirectory() && !inbox.mkdirs()) throw new IOException("Cannot create inbox");
-            long size = src.length(), free = new StatFs(inbox.getPath()).getAvailableBytes();
-            if (size > free / 2) {
-                failure = c.getString(R.string.ipa_no_space,
-                        Setup.bytes(size > Long.MAX_VALUE / 2 ? Long.MAX_VALUE : size * 2), Setup.bytes(free));
-            } else {
-                store.save(job, "unpacking", "");
-                if (!part.mkdir()) throw new IOException("Cannot create staging directory");
-                staging = part;
-                int found = unpack(new BufferedInputStream(new FileInputStream(src), 1 << 16), part, store, job);
-                if (found != 0) {
-                    failure = c.getString(found < 0 ? R.string.ipa_not_zip : R.string.ipa_no_payload, job.name);
-                } else {
-                    store.save(job, "waiting", "");
-                    if (!part.renameTo(new File(inbox, job.id))) throw new IOException("Cannot publish IPA");
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            Log.e(TAG, "Cannot unpack local IPA", e);
-            failure = c.getString(R.string.ipa_read_failed, job.name) +
-                    (e.getMessage() != null ? " " + e.getMessage() : "");
-        }
-        if (failure != null) {
-            try { store.fail(job, staging, failure); }
-            catch (IOException e) { Log.e(TAG, "Cannot save IPA failure", e); }
-            return false;
-        }
-        wake(new File(inbox, ".wake"));
-        return true;
-    }
-
-    /** Payload/ of a local IPA stream into `to`, reporting bytes to the job. 0/-1/1 as below. */
-    private static int unpack(InputStream raw, File to, InstallJobs store, InstallJobs.Job job) throws IOException {
-        ZipInputStream zip = new ZipInputStream(new BufferedInputStream(raw, 1 << 16));
-        boolean any = false, payload = false;
-        long last = android.os.SystemClock.elapsedRealtime();
-        byte[] buf = new byte[1 << 16];
-        for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
-            any = true;
-            File f = InstallJobs.payloadFile(to, e.getName());
-            if (f == null) continue;
-            payload = true;
-            if (e.isDirectory()) { f.mkdirs(); continue; }
-            f.getParentFile().mkdirs();
-            try (OutputStream out = new FileOutputStream(f)) {
-                for (int n; (n = zip.read(buf)) > 0; ) {
-                    out.write(buf, 0, n);
-                    job.bytes += n;
-                    long now = android.os.SystemClock.elapsedRealtime();
-                    if (now - last >= 350) { store.save(job, "unpacking", ""); last = now; }
-                }
-            }
-        }
-        return !any ? -1 : payload ? 0 : 1;
     }
 
     /** Payload/ of the IPA into `to`. 0: done; -1: not a ZIP archive; 1: no Payload/ in it. */
@@ -866,5 +741,34 @@ final class Installer {
     private static void toast(Context c, String text) {
         Log.w(TAG, text);
         new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(c, text, Toast.LENGTH_LONG).show());
+    }
+
+    /**
+     * Queue one IPA into the guest inbox for a background install, WITHOUT starting the
+     * guest UI or showing the history dialog. The guest installer daemon installs it when
+     * iOS next starts (or at once if iOS is already running). Added by this build; the
+     * patch is re-applied after every official sync.
+     */
+    static void installQuietly(Context context, Uri uri) {
+        if (uri == null) return;
+        Context app = context.getApplicationContext();
+        Device device = Device.current(app);
+        if (!device.ios()) return;
+        File home = device.home(app);
+        run(home, () -> {
+            try {
+                InstallJobs store = new InstallJobs(home);
+                try { store.recover(); }
+                catch (IOException e) { Log.w(TAG, "Cannot recover earlier IPA jobs", e); }
+                String name = displayName(app, uri);
+                InstallJobs.Job j = new InstallJobs.Job(InstallJobs.newId(),
+                        name != null ? name : String.valueOf(uri.getLastPathSegment()));
+                store.save(j, "queued", "");
+                install(app, store, j, uri);
+                store.recover();
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "Cannot queue IPA in background", e);
+            }
+        });
     }
 }

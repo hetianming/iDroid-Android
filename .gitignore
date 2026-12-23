@@ -1,16 +1,8 @@
-build/
-*.apk.idsig
-gradle.properties
-keystore/
-# 签名密钥与本地私有配置绝不入库
+/work/
+/build/
+__pycache__/
+.DS_Store
 *.keystore
 *.jks
-local.properties
-# 构建产物 APK 不入库；基底 APK 显式纳入供重建（用 git add -f）
-releases/*.apk
-!releases/iDroid-bt-base.apk
-!releases/iDroid-beta-base.apk
-!releases/iDroid-v0.8beta-custom1.apk
-!releases/iDroid-official-beta-base.apk
-# 本地基底备份不入库
-releases/*.bak
+*.idsig
+overlay/release.keystore

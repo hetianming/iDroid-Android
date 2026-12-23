@@ -4,33 +4,39 @@
     <!-- No versionCode or versionName here: scripts/build-apk.sh takes them from git. -->
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
-    <!-- [custom34] 内建文件管理器选绝对路径 IPSW/IPA 需要 app 进程直接读 /sdcard。
-         官方原本只用 ACTION_OPEN_DOCUMENT(content Uri)故无需声明；我们改用内建管理器后
-         必须声明，否则 root 的 appops/pm grant 对未声明权限无效，File 打开必然 EACCES。 -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Built-in file manager: browse shared storage (/sdcard). -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- Optional foreground Bluetooth discovery on Android 12 and later. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <!-- The panel link is a TCP socket on the loopback interface. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Optional guest LAN access, requested from Settings on Android 17+. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- The first-run guide: the firmware's download (DownloadService) and the checks. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- [custom4] 自更新交给系统安装器（无 root）必需：Android 8+ 安装未知来源 APK
-         必须声明 REQUEST_INSTALL_PACKAGES，否则系统安装器直接拒绝并提示"XX没有权限安装"。 -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- iOS's haptics (HapticLink). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -38,31 +44,36 @@
          front: asked at the first start, never in the background. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- The phone's signal, carrier and network type, for iOS's status bar (CellularLink): asked
+         when the user turns it on. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
-        <!-- 无 root 更新：让系统安装器在 package visibility 限制下可见 -->
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:mimeType="application/vnd.android.package-archive" />
-        </intent>
     </queries>
 
     <application
         android:name=".IdroidApp"
-        android:label="iDroid"
-        android:icon="@mipmap/ic_launcher"
+        android:label="AndmiOS"
+        android:icon="@mipmap/ic_app_icon"
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Panel">
-        <!-- [本地定制] iOS 风格首页：App 默认入口，也可从 iOS 双击返回/边缘手势进入（HomeActivity）。 -->
+        <!-- Standalone download manager: speed / size / ETA / file actions. -->
+        <activity
+            android:name=".DownloadsActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.Home" />
+        <!-- Refined home screen: the app's launch entry. -->
         <activity
             android:name=".HomeActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:enableOnBackInvokedCallback="false"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
             android:theme="@style/Theme.Home">
@@ -70,8 +81,22 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
-        <!-- The iPhone (or the Apple Watch / Mac / iPad): started from the home screen. -->
+        <!-- Built-in MT Manager-style file manager; also the IPA/firmware picker. -->
+        <activity
+            android:name=".FileManagerActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.Home" />
+        <!-- App Store: iOS App Store-style catalogue, downloads and installs IPA into iOS. -->
+        <activity
+            android:name=".StoreActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
+            android:theme="@style/Theme.Home" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -79,32 +104,10 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustNothing|stateHidden"
             android:supportsPictureInPicture="true"
-            android:enableOnBackInvokedCallback="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation" />
-        <!-- [本地定制] 内建 IPA 文件浏览器（首页安装卡片用）。 -->
-        <activity
-            android:name=".FileBrowserActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:enableOnBackInvokedCallback="false"
-            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
-            android:theme="@style/Theme.Idroid" />
-        <!-- [本地定制] 第三方 IPA 软件商店：从公开软件源下载已签名 IPA 并安装到 iOS。 -->
-        <activity
-            android:name=".StoreActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:enableOnBackInvokedCallback="false"
-            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
-            android:theme="@style/Theme.Idroid" />
-        <!-- [本地定制] IPA 商店的下载管理页。 -->
-        <activity
-            android:name=".DownloadsActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:enableOnBackInvokedCallback="false"
-            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
-            android:theme="@style/Theme.Idroid" />
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation">
+            <!-- A long press on the app's icon: the settings. -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
         <!-- The settings, in a task of their own: opening them from the launcher's shortcut
              (which clears the task it starts in) leaves iOS's task as it is. -->
         <activity
@@ -112,7 +115,7 @@
             android:exported="false"
             android:label="@string/settings_title"
             android:theme="@style/Theme.Idroid"
-            android:taskAffinity="dev.idroid.panel.settings"
+            android:taskAffinity="com.AndtmiOS.He.settings"
             android:screenOrientation="portrait" />
         <activity
             android:name=".SetupActivity"
@@ -122,22 +125,16 @@
         <!-- The logs' archives, to the app they are shared with (LogShare). -->
         <provider
             android:name=".LogProvider"
-            android:authorities="dev.idroid.panel.custom1.logs"
-            android:exported="false"
-            android:grantUriPermissions="true" />
-        <!-- [本地定制] 自更新 APK 的 FileProvider（系统安装器，无需 root）。 -->
-        <provider
-            android:name=".UpdateFileProvider"
-            android:authorities="dev.idroid.panel.custom1.updateprovider"
+            android:authorities="com.AndtmiOS.He.logs"
             android:exported="false"
             android:grantUriPermissions="true" />
         <provider
             android:name=".PrivilegeBinderProvider"
-            android:authorities="dev.idroid.panel.custom1.privilege"
+            android:authorities="com.AndtmiOS.He.privilege"
             android:exported="false" />
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="dev.idroid.panel.custom1.shizuku"
+            android:authorities="com.AndtmiOS.He.shizuku"
             android:enabled="true"
             android:exported="true"
             android:multiprocess="false"
@@ -153,22 +150,12 @@
         <service
             android:name=".BackgroundService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|mediaPlayback">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keep the user-started guest OS running while its display is in the background, until shutdown." />
         </service>
         <service
             android:name=".DownloadService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-        <!-- [本地定制] GitHub 自更新下载服务。 -->
-        <service
-            android:name=".UpdateService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
-        <!-- [本地定制] IPA 商店后台下载服务：离开界面仍继续下载安装。 -->
-        <service
-            android:name=".StoreDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <!-- IPA files shared to iDroid or opened with it: installed in iOS (Installer).
@@ -226,7 +213,7 @@
         <!-- iOS's files in Android's Files app and file pickers (IosFiles). -->
         <provider
             android:name=".IosFiles"
-            android:authorities="dev.idroid.panel.custom1.files"
+            android:authorities="com.AndtmiOS.He.files"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">
@@ -234,11 +221,5 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
-
-        <!-- [诊断] 崩溃时显示堆栈，定位迁移后的运行时崩溃。 -->
-        <activity
-            android:name=".CrashReportActivity"
-            android:exported="false"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 </manifest>

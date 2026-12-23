@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,7 +40,8 @@ import java.util.zip.ZipException;
  * in chunks of CHUNK bytes, up to the number the user chose at a time (FirmwareConnections;
  * Apple's servers give one connection only so much speed); files/firmware/NAME.part.chunks
  * says how much of each chunk is on the storage, so a download goes on from where it stopped.
- * When all are there, its CRC (the zip's) is checked and it is renamed NAME. Run by
+ * When all are there, its CRC (the zip's) is checked and it is renamed NAME. Where Apple has
+ * only an OTA update (Device.ota) that is the one member, the whole file. Run by
  * DownloadService; the guide shows `status`.
  */
 final class FirmwareDownload {
@@ -60,15 +62,6 @@ final class FirmwareDownload {
         volatile int retryIn;      // seconds, while WAITING
         volatile String error;     // while FAILED
         volatile boolean noSpace;  // while FAILED
-        // [custom] In aria2 mode the progress denominator is the whole IPSW, not the sum of
-        // the downloaded members. 0 means the normal (official) on-demand download.
-        volatile long totalBytes = 0;
-    }
-
-    /** [custom] The denominator the UI/notification should use for the current download. */
-    static long displayTotal(Context c) {
-        long t = status.totalBytes;
-        return t > 0 ? t : total(c);
     }
 
     static final Status status = new Status();
@@ -79,7 +72,11 @@ final class FirmwareDownload {
     private final Context context;
     private final Device device;  // whose firmware this downloads
     private final int rangeConnections;
+    private final int connectTimeoutMs;
+    private final int readTimeoutMs;
+    private final long deadlineNanos;  // 0 when unbounded
     private volatile boolean stopped;
+    private volatile boolean timedOut;
     private final Set<HttpURLConnection> connections = Collections.synchronizedSet(new HashSet<>());
     private String etag;
 
@@ -87,6 +84,18 @@ final class FirmwareDownload {
         context = c.getApplicationContext();
         device = Device.current(context);
         rangeConnections = FirmwareConnectionChooser.get(context);
+        connectTimeoutMs = 20000;
+        readTimeoutMs = 30000;
+        deadlineNanos = 0;
+    }
+
+    private FirmwareDownload(Device device, int connectTimeoutMs, int readTimeoutMs, long deadlineNanos) {
+        this.context = null;
+        this.device = device;
+        this.rangeConnections = 1;
+        this.connectTimeoutMs = connectTimeoutMs;
+        this.readTimeoutMs = readTimeoutMs;
+        this.deadlineNanos = deadlineNanos;
     }
 
     static File dir(Context c) {
@@ -298,18 +307,34 @@ final class FirmwareDownload {
 
     // ---- the archive ----
 
+    private static final long NO_CRC = -1;
+
     static final class Member {
         String name;
         int method;       // 0 stored, 8 deflated
-        long crc, size, compressedSize, header;  // header: the local header's offset
+        long crc, size, compressedSize, header;  // crc: or NO_CRC; header: the local header's offset
         long data;        // the data's offset, from the local header
     }
 
     /** The members to fetch, where they are in the archive, from its end (the central directory). */
     private List<Member> plan() throws IOException {
+        return plan(null);
+    }
+
+    private List<Member> plan(String onlyMember) throws IOException {
         etag = null;
+        if (device.ota()) {
+            // An encrypted Apple Archive, fetched whole. fwprep checks all of it as it reads it.
+            if (!"AEA1".equals(new String(get(0, 4), StandardCharsets.US_ASCII)))
+                throw new Failed("not an encrypted Apple Archive", false);
+            Member m = new Member();
+            m.name = device.members[0];
+            m.size = m.compressedSize = device.ipswSize;
+            m.crc = NO_CRC;
+            return Collections.singletonList(m);
+        }
         long tailFrom = FirmwareRange.tailStart(device.ipswSize, 65536);
-        byte[] tail = get(tailFrom, (int) (device.ipswSize - tailFrom));  // also takes the archive's ETag, which later ranges are bound to
+        byte[] tail = get(tailFrom, (int) (device.ipswSize - tailFrom));  // also takes the archive's strong ETag, if any
         ByteBuffer b = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN);
         int eocd = -1;
         for (int i = tail.length - 22; i >= 0; i--)
@@ -355,14 +380,15 @@ final class FirmwareDownload {
                 e += 4 + len;
             }
             for (int i = 0; i < device.members.length; i++)
-                if (device.members[i].equals(m.name)) {
+                if (device.members[i].equals(m.name) && (onlyMember == null || onlyMember.equals(m.name))) {
                     if (m.compressedSize != device.sizes[i] || (m.method != 0 && m.method != 8))
                         throw new Failed(m.name + " is not as expected", false);
                     plan.add(m);
                 }
             p += 46 + nameLen + extraLen + commentLen;
         }
-        if (plan.size() != device.members.length) throw new Failed("the archive lacks members iDroid needs", false);
+        int expected = onlyMember == null ? device.members.length : 1;
+        if (plan.size() != expected) throw new Failed("the archive lacks members iDroid needs", false);
         // The smallest first: what goes wrong with the archive shows in seconds, not after gigabytes.
         java.util.Collections.sort(plan, (x, y) -> Long.compare(x.compressedSize, y.compressedSize));
         for (Member m : plan) {
@@ -371,6 +397,139 @@ final class FirmwareDownload {
             m.data = m.header + 30 + (h.getShort(26) & 0xffff) + (h.getShort(28) & 0xffff);
         }
         return plan;
+    }
+
+    static FirmwareDownload forMember(Device device, int connectTimeoutMs, int readTimeoutMs, long deadlineNanos) {
+        return new FirmwareDownload(device, connectTimeoutMs, readTimeoutMs, deadlineNanos);
+    }
+
+    boolean isStopped() {
+        return stopped;
+    }
+
+    boolean isTimedOut() {
+        return timedOut;
+    }
+
+    /**
+     * Fetches and CRC-verifies one IPSW member into {@code dest} without touching
+     * {@link #status} or {@code files/firmware/}. Compressed bytes are saved to
+     * {@code dest + ".part"} so slow or interrupted transfers resume across attempts via HTTP
+     * Range instead of restarting from byte 0. When {@code deadlineNanos != 0}, a watchdog
+     * cancels active connections at expiry so blocking connects, metadata reads, and payload
+     * reads are all bounded by the overall deadline.
+     */
+    void fetchMemberResumable(String memberName, File dest) throws IOException {
+        final Object watchLock = new Object();
+        final boolean[] watchDone = {false};
+        Thread watchdog = null;
+        if (deadlineNanos != 0) {
+            watchdog = new Thread(() -> {
+                boolean expired = false;
+                synchronized (watchLock) {
+                    while (!watchDone[0]) {
+                        long remainingNanos = deadlineNanos - System.nanoTime();
+                        if (remainingNanos <= 0) {
+                            expired = true;
+                            break;
+                        }
+                        long ms = remainingNanos / 1_000_000L;
+                        int ns = (int) (remainingNanos % 1_000_000L);
+                        try {
+                            watchLock.wait(ms, ns);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                    }
+                }
+                if (expired) {
+                    timedOut = true;
+                    stop();
+                }
+            }, "idroid-member-deadline");
+            watchdog.setDaemon(true);
+            watchdog.start();
+        }
+        File part = new File(dest.getPath() + ".part");
+        File inflated = new File(dest.getPath() + ".inflated");
+        try {
+            checkDeadline();
+            if (stopped) throw new Stopped();
+            Member m = plan(memberName).get(0);
+            if (m.method == 8 && m.size > (256L << 20))
+                throw new Failed("deflated member of " + m.size + " bytes", false);
+            long have = part.isFile() ? part.length() : 0;
+            if (have > m.compressedSize) {
+                part.delete();
+                have = 0;
+            }
+            if (have < m.compressedSize) {
+                HttpURLConnection c = open(m.data + have, m.data + m.compressedSize - 1);
+                try {
+                    if (stopped) throw new Stopped();
+                    checkDeadline();
+                    try (InputStream raw = c.getInputStream();
+                         FileOutputStream out = new FileOutputStream(part, have > 0)) {
+                        byte[] buf = new byte[65536];
+                        while (have < m.compressedSize) {
+                            if (stopped) throw new Stopped();
+                            checkDeadline();
+                            int want = (int) Math.min(buf.length, m.compressedSize - have);
+                            int n = raw.read(buf, 0, want);
+                            if (n < 0) break;
+                            if (stopped) throw new Stopped();
+                            if (n > 0) {
+                                out.write(buf, 0, n);
+                                have += n;
+                            }
+                            checkDeadline();
+                        }
+                    }
+                } finally {
+                    connections.remove(c);
+                    c.disconnect();
+                }
+                if (have != m.compressedSize)
+                    throw new IOException(m.name + ": connection ended early (" + have + "/" + m.compressedSize + ")");
+            }
+            if (m.method == 8) {
+                inflated.delete();
+                long crc;
+                try {
+                    crc = inflateToFile(part, inflated, m.size);
+                } catch (Failed e) {
+                    part.delete();
+                    throw e;
+                }
+                if (crc != m.crc) {
+                    part.delete();
+                    throw new Failed(m.name + ": wrong checksum", false);
+                }
+                if (dest.exists()) dest.delete();
+                if (!inflated.renameTo(dest)) throw new IOException("cannot rename " + inflated);
+                part.delete();
+            } else {
+                long crc = crc(part);
+                if (crc != m.crc) {
+                    part.delete();
+                    throw new Failed(m.name + ": wrong checksum", false);
+                }
+                if (dest.exists()) dest.delete();
+                if (!part.renameTo(dest)) throw new IOException("cannot rename " + part);
+            }
+        } catch (IOException | RuntimeException e) {
+            inflated.delete();
+            if (timedOut) throw new IOException("firmware download timed out", e);
+            throw e;
+        } finally {
+            synchronized (watchLock) {
+                watchDone[0] = true;
+                watchLock.notifyAll();
+            }
+            if (watchdog != null) {
+                try { watchdog.join(1000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
+        }
     }
 
     // ---- the members ----
@@ -444,7 +603,7 @@ final class FirmwareDownload {
             list.delete();
             Log.i(TAG, "firmware: " + m.name + " downloaded");
             return;
-        } else if (crc(part) != m.crc) {
+        } else if (m.crc != NO_CRC && crc(part) != m.crc) {
             addDone(-part.length());
             part.delete();
             list.delete();
@@ -469,7 +628,8 @@ final class FirmwareDownload {
         Thread[] workers = new Thread[n];
         for (int w = 0; w < n; w++) {
             workers[w] = new Thread(() -> {
-                byte[] buf = new byte[1 << 20];
+                // One heap buffer per worker, shared by its HTTP reads and positional writes.
+                ByteBuffer buf = ByteBuffer.allocate(128 << 10);
                 try {
                     for (int k; (k = next.getAndIncrement()) < todo.size(); ) {
                         if (stopped) throw new Stopped();
@@ -535,7 +695,7 @@ final class FirmwareDownload {
      * Chunk `i` of the member from where `got` says it stopped, written at the same offsets in
      * `out`, and put on `log` and in `got`: whole, or as far as it got if it ends sooner.
      */
-    private void fetchChunk(Member m, int i, long[] got, FileChannel out, FileOutputStream log, byte[] buf,
+    private void fetchChunk(Member m, int i, long[] got, FileChannel out, FileOutputStream log, ByteBuffer buf,
                             AtomicReference<IOException> failure) throws IOException {
         long start = got[i];
         long from = i * CHUNK, to = Math.min(m.compressedSize, from + CHUNK), at = from + start;
@@ -547,11 +707,13 @@ final class FirmwareDownload {
         try {
             HttpURLConnection c = open(m.data + at, m.data + to - 1);
             try (InputStream in = c.getInputStream()) {
-                for (int n; at < to && (n = in.read(buf, 0, (int) Math.min(buf.length, to - at))) > 0; ) {
+                byte[] bytes = buf.array();
+                for (int n; at < to && (n = in.read(bytes, 0, (int) Math.min(bytes.length, to - at))) > 0; ) {
                     if (stopped) throw new Stopped();
                     if (failure.get() != null) return;  // another chunk failed: this one goes on later
-                    ByteBuffer b = ByteBuffer.wrap(buf, 0, n);
-                    while (b.hasRemaining()) at += out.write(b, at);
+                    buf.clear();
+                    buf.limit(n);
+                    while (buf.hasRemaining()) at += out.write(buf, at);
                     addDone(n);
                 }
             } finally {
@@ -590,10 +752,16 @@ final class FirmwareDownload {
         try (InputStream in = new FileInputStream(f)) {
             for (int n; (n = in.read(buf)) > 0; ) {
                 if (stopped) throw new Stopped();
+                checkDeadline();
                 crc.update(buf, 0, n);
             }
         }
         return crc.getValue();
+    }
+
+    private void checkDeadline() throws IOException {
+        if (deadlineNanos != 0 && deadlineNanos - System.nanoTime() <= 0)
+            throw new IOException("firmware download timed out");
     }
 
     private long inflateToFile(File src, File dst, long size) throws IOException {
@@ -605,6 +773,7 @@ final class FirmwareDownload {
              OutputStream out = new FileOutputStream(dst)) {
             for (int n; (n = in.read(buf)) > 0; ) {
                 if (stopped) throw new Stopped();
+                checkDeadline();
                 total += n;
                 if (total > size) throw new Failed("deflated member larger than expected", false);
                 crc.update(buf, 0, n);
@@ -640,7 +809,7 @@ final class FirmwareDownload {
             throw new Failed("bad archive range", false);
         HttpURLConnection c = open(from, from + count - 1);
         try (InputStream in = c.getInputStream()) {
-            return FirmwareRange.metadata(in, count);
+            return FirmwareRange.metadata(in, count, deadlineNanos);
         } finally {
             connections.remove(c);
             c.disconnect();
@@ -652,6 +821,9 @@ final class FirmwareDownload {
         if (stopped) throw new Stopped();
         if (from < 0 || to < from || to >= device.ipswSize)
             throw new Failed("bad archive range", false);
+        long now = System.nanoTime();
+        int connect = FirmwareRange.remainingTimeoutMs(connectTimeoutMs, deadlineNanos, now);
+        int read = FirmwareRange.remainingTimeoutMs(readTimeoutMs, deadlineNanos, now);
         String rangeHeader = FirmwareRange.requestHeader(from, to);
         HttpURLConnection c = (HttpURLConnection) new URL(device.ipswUrl).openConnection();
         connections.add(c);
@@ -659,8 +831,8 @@ final class FirmwareDownload {
             connections.remove(c);
             throw new Stopped();
         }
-        c.setConnectTimeout(20000);
-        c.setReadTimeout(30000);
+        c.setConnectTimeout(connect);
+        c.setReadTimeout(read);
         c.setRequestProperty("Accept-Encoding", "identity");
         c.setRequestProperty("Range", rangeHeader);
         if (etag != null) c.setRequestProperty("If-Range", etag);
@@ -675,10 +847,11 @@ final class FirmwareDownload {
             if (code == 501)
                 throw new Failed("HTTP 501: the server does not support this request. Try another network or a local IPSW.", false);
             if (code != 206) throw new IOException("HTTP " + code);
-            if (!FirmwareRange.sameArchive(FirmwareRange.singleContentRange(c.getHeaderFields()),
+            Map<String, List<String>> headers = c.getHeaderFields();
+            if (!FirmwareRange.sameArchive(FirmwareRange.singleContentRange(headers),
                     device.ipswSize, from, to))
                 throw new Failed("the firmware on Apple's server is not the expected one", false);
-            if (etag == null) etag = c.getHeaderField("ETag");
+            if (etag == null) etag = FirmwareRange.strongETag(headers);
             return c;
         } catch (IOException e) {
             connections.remove(c);
