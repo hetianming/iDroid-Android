@@ -8,8 +8,10 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -29,6 +31,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -424,32 +427,173 @@ public final class UpdateActivity extends Activity {
         }
     }
 
+    // ---------- iOS-style frosted glass sheets (heavily blurred live backdrop) ----------
+
+    /** Capture the current screen and heavily blur it (downscale + 2x separable box blur). */
+    private Bitmap backdropBlur() {
+        try {
+            View v = getWindow().getDecorView();
+            int w = v.getWidth(), h = v.getHeight();
+            if (w <= 0 || h <= 0) return null;
+            Bitmap full = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            v.draw(new Canvas(full));
+            int sw = Math.max(1, w / 8), sh = Math.max(1, h / 8);
+            Bitmap small = Bitmap.createScaledBitmap(full, sw, sh, true);
+            full.recycle();
+            Bitmap b = boxBlur(small, 5);
+            small.recycle();
+            b = boxBlur(b, 5);
+            return b;
+        } catch (Throwable e) { return null; }
+    }
+
+    private static Bitmap boxBlur(Bitmap src, int r) {
+        int w = src.getWidth(), h = src.getHeight();
+        int[] px = new int[w * h], tmp = new int[w * h];
+        src.getPixels(px, 0, w, 0, 0, w, h);
+        for (int y = 0; y < h; y++) {
+            int row = y * w;
+            for (int x = 0; x < w; x++) {
+                int x0 = Math.max(0, x - r), x1 = Math.min(w - 1, x + r);
+                int cnt = x1 - x0 + 1, a = 0, rr = 0, g = 0, b = 0;
+                for (int k = x0; k <= x1; k++) {
+                    int c = px[row + k];
+                    a += (c >>> 24) & 255; rr += (c >> 16) & 255;
+                    g += (c >> 8) & 255; b += c & 255;
+                }
+                tmp[row + x] = (a / cnt << 24) | (rr / cnt << 16) | (g / cnt << 8) | (b / cnt);
+            }
+        }
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                int y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+                int cnt = y1 - y0 + 1, a = 0, rr = 0, g = 0, b = 0;
+                for (int k = y0; k <= y1; k++) {
+                    int c = tmp[k * w + x];
+                    a += (c >>> 24) & 255; rr += (c >> 16) & 255;
+                    g += (c >> 8) & 255; b += c & 255;
+                }
+                px[y * w + x] = (a / cnt << 24) | (rr / cnt << 16) | (g / cnt << 8) | (b / cnt);
+            }
+        }
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        out.setPixels(px, 0, w, 0, 0, w, h);
+        return out;
+    }
+
+    /** Full-screen frosted layer + centred translucent card. */
+    private Dialog glassSheet(LinearLayout card) {
+        card.setClickable(true);
+        FrameLayout wrap = new FrameLayout(this);
+        Bitmap blur = backdropBlur();
+        if (blur != null) {
+            ImageView bg = new ImageView(this);
+            bg.setImageBitmap(blur);
+            bg.setScaleType(ImageView.ScaleType.FIT_XY);
+            wrap.addView(bg, new FrameLayout.LayoutParams(-1, -1));
+        }
+        View shade = new View(this);
+        shade.setBackgroundColor(0xA0000000);
+        wrap.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        wrap.addView(card, new FrameLayout.LayoutParams(
+                Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(40)),
+                WindowManager.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
+        final Dialog dlg = new Dialog(this, R.style.Home_IOSDialog);
+        dlg.setContentView(wrap);
+        dlg.setCancelable(true);
+        wrap.setOnClickListener(v -> dlg.dismiss());
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setDimAmount(0f);
+            w.setLayout(-1, -1);
+        }
+        dlg.show();
+        return dlg;
+    }
+
+    private LinearLayout sheetCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setShape(GradientDrawable.RECTANGLE);
+        surface.setColor(0xC928282C);
+        surface.setCornerRadius(dp(24));
+        surface.setStroke(dp(1), GLASS_STROKE);
+        card.setBackground(surface);
+        card.setPadding(0, dp(16), 0, 0);
+        return card;
+    }
+
+    private void sheetTitle(LinearLayout card, String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        t.setTextColor(Color.WHITE);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(18), 0, dp(18), dp(12));
+        card.addView(t);
+    }
+
+    private View sheetDivider(int topDp) {
+        View v = new View(this);
+        v.setBackgroundColor(SEPARATOR);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.topMargin = dp(topDp);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private TextView sheetRow(LinearLayout card, String text, boolean action) {
+        card.addView(sheetDivider(0));
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        t.setTypeface(Typeface.create(Typeface.DEFAULT, action ? Typeface.BOLD : Typeface.NORMAL));
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(action ? BLUE : Color.WHITE);
+        t.setPadding(dp(16), dp(13), dp(16), dp(13));
+        card.addView(t);
+        return t;
+    }
+
     private void showMenu() {
         String[] items = {"重新检测更新", "查看更新说明", "手动选择下载线路"};
-        new AlertDialog.Builder(this)
-                .setTitle("软件更新")
-                .setItems(items, (d, which) -> {
-                    if (which == 0) check(true);
-                    else if (which == 1) showNotes();
-                    else showRoutePicker();
-                })
-                .show();
+        LinearLayout card = sheetCard();
+        sheetTitle(card, "软件更新");
+        final Dialog[] ref = new Dialog[1];
+        for (int i = 0; i < items.length; i++) {
+            final int which = i;
+            TextView row = sheetRow(card, items[i], false);
+            row.setOnClickListener(v -> {
+                if (ref[0] != null) ref[0].dismiss();
+                if (which == 0) check(true);
+                else if (which == 1) showNotes();
+                else showRoutePicker();
+            });
+        }
+        ref[0] = glassSheet(card);
     }
 
     private void showRoutePicker() {
-        List<String> names = new ArrayList<>();
-        for (String m : MIRRORS) names.add(routeLabel(m));
-        new AlertDialog.Builder(this)
-                .setTitle("选择下载线路")
-                .setItems(names.toArray(new String[0]), (d, which) -> {
-                    if (release == null || TextUtils.isEmpty(release.downloadUrl)) {
-                        toast("请先检测更新");
-                        return;
-                    }
-                    chosenRoute = MIRRORS[which];
-                    startDownload();
-                })
-                .show();
+        LinearLayout card = sheetCard();
+        sheetTitle(card, "选择下载线路");
+        final Dialog[] ref = new Dialog[1];
+        for (int i = 0; i < MIRRORS.length; i++) {
+            final int which = i;
+            TextView row = sheetRow(card, routeLabel(MIRRORS[i]), false);
+            row.setOnClickListener(v -> {
+                if (ref[0] != null) ref[0].dismiss();
+                if (release == null || TextUtils.isEmpty(release.downloadUrl)) {
+                    toast("请先检测更新");
+                    return;
+                }
+                chosenRoute = MIRRORS[which];
+                startDownload();
+            });
+        }
+        ref[0] = glassSheet(card);
     }
 
     private static String routeLabel(String prefix) {
@@ -457,108 +601,48 @@ public final class UpdateActivity extends Activity {
         return prefix.replace("https://", "").replace("/", "");
     }
 
-    /** System-following text colour for standard AlertDialog views (Home.Dialog flips with day/night). */
-    private int dialogLabel() {
-        return night ? 0xFFFFFFFF : 0xFF1C1C1E;
-    }
-
-    /** iOS-style small sheet listing the highlights, instead of a transient toast. */
+    /** iOS-style frosted sheet listing the highlights, instead of a transient toast. */
     private void showHighlights() {
-        final LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable surface = new GradientDrawable();
-        surface.setShape(GradientDrawable.RECTANGLE);
-        surface.setColor(GLASS);
-        surface.setCornerRadius(dp(24));
-        surface.setStroke(dp(1), GLASS_STROKE);
-        card.setBackground(surface);
-        card.setPadding(dp(20), dp(18), dp(20), dp(14));
-
-        TextView title = new TextView(this);
-        title.setText("亮点功能");
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
-        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        title.setTextColor(Color.WHITE);
-        title.setPadding(dp(2), 0, dp(2), dp(10));
-        card.addView(title);
-
-        String[] items = {
-                "原生 iOS 手势 · 上滑回主屏、顶部下拉通知与控制中心",
-                "应用商店 · 稳定下载源，后台静默安装 IPA",
-                "独立音量调节 · 进 iOS 自动拉满，回首页恢复记忆值",
-                "下载管理与文件管理 · 断点续传、批量安装",
-                "电影推镜开机动画 · 眨眼特效与原声配音",
-                "导航隔离模块 · 进 iOS 隐藏宿主导航条，锁屏保留时钟",
-                "软件更新 · 启动自动检测，国内最快线路加速下载"
-        };
-        for (int i = 0; i < items.length; i++) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.TOP);
-            int padTop = i == 0 ? 0 : dp(9);
-            row.setPadding(dp(2), padTop, dp(2), 0);
-
-            TextView bullet = new TextView(this);
-            bullet.setText("•");
-            bullet.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            bullet.setTextColor(0xFF0A84FF);
-            bullet.setPadding(0, 0, dp(8), 0);
-            row.addView(bullet);
-
-            TextView line = new TextView(this);
-            line.setText(items[i]);
-            line.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            line.setTextColor(0xE6FFFFFF);
-            line.setLineSpacing(0, 1.35f);
-            row.addView(line, new LinearLayout.LayoutParams(0, -2, 1f));
-            card.addView(row);
-        }
-
-        View sep = new View(this);
-        sep.setBackgroundColor(SEPARATOR);
-        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(-1, dp(1));
-        sepLp.topMargin = dp(14);
-        card.addView(sep, sepLp);
-
-        final TextView ok = new TextView(this);
-        ok.setText("知道了");
-        ok.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        ok.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        ok.setGravity(Gravity.CENTER);
-        ok.setTextColor(BLUE);
-        ok.setPadding(0, dp(13), 0, dp(2));
-        card.addView(ok);
-
-        final Dialog dlg = new Dialog(this, R.style.Home_IOSDialog);
-        dlg.setContentView(card);
-        dlg.setCancelable(true);
-        ok.setOnClickListener(v -> dlg.dismiss());
-        Window w = dlg.getWindow();
-        if (w != null) {
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams();
-            lp.copyFrom(w.getAttributes());
-            lp.width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(40));
-            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            lp.gravity = Gravity.CENTER;
-            w.setAttributes(lp);
-        }
-        dlg.show();
+        LinearLayout card = sheetCard();
+        sheetTitle(card, "亮点功能");
+        TextView body = new TextView(this);
+        body.setText("• 原生 iOS 手势 · 上滑回主屏、顶部下拉通知与控制中心\n\n"
+                + "• 应用商店 · 稳定下载源，后台静默安装 IPA\n\n"
+                + "• 独立音量调节 · 进 iOS 自动拉满，回首页恢复记忆值\n\n"
+                + "• 下载管理与文件管理 · 断点续传、批量安装\n\n"
+                + "• 电影推镜开机动画 · 眨眼特效与原声配音\n\n"
+                + "• 导航隔离模块 · 进 iOS 隐藏宿主导航条，锁屏保留时钟\n\n"
+                + "• 软件更新 · 启动自动检测，国内最快线路加速下载");
+        body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        body.setTextColor(0xE6FFFFFF);
+        body.setLineSpacing(0, 1.32f);
+        body.setPadding(dp(20), 0, dp(20), dp(14));
+        card.addView(body);
+        final Dialog[] ref = new Dialog[1];
+        sheetRow(card, "知道了", true).setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+        });
+        ref[0] = glassSheet(card);
     }
 
     private void showNotes() {
         String body = (release == null || TextUtils.isEmpty(release.body))
                 ? "AndmiOS 跟随 tiann/iDroid 官方最新版本，叠加首页、App Store、文件管理、独立音量与导航隔离等定制。"
                 : release.body;
-        ScrollView s = new ScrollView(this);
+        LinearLayout card = sheetCard();
+        sheetTitle(card, "更新说明");
         TextView t = new TextView(this);
         t.setText(body);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        t.setTextColor(dialogLabel());
-        t.setPadding(dp(16), dp(12), dp(16), dp(12));
+        t.setTextColor(0xE6FFFFFF);
         t.setLineSpacing(0, 1.4f);
-        s.addView(t);
-        new AlertDialog.Builder(this).setTitle("更新说明").setView(s)
-                .setPositiveButton("知道了", null).show();
+        t.setPadding(dp(20), 0, dp(20), dp(14));
+        card.addView(t);
+        final Dialog[] ref = new Dialog[1];
+        sheetRow(card, "知道了", true).setOnClickListener(v -> {
+            if (ref[0] != null) ref[0].dismiss();
+        });
+        ref[0] = glassSheet(card);
     }
 
     private String localVersionName() {

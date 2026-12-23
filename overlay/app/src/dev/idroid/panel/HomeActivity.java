@@ -300,29 +300,27 @@ public final class HomeActivity extends Activity {
      * App icons in two left-aligned rows, all using the same squircle + inset glyph style.
      *
      * IMPORTANT — icon background colours must be unique. Never reuse a squircle
-     * background gradient that another icon already uses. Current palette:
-     *   gesture = orange FFB340/FF6F00, install = blue 4F9DFF/0058D6,
+     * background gradient that another icon already uses. Current palette (one distinct
+     * hue per icon, no repeated blue):
+     *   gesture = orange FFB340/FF6F00, install = violet AF6BFF/6A35D6,
      *   link = teal 2DD4A8/00966B, settings = graphite 9EA1A8/464950,
-     *   store = blue 3AA8FF/0062D8, files = white FFFFFF/F1F3F6 (keeps its own
-     *   bright layered-blue folder via keepColors=true). When adding/changing an
-     *   icon, pick a background not present in this list.
-     *
-     * COLOUR RULE: never use deep/dark fills or a large area of a single colour.
-     * Keep icon colours bright and layered (gradient + highlight), and let the
-     * squircle background carry the area instead of one flat saturated block.
+     *   store = iOS blue 3AA8FF/0062D8, files = white FFFFFF/F1F3F6 (keeps its own
+     *   bright layered-blue folder via keepColors=true), update = rose FF6B8B/C2185B.
+     * Glow strength is softened for all icons except Files, which keeps its exact look.
      */
     private void buildGrid(LinearLayout root) {
         // Row 1 — gesture guide, install IPA, install from link, settings.
         LinearLayout row = iconRow();
         View g1 = appIcon(R.drawable.ic_gesture_help, 0xFFFFB340, 0xFFFF6F00,
-                R.string.home_row_gesture, v -> showGestureHelp());
-        View g2 = appIcon(R.drawable.ic_package, 0xFF4F9DFF, 0xFF0058D6,
-                R.string.home_row_install, v -> pickIpa());
+                R.string.home_row_gesture, 0.28f, v -> showGestureHelp());
+        // Install IPA: violet instead of a second blue, so no two icons share a hue.
+        View g2 = appIcon(R.drawable.ic_package, 0xFFAF6BFF, 0xFF6A35D6,
+                R.string.home_row_install, 0.28f, v -> pickIpa());
         View g3 = appIcon(R.drawable.ic_row_link, 0xFF2DD4A8, 0xFF00966B,
-                R.string.home_row_link, v -> installFromUrl());
+                R.string.home_row_link, 0.28f, v -> installFromUrl());
         // Settings keeps its real metallic gear colours on a graphite squircle.
         View g4 = appIcon(R.drawable.ic_row_settings, 0xFF9EA1A8, 0xFF464950,
-                R.string.home_row_settings, true, v -> {
+                R.string.home_row_settings, true, 0.28f, v -> {
                     startActivity(new Intent(this, SettingsActivity.class));
                     overridePendingTransition(0, 0);
                 });
@@ -335,11 +333,12 @@ public final class HomeActivity extends Activity {
         // Same squircle + inset glyph style: white glyph on an iOS-blue squircle background.
         LinearLayout row2 = iconRow();
         View s1 = appIcon(R.drawable.ic_store_glyph, 0xFF3AA8FF, 0xFF0062D8,
-                R.string.home_store_entry, v -> {
+                R.string.home_store_entry, 0.28f, v -> {
                     startActivity(new Intent(this, StoreActivity.class));
                     overridePendingTransition(0, 0);
                 });
         // Files: real iOS-style bright blue folder on a clean white squircle.
+        // Uses the original appIcon overload with default glow — completely unchanged.
         View s2 = appIcon(R.drawable.ic_files_glyph, 0xFFFFFFFF, 0xFFF1F3F6,
                 R.string.home_filemanager_entry, true, v -> {
                     startActivity(new Intent(this, FileManagerActivity.class));
@@ -347,7 +346,7 @@ public final class HomeActivity extends Activity {
                 });
         // Software Update: unique rose/magenta gradient, red badge when a new GitHub Release exists.
         View s3 = appIcon(R.drawable.ic_app_update, 0xFFFF6B8B, 0xFFC2185B,
-                R.string.home_update_entry, v -> {
+                R.string.home_update_entry, 0.28f, v -> {
                     startActivity(new Intent(this, UpdateActivity.class));
                     overridePendingTransition(0, 0);
                 });
@@ -385,13 +384,19 @@ public final class HomeActivity extends Activity {
 
     /** A single desktop app icon: gradient square + real vector glyph + centred label, no card. */
     private View appIcon(int iconRes, int gradTop, int gradBottom, int labelRes,
-                         View.OnClickListener click) {
-        return appIcon(iconRes, gradTop, gradBottom, labelRes, false, click);
+                         float glow, View.OnClickListener click) {
+        return appIcon(iconRes, gradTop, gradBottom, labelRes, false, glow, click);
     }
 
     /** Same as above; keepColors = true keeps the glyph's own colours (real iOS gear). */
     private View appIcon(int iconRes, int gradTop, int gradBottom, int labelRes,
                          boolean keepColors, View.OnClickListener click) {
+        // Original signature — default glow 0.50f (used by Files, kept unchanged).
+        return appIcon(iconRes, gradTop, gradBottom, labelRes, keepColors, 0.50f, click);
+    }
+
+    private View appIcon(int iconRes, int gradTop, int gradBottom, int labelRes,
+                         boolean keepColors, float glow, View.OnClickListener click) {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -402,7 +407,7 @@ public final class HomeActivity extends Activity {
         // casts its own soft light instead of a flat black elevation shadow.
         FrameLayout stage = new FrameLayout(this);
         stage.setLayoutParams(new LinearLayout.LayoutParams(dp(74), dp(74)));
-        stage.setBackground(new CrystalGlowDrawable(gradTop));
+        stage.setBackground(new CrystalGlowDrawable(gradTop, glow));
 
         FrameLayout iconBox = new FrameLayout(this);
         iconBox.setBackground(new SquircleIconDrawable(gradTop, gradBottom));
@@ -697,14 +702,16 @@ public final class HomeActivity extends Activity {
     private final class CrystalGlowDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int color;
-        CrystalGlowDrawable(int color) { this.color = color; }
+        private final float strength;
+        CrystalGlowDrawable(int color) { this(color, 0.50f); }
+        CrystalGlowDrawable(int color, float strength) { this.color = color; this.strength = strength; }
         @Override
         public void draw(Canvas canvas) {
             Rect b = getBounds();
             int cx = b.centerX(), cy = b.centerY() + dp(3);
             float r = Math.min(b.width(), b.height()) / 2f;
             paint.setShader(new RadialGradient(cx, cy, r * 0.32f,
-                    withAlpha(color, 0.50f), withAlpha(color, 0f), Shader.TileMode.CLAMP));
+                    withAlpha(color, strength), withAlpha(color, 0f), Shader.TileMode.CLAMP));
             canvas.drawCircle(cx, cy, r, paint);
             paint.setShader(null);
         }
