@@ -4,6 +4,7 @@ package dev.idroid.panel;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -104,8 +105,9 @@ public final class UpdateActivity extends Activity {
         super.onCreate(savedInstanceState);
         palette();
         if (Build.VERSION.SDK_INT >= 23) {
+            // Backdrop is always a deep violet aurora, so status bar icons stay light
+            // regardless of the system light/dark setting.
             int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
-            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             getWindow().getDecorView().setSystemUiVisibility(flags);
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -127,14 +129,17 @@ public final class UpdateActivity extends Activity {
     }
 
     private void palette() {
+        // The backdrop is a fixed deep-violet aurora, so the card and all its text
+        // always use the dark semantic palette in both system light and dark modes.
+        // Otherwise light mode turns the card pale while its labels stay white.
         night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        BLUE = night ? 0xFF0A84FF : 0xFF007AFF;
-        LABEL = night ? 0xFFFFFFFF : 0xFF1C1C1E;
-        SECONDARY = night ? 0xFF98989E : 0xFF6E6E73;
-        SEPARATOR = night ? 0x40FFFFFF : 0x28000000;
-        GLASS = night ? 0xD92C2C2E : 0xD9F2F2F7;
-        GLASS_STROKE = night ? 0x38FFFFFF : 0x38FFFFFF;
+        BLUE = 0xFF0A84FF;
+        LABEL = 0xFFFFFFFF;
+        SECONDARY = 0xFF98989E;
+        SEPARATOR = 0x40FFFFFF;
+        GLASS = 0xD92C2C2E;
+        GLASS_STROKE = 0x38FFFFFF;
     }
 
     private int dp(float v) {
@@ -324,7 +329,7 @@ public final class UpdateActivity extends Activity {
                 startDownload();
             }
         });
-        highlight.setOnClickListener(v -> toast("AndmiOS：iOS 原生手势、应用商店、文件管理、独立音量与导航隔离"));
+        highlight.setOnClickListener(v -> showHighlights());
         notes.setOnClickListener(v -> showNotes());
 
         setContentView(frame);
@@ -452,6 +457,94 @@ public final class UpdateActivity extends Activity {
         return prefix.replace("https://", "").replace("/", "");
     }
 
+    /** System-following text colour for standard AlertDialog views (Home.Dialog flips with day/night). */
+    private int dialogLabel() {
+        return night ? 0xFFFFFFFF : 0xFF1C1C1E;
+    }
+
+    /** iOS-style small sheet listing the highlights, instead of a transient toast. */
+    private void showHighlights() {
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setShape(GradientDrawable.RECTANGLE);
+        surface.setColor(GLASS);
+        surface.setCornerRadius(dp(24));
+        surface.setStroke(dp(1), GLASS_STROKE);
+        card.setBackground(surface);
+        card.setPadding(dp(20), dp(18), dp(20), dp(14));
+
+        TextView title = new TextView(this);
+        title.setText("亮点功能");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        title.setTextColor(Color.WHITE);
+        title.setPadding(dp(2), 0, dp(2), dp(10));
+        card.addView(title);
+
+        String[] items = {
+                "原生 iOS 手势 · 上滑回主屏、顶部下拉通知与控制中心",
+                "应用商店 · 稳定下载源，后台静默安装 IPA",
+                "独立音量调节 · 进 iOS 自动拉满，回首页恢复记忆值",
+                "下载管理与文件管理 · 断点续传、批量安装",
+                "电影推镜开机动画 · 眨眼特效与原声配音",
+                "导航隔离模块 · 进 iOS 隐藏宿主导航条，锁屏保留时钟",
+                "软件更新 · 启动自动检测，国内最快线路加速下载"
+        };
+        for (int i = 0; i < items.length; i++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.TOP);
+            int padTop = i == 0 ? 0 : dp(9);
+            row.setPadding(dp(2), padTop, dp(2), 0);
+
+            TextView bullet = new TextView(this);
+            bullet.setText("•");
+            bullet.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            bullet.setTextColor(0xFF0A84FF);
+            bullet.setPadding(0, 0, dp(8), 0);
+            row.addView(bullet);
+
+            TextView line = new TextView(this);
+            line.setText(items[i]);
+            line.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            line.setTextColor(0xE6FFFFFF);
+            line.setLineSpacing(0, 1.35f);
+            row.addView(line, new LinearLayout.LayoutParams(0, -2, 1f));
+            card.addView(row);
+        }
+
+        View sep = new View(this);
+        sep.setBackgroundColor(SEPARATOR);
+        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(-1, dp(1));
+        sepLp.topMargin = dp(14);
+        card.addView(sep, sepLp);
+
+        final TextView ok = new TextView(this);
+        ok.setText("知道了");
+        ok.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        ok.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        ok.setGravity(Gravity.CENTER);
+        ok.setTextColor(BLUE);
+        ok.setPadding(0, dp(13), 0, dp(2));
+        card.addView(ok);
+
+        final Dialog dlg = new Dialog(this, R.style.Home_IOSDialog);
+        dlg.setContentView(card);
+        dlg.setCancelable(true);
+        ok.setOnClickListener(v -> dlg.dismiss());
+        Window w = dlg.getWindow();
+        if (w != null) {
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams();
+            lp.copyFrom(w.getAttributes());
+            lp.width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(40));
+            lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+            lp.gravity = Gravity.CENTER;
+            w.setAttributes(lp);
+        }
+        dlg.show();
+    }
+
     private void showNotes() {
         String body = (release == null || TextUtils.isEmpty(release.body))
                 ? "AndmiOS 跟随 tiann/iDroid 官方最新版本，叠加首页、App Store、文件管理、独立音量与导航隔离等定制。"
@@ -460,7 +553,7 @@ public final class UpdateActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(body);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        t.setTextColor(LABEL);
+        t.setTextColor(dialogLabel());
         t.setPadding(dp(16), dp(12), dp(16), dp(12));
         t.setLineSpacing(0, 1.4f);
         s.addView(t);
