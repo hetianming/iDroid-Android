@@ -299,13 +299,13 @@ public final class HomeActivity extends Activity {
     /**
      * App icons in two left-aligned rows, all using the same squircle + inset glyph style.
      *
-     * IMPORTANT — icon background colours must be unique. Never reuse a squircle
-     * background gradient that another icon already uses. Current palette (one distinct
-     * hue per icon, no repeated blue):
+     * IMPORTANT — every icon has its OWN bright, vivid background colour. Never put
+     * multiple icons on a shared / neutral silver body, and never reuse a squircle
+     * gradient that another icon already uses. Current palette (one distinct hue each):
      *   gesture = orange FFB340/FF6F00, install = violet AF6BFF/6A35D6,
-     *   link = teal 2DD4A8/00966B, settings = graphite 9EA1A8/464950,
+     *   link = vivid cyan 22D3EE/0891B2, settings = bright slate-blue 94A3C4/5A6D99,
      *   store = iOS blue 3AA8FF/0062D8, files = white FFFFFF/F1F3F6 (keeps its own
-     *   bright layered-blue folder via keepColors=true), update = rose FF6B8B/C2185B.
+     *   bright layered-blue folder via keepColors=true), update = vivid green 4ADE80/16A34A.
      * Glow strength is softened for all icons except Files, which keeps its exact look.
      */
     private void buildGrid(LinearLayout root) {
@@ -316,12 +316,12 @@ public final class HomeActivity extends Activity {
         // Install IPA: violet instead of a second blue, so no two icons share a hue.
         View g2 = appIcon(R.drawable.ic_package, 0xFFAF6BFF, 0xFF6A35D6,
                 R.string.home_row_install, 0.28f, v -> pickIpa());
-        // Link: iOS Settings-style brushed silver body + metallic chain glyph.
-        View g3 = appIcon(R.drawable.ic_row_link, 0xFF8E9BFF, 0xFF5A67D6,
-                R.string.home_row_link, true, 0.26f, true, v -> installFromUrl());
-        // Settings: the real metallic iOS gear on a brushed silver body.
-        View g4 = appIcon(R.drawable.ic_row_settings, 0xFF8E939E, 0xFF5A5F6A,
-                R.string.home_row_settings, true, 0.26f, true, v -> {
+        // Link: vivid cyan squircle + clean white embossed chain glyph.
+        View g3 = appIcon(R.drawable.ic_row_link, 0xFF22D3EE, 0xFF0891B2,
+                R.string.home_row_link, true, 0.28f, v -> installFromUrl());
+        // Settings: bright slate-blue squircle + white 3D iOS gear (with recessed hole).
+        View g4 = appIcon(R.drawable.ic_row_settings, 0xFF94A3C4, 0xFF5A6D99,
+                R.string.home_row_settings, true, 0.28f, v -> {
                     startActivity(new Intent(this, SettingsActivity.class));
                     overridePendingTransition(0, 0);
                 });
@@ -345,9 +345,9 @@ public final class HomeActivity extends Activity {
                     startActivity(new Intent(this, FileManagerActivity.class));
                     overridePendingTransition(0, 0);
                 });
-        // Software Update: brushed silver body + metallic update ring, red badge on new release.
-        View s3 = appIcon(R.drawable.ic_app_update, 0xFFFF9A8B, 0xFFD15C6B,
-                R.string.home_update_entry, true, 0.26f, true, v -> {
+        // Software Update: vivid green squircle + white update ring, red badge on new release.
+        View s3 = appIcon(R.drawable.ic_app_update, 0xFF4ADE80, 0xFF16A34A,
+                R.string.home_update_entry, true, 0.28f, v -> {
                     startActivity(new Intent(this, UpdateActivity.class));
                     overridePendingTransition(0, 0);
                 });
@@ -398,13 +398,6 @@ public final class HomeActivity extends Activity {
 
     private View appIcon(int iconRes, int gradTop, int gradBottom, int labelRes,
                          boolean keepColors, float glow, View.OnClickListener click) {
-        return appIcon(iconRes, gradTop, gradBottom, labelRes, keepColors, glow, false, click);
-    }
-
-    /** metal = true uses the brushed-silver iOS Settings body with a neutral halo. */
-    private View appIcon(int iconRes, int gradTop, int gradBottom, int labelRes,
-                         boolean keepColors, float glow, boolean metal,
-                         View.OnClickListener click) {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.VERTICAL);
         item.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -415,12 +408,10 @@ public final class HomeActivity extends Activity {
         // casts its own soft light instead of a flat black elevation shadow.
         FrameLayout stage = new FrameLayout(this);
         stage.setLayoutParams(new LinearLayout.LayoutParams(dp(74), dp(74)));
-        stage.setBackground(new CrystalGlowDrawable(metal ? 0xFF9AA0AC : gradTop, glow));
+        stage.setBackground(new CrystalGlowDrawable(gradTop, glow));
 
         FrameLayout iconBox = new FrameLayout(this);
-        iconBox.setBackground(metal
-                ? new SystemMetalIconDrawable(gradTop)
-                : new SquircleIconDrawable(gradTop, gradBottom));
+        iconBox.setBackground(new SquircleIconDrawable(gradTop, gradBottom));
         iconBox.setLayoutParams(new FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER));
         if (Build.VERSION.SDK_INT >= 21) iconBox.setElevation(dp(2));
 
@@ -704,87 +695,6 @@ public final class HomeActivity extends Activity {
         }
 
         @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); gloss.setAlpha(alpha); rim.setAlpha(alpha); }
-        @Override public void setColorFilter(ColorFilter cf) { fill.setColorFilter(cf); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-    }
-
-    /**
-     * iOS Settings-app-style brushed silver metal squircle: multi-stop metallic gradient,
-     * top specular sheen, bottom bounce light and concentric brushed rings. Used for the
-     * system-style utility icons (link / settings / software update) instead of flat colour.
-     */
-    private final class SystemMetalIconDrawable extends Drawable {
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int tint;
-
-        SystemMetalIconDrawable(int tint) { this.tint = tint; }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            int w = b.width(), h = b.height();
-            if (w <= 0 || h <= 0) return;
-            Path p = squirclePath(b.left, b.top, w, h);
-
-            // Classic iOS Settings silver: bright top, cool mid, shaded lower third, soft bounce.
-            fill.setShader(new LinearGradient(b.left, b.top, b.left, b.top + h,
-                    new int[]{0xFFF4F5F8, 0xFFD8DAE0, 0xFFB5B8C1, 0xFF8F939D, 0xFFADB1BB},
-                    new float[]{0f, 0.24f, 0.55f, 0.84f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawPath(p, fill);
-
-            canvas.save();
-            canvas.clipPath(p);
-            // Subtle tint wash so each utility icon has its own faint metal hue.
-            fill.setShader(null);
-            fill.setColor(withAlpha(tint, 0.12f));
-            canvas.drawRect(b, fill);
-            // Top mirror sheen.
-            sheen.setShader(new LinearGradient(b.left, b.top, b.left, b.top + h * 0.52f,
-                    withAlpha(Color.WHITE, 0.42f), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-            canvas.drawRect(b, sheen);
-            // Concentric brushed-metal rings (very faint).
-            ring.setStyle(Paint.Style.STROKE);
-            ring.setStrokeWidth(dp(0.6f));
-            float cx = b.centerX(), cy = b.centerY();
-            for (float r = dp(6); r < Math.max(w, h); r += dp(3)) {
-                int a = (int) (r / (float) Math.max(w, h) * 26);
-                ring.setColor(0x00FFFFFF | (a << 24));
-                canvas.drawCircle(cx, cy, r, ring);
-            }
-            canvas.restore();
-
-            // Dark inner edge + bright hairline for machined-metal depth.
-            rim.setStyle(Paint.Style.STROKE);
-            rim.setStrokeWidth(dp(1));
-            rim.setColor(0x55000000);
-            canvas.drawPath(squirclePath(b.left + dp(0.5f), b.top + dp(0.5f),
-                    w - dp(1), h - dp(1)), rim);
-            rim.setColor(withAlpha(Color.WHITE, 0.55f));
-            canvas.drawPath(squirclePath(b.left + dp(1.5f), b.top + dp(1.5f),
-                    w - dp(3), h - dp(3)), rim);
-        }
-
-        private Path squirclePath(float left, float topPx, float w, float h) {
-            Path path = new Path();
-            final double n = 4.6, e = 2.0 / n;
-            final float cx = left + w / 2f, cy = topPx + h / 2f;
-            final float a = w / 2f, b = h / 2f;
-            final int steps = 96;
-            for (int i = 0; i <= steps; i++) {
-                double t = 2.0 * Math.PI * i / steps;
-                double c = Math.cos(t), s = Math.sin(t);
-                float x = cx + a * (float) (Math.signum(c) * Math.pow(Math.abs(c), e));
-                float y = cy + b * (float) (Math.signum(s) * Math.pow(Math.abs(s), e));
-                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
-            }
-            path.close();
-            return path;
-        }
-
-        @Override public void setAlpha(int a) { fill.setAlpha(a); sheen.setAlpha(a); ring.setAlpha(a); rim.setAlpha(a); }
         @Override public void setColorFilter(ColorFilter cf) { fill.setColorFilter(cf); }
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
