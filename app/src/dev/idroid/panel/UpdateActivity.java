@@ -956,8 +956,6 @@ public final class UpdateActivity extends Activity {
                     new java.util.concurrent.atomic.AtomicLongArray(nSegs);
             final java.util.concurrent.atomic.AtomicIntegerArray segFails =
                     new java.util.concurrent.atomic.AtomicIntegerArray(nSegs);
-            final java.util.concurrent.atomic.AtomicLong doneBytes =
-                    new java.util.concurrent.atomic.AtomicLong(0);
             final java.util.concurrent.ConcurrentLinkedQueue<Integer> pending =
                     new java.util.concurrent.ConcurrentLinkedQueue<>();
             for (int i = 0; i < nSegs; i++) pending.add(i);
@@ -974,9 +972,9 @@ public final class UpdateActivity extends Activity {
                 double smooth = 0;
                 while (!canceled && !reportStop.get()) {
                     try { Thread.sleep(300); } catch (InterruptedException ignored) { }
-                    if (paused) { lastTick = System.currentTimeMillis(); lastDone = doneBytes.get(); continue; }
+                    if (paused) { lastTick = System.currentTimeMillis(); lastDone = completedBytes(segDone, nSegs, segSize, totalSize); continue; }
                     long now = System.currentTimeMillis();
-                    long d = doneBytes.get();
+                    long d = completedBytes(segDone, nSegs, segSize, totalSize);
                     long dt = now - lastTick;
                     if (dt >= 300) {
                         double inst = (d - lastDone) * 1000.0 / dt;
@@ -1019,7 +1017,7 @@ public final class UpdateActivity extends Activity {
                                         long pos = start + segDone.get(idx);
                                         if (pos > end) { segOk = true; break; }
                                         long measured = downloadRange(pool.urls[ri], target.downloadUrl,
-                                                pos, end, raf, idx, segDone, doneBytes);
+                                                pos, end, raf, idx, start, segDone);
                                         pool.good(ri, measured);
                                         if (start + segDone.get(idx) > end) { segOk = true; break; }
                                     } catch (Throwable e) {
@@ -1045,7 +1043,7 @@ public final class UpdateActivity extends Activity {
             reporter.interrupt();
 
             if (canceled) { ui(this::cancelDone); return; }
-            long got = doneBytes.get();
+            long got = completedBytes(segDone, nSegs, segSize, totalSize);
             if (got >= totalSize) {
                 finishDownload(out, totalSize, routeLabel(routes[0]));
             } else {
@@ -1056,14 +1054,29 @@ public final class UpdateActivity extends Activity {
         }
     }
 
+    /** Sum of each segment's absolute completed bytes, clamped to its real length. */
+    private static long completedBytes(java.util.concurrent.atomic.AtomicLongArray segDone,
+                                       int nSegs, long segSize, long totalSize) {
+        long sum = 0;
+        for (int i = 0; i < nSegs; i++) {
+            long segLen = Math.min(segSize, totalSize - i * segSize);
+            long d = segDone.get(i);
+            sum += d > segLen ? segLen : Math.max(0, d);
+        }
+        return sum;
+    }
+
     private static final long SLOW_BPS = 60 * 1024L;       // below 60KB/s = throttled route
     private static final long SLOW_WINDOW_MS = 2500L;      // sustained for 2.5s -> disconnect
 
-    /** Download [from, to] into a shared RandomAccessFile; returns measured B/s. */
+    /**
+     * Download [from, to] into a shared RandomAccessFile; returns measured B/s.
+     * segDone stores the segment's absolute completed bytes (pos - segStart), so a
+     * retried segment resumes at the right offset and progress can never double-count.
+     */
     private long downloadRange(String prefix, String rawUrl, long from, long to,
-                               RandomAccessFile raf, int segIdx,
-                               java.util.concurrent.atomic.AtomicLongArray segDone,
-                               java.util.concurrent.atomic.AtomicLong doneBytes) throws Exception {
+                               RandomAccessFile raf, int segIdx, long segStart,
+                               java.util.concurrent.atomic.AtomicLongArray segDone) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(prefix + rawUrl).openConnection();
         conn.setConnectTimeout(4500);
         conn.setReadTimeout(6000);
@@ -1091,8 +1104,9 @@ public final class UpdateActivity extends Activity {
                     }
                     pos += n;
                     winBytes += n;
-                    segDone.set(segIdx, pos - from);
-                    doneBytes.addAndGet(n);
+                    // Absolute bytes completed within this segment (from its start offset),
+                    // so a retry resumes at the right place and progress is never double-counted.
+                    segDone.set(segIdx, pos - segStart);
                     long now = System.currentTimeMillis();
                     long dt = now - winStart;
                     if (dt >= SLOW_WINDOW_MS) {
