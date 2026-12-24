@@ -177,10 +177,19 @@ patch('Kernel.java', [
 patch('Device.java', [
     ('.getBoolean(PhoneDisplay.IMMERSIVE, false)', '.getBoolean(PhoneDisplay.IMMERSIVE, true)'),
 ])
-patch('BackgroundService.java', [
-    ('new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)',
-     'new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)'),
-])
+# Notification tap / service launch always lands on Home; tolerate both the
+# older direct MainActivity intent and newer WatchActivity.companion ternary.
+pbs = os.path.join(D, 'BackgroundService.java')
+s = open(pbs, encoding='utf-8').read()
+old_direct = 'new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)'
+old_watch = 'new Intent(this, WatchActivity.companion ? WatchActivity.class : MainActivity.class)'
+if old_direct in s:
+    s = s.replace(old_direct, 'new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)')
+elif old_watch in s:
+    s = s.replace(old_watch, 'new Intent(this, HomeActivity.class)')
+else:
+    raise AssertionError('BackgroundService.java: missing notification launch intent')
+open(pbs, 'w', encoding='utf-8').write(s)
 patch('MainActivity.java', [
     ('    private static java.lang.ref.WeakReference<MainActivity> visible;',
      '    private static java.lang.ref.WeakReference<MainActivity> visible;\n\n'
@@ -188,7 +197,7 @@ patch('MainActivity.java', [
      '    static MainActivity visibleActivity() {\n'
      '        return visible == null ? null : visible.get();\n'
      '    }'),
-    ('        super.onCreate(savedInstanceState);\n        visible = self;',
+    ('        super.onCreate(savedInstanceState);',
      '        super.onCreate(savedInstanceState);\n'
      '        // Added by this build: launcher / external MAIN intent lands on Home first.\n'
      '        android.content.Intent launch = getIntent();\n'
@@ -197,8 +206,7 @@ patch('MainActivity.java', [
      '            startActivity(new android.content.Intent(this, HomeActivity.class));\n'
      '            finish();\n'
      '            return;\n'
-     '        }\n'
-     '        visible = self;'),
+     '        }\n'),
 ])
 print('   defaults (Auto / Immersive on) + launch-to-Home: OK')
 PY
