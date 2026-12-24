@@ -100,6 +100,7 @@ public final class UpdateActivity extends Activity {
     private volatile Thread worker;
     private Release release;
     private String chosenRoute = "";
+    private boolean speedTestMode = false;
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -643,7 +644,7 @@ public final class UpdateActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] items = {"重新检测更新", "查看更新说明", "手动选择下载线路"};
+        String[] items = {"高速下载测速", "重新检测更新", "查看更新说明", "手动选择下载线路"};
         LinearLayout card = sheetCard();
         sheetTitle(card, "软件更新");
         final Dialog[] ref = new Dialog[1];
@@ -652,8 +653,9 @@ public final class UpdateActivity extends Activity {
             TextView row = sheetRow(card, items[i], false);
             row.setOnClickListener(v -> {
                 if (ref[0] != null) ref[0].dismiss();
-                if (which == 0) check(true);
-                else if (which == 1) showNotes();
+                if (which == 0) startSpeedTest();
+                else if (which == 1) check(true);
+                else if (which == 2) showNotes();
                 else showRoutePicker();
             });
         }
@@ -802,6 +804,23 @@ public final class UpdateActivity extends Activity {
         t.start();
     }
 
+    /** Download the latest APK purely to measure real multi-route throughput (no install). */
+    private void startSpeedTest() {
+        if (busy) { toast("正在下载中，请先等待或取消"); return; }
+        Release r = release;
+        if (r == null || TextUtils.isEmpty(r.downloadUrl)) {
+            r = fetchLatest();
+            release = r;
+        }
+        if (r == null || TextUtils.isEmpty(r.downloadUrl)) {
+            toast("无法获取下载源，请稍后重试");
+            return;
+        }
+        speedTestMode = true;
+        chosenRoute = "";
+        startDownload();
+    }
+
     private void startDownload() {
         if (release == null || busy) return;
         final Release target = release;
@@ -809,7 +828,7 @@ public final class UpdateActivity extends Activity {
         paused = false;
         busy = true;
         actionBtn.setEnabled(false);
-        statusTitle.setText("正在下载更新");
+        statusTitle.setText(speedTestMode ? "高速下载测速" : "正在下载更新");
         statusSub.setText(target.tag + (target.size > 0 ? " · " + humanSize(target.size) : ""));
         progressShell.setVisibility(View.VISIBLE);
         percentText.setText("0%");
@@ -832,6 +851,7 @@ public final class UpdateActivity extends Activity {
             progressShell.setVisibility(View.GONE);
             statusTitle.setText("已取消下载");
             statusSub.setText(target.tag);
+            speedTestMode = false;
             actionBtn.setEnabled(true);
             actionBtn.setText("立即更新");
         });
@@ -1040,6 +1060,27 @@ public final class UpdateActivity extends Activity {
     private void finishDownload(File out, long size, String route) {
         out.setReadable(true, false);
         final long finalDone = size;
+        final boolean test = speedTestMode;
+        speedTestMode = false;
+        if (test) {
+            ui(() -> {
+                percentText.setText("100%");
+                progressFill.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+                detailText.setText("测速完成 · " + humanSize(finalDone));
+                speedText.setText("");
+                routeText.setText("线路：" + route);
+                pauseBtn.setEnabled(false);
+                actionBtn.setEnabled(true);
+            });
+            ui(() -> {
+                statusTitle.setText("测速完成");
+                statusSub.setText("已验证高速下载，未安装此包（当前版本不变）");
+                actionBtn.setText("重新检测");
+                actionBtn.setOnClickListener(v -> { if (!busy) check(true); });
+                toast("测速完成 · " + humanSize(finalDone) + " · " + route);
+            });
+            return;
+        }
         ui(() -> {
             percentText.setText("100%");
             progressFill.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
