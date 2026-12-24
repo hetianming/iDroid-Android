@@ -81,6 +81,41 @@ rm -f "$WORK/app/src/dev/idroid/panel/VolumeMode.java" \
       "$WORK/app/res/values/strings_volume.xml" \
       "$WORK/app/res/values-zh/strings_volume.xml"
 
+# Rebrand all user-visible UI text: iDroid -> AndmiOS.
+# Only the text INSIDE <string>...</string> is replaced, never resource names,
+# attributes, package ids, class names or JNI identifiers. Idempotent on every
+# sync so official updates are automatically rebranded too.
+python3 - "$WORK/app/res" "$WORK/app/src/dev/idroid/panel" <<'PY'
+import sys, os, re, glob
+RES, SRC = sys.argv[1], sys.argv[2]
+pat = re.compile(r'(<string\b[^>]*>)(.*?)(</string>)', re.S)
+changed = 0
+for p in sorted(glob.glob(os.path.join(RES, 'values*', 'strings*.xml'))):
+    s = open(p, encoding='utf-8').read()
+    def sub(m):
+        global changed
+        body = m.group(2)
+        nb = body.replace('iDroid', 'AndmiOS')
+        if nb != body: changed += 1
+        return m.group(1) + nb + m.group(3)
+    out = pat.sub(sub, s)
+    if out != s:
+        open(p, 'w', encoding='utf-8').write(out)
+print('   rebrand: iDroid -> AndmiOS in %d user-visible strings' % changed)
+
+# A couple of user-visible diagnostic text literals in Java (log export note,
+# exit report). Never touch Log tags, paths, actions or package identifiers.
+for name, old, new in [
+    ('LogShare.java', '"Bytes omitted by iDroid: "', '"Bytes omitted by AndmiOS: "'),
+    ('ExitReport.java', 'return "iDroid " +', 'return "AndmiOS " +'),
+]:
+    p = os.path.join(SRC, name)
+    if os.path.exists(p):
+        s = open(p, encoding='utf-8').read()
+        if old in s:
+            open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+PY
+
 # Added by this build:
 #   - display size defaults to Auto (PhoneDisplay.AUTO), Immersive defaults to on
 #   - app launch / notification tap always lands on Home first, never straight into iOS
