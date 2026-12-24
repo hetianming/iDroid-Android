@@ -162,6 +162,14 @@ def patch(name, pairs):
 patch('SettingsActivity.java', [
     ('prefs.getInt(PhoneDisplay.WIDTH, 390)', 'prefs.getInt(PhoneDisplay.WIDTH, PhoneDisplay.AUTO)'),
     ('prefs.getBoolean(PhoneDisplay.IMMERSIVE, false)', 'prefs.getBoolean(PhoneDisplay.IMMERSIVE, true)'),
+    # About page: our display name and our source/releases repository, not the upstream ones.
+    ('label(head, "iDroid", 24, WHITE)', 'label(head, "AndmiOS", 24, WHITE)'),
+    ('static final String SOURCE = "https://github.com/" + UpdateCheck.REPO;',
+     'static final String SOURCE = "https://github.com/hetianming/iDroid-Android";'),
+    ('"github.com/" + UpdateCheck.REPO', '"github.com/hetianming/iDroid-Android"'),
+])
+patch('UpdateCheck.java', [
+    ('new Release(version, "iDroid " + version,', 'new Release(version, "AndmiOS " + version,'),
 ])
 patch('Kernel.java', [
     ('prefs.getInt(PhoneDisplay.WIDTH, 390)', 'prefs.getInt(PhoneDisplay.WIDTH, PhoneDisplay.AUTO)'),

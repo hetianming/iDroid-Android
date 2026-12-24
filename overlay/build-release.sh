@@ -34,7 +34,7 @@ OFF_VER_CODE=$(printf '%s' "$OFF_BADGING" | sed -n "s/.*versionCode='\([^']*\)'.
 VER="${VER_NAME:-${OFF_VER_NAME}-home}"
 CODE="${VER_CODE:-$OFF_VER_CODE}"
 # Never regress below our last shipped AndmiOS versionCode, or overwrite installs fail.
-MIN_CODE=1620
+MIN_CODE=1621
 if [ -z "$VER_CODE" ] && [ "$CODE" -lt "$MIN_CODE" ]; then CODE="$MIN_CODE"; fi
 O="$ROOT/build/release"
 
