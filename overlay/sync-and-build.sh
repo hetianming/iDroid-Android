@@ -64,7 +64,7 @@ done
 cp -f "$OV/app/res/values/colors_home.xml" "$OV/app/res/values/strings_home.xml" "$OV/app/res/values/themes_home.xml" "$OV/app/res/values/strings_store.xml" "$OV/app/res/values/strings_fm.xml" "$WORK/app/res/values/"
 mkdir -p "$WORK/app/res/values-zh" "$WORK/app/res/values-night"
 cp -f "$OV/app/res/values-zh/strings_home.xml" "$OV/app/res/values-zh/strings_store.xml" "$OV/app/res/values-zh/strings_fm.xml" "$WORK/app/res/values-zh/"
-cp -f "$OV/app/res/values-night/colors_home.xml" "$WORK/app/res/values-night/"
+cp -f "$OV/app/res/values-night/colors_home.xml" "$OV/app/res/values-night/themes_home.xml" "$WORK/app/res/values-night/"
 cp -f "$OV/app/src/dev/idroid/panel/HomeActivity.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/BootAnimation.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/HomeHoldGesture.java" "$WORK/app/src/dev/idroid/panel/"
@@ -480,9 +480,9 @@ else:
     print('   AudioLink: app gain already present, skip')
 PY
 
-# Ui.java: align the shared guide/settings chrome with the home theme.
-# The first-run guide (and settings) use Ui.accent/ok for the primary button and
-# selection ticks; recolor those to the home blue so the guide matches the home screen.
+# Ui.java: align the shared guide/settings chrome & buttons with the home theme.
+# SetupActivity (firmware guide) and SettingsActivity both build on Ui, so recoloring
+# its palette and turning its buttons into iOS capsules makes them match HomeActivity.
 # Re-applied on every sync so official fixes to Ui.java are preserved.
 python3 - "$WORK/app/src/dev/idroid/panel/Ui.java" <<'PY'
 import sys
@@ -495,35 +495,221 @@ s = s.replace('accent = a.getColor(R.color.accent);',
 s = s.replace('ok = a.getColor(R.color.ok);',
               'ok = a.getColor(R.color.home_blue); // home theme accent')
 
-# primary button: from flat tint + black text to a home-style blue gradient capsule.
-old = '''    void primary(Button b) {
-        b.setAllCaps(false);
-        b.setBackgroundTintList(ColorStateList.valueOf(accent));
-        b.setTextColor(Color.BLACK);
-        b.setMinWidth(dp(120));
-    }'''
-new = '''    void primary(Button b) {
-        // Home-style primary: iOS blue gradient, 8dp radius, bold white label.
+def replace_method(src, sig, marker, new_body):
+    start = src.find(sig)
+    if start < 0:
+        print('   WARN: Ui.java anchor not found:', sig.strip()); return src
+    end = src.find('\n    }', start)
+    assert end > start, 'Ui.java end not found: ' + sig.strip()
+    end += len('\n    }')
+    block = src[start:end]
+    if marker in block:
+        return src
+    print('   Ui.java:', marker)
+    return src[:start] + new_body + src[end:]
+
+s = replace_method(s, '    void primary(Button b) {', 'Home-style primary', '''    void primary(Button b) {
+        // Home-style primary: iOS blue gradient capsule, bold white label.
         b.setAllCaps(false);
         GradientDrawable gd = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 new int[] { a.getColor(R.color.home_blue), a.getColor(R.color.home_indigo) });
-        gd.setCornerRadius(dp(8));
+        gd.setCornerRadius(dp(22));
         gd.setStroke(dp(1), (a.getColor(R.color.home_on_color) & 0x00FFFFFF) | 0x29000000);
         b.setBackground(gd);
+        b.setStateListAnimator(null);
         b.setTextColor(a.getColor(R.color.home_on_color));
         b.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
-        b.setMinWidth(dp(120));
-        b.setMinHeight(dp(46));
-    }'''
+        b.setMinWidth(dp(140));
+        b.setMinHeight(dp(48));
+    }''')
+
+s = replace_method(s, '    void flat(Button b) {', 'iOS secondary capsule', '''    void flat(Button b) {
+        // iOS secondary capsule: soft grey fill, blue label, no Material elevation.
+        b.setAllCaps(false);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(a.getColor(R.color.home_pressed));
+        gd.setCornerRadius(dp(22));
+        gd.setStroke(dp(1), (a.getColor(R.color.home_separator) & 0x00FFFFFF) | 0x33000000);
+        b.setBackground(gd);
+        b.setStateListAnimator(null);
+        b.setTextColor(a.getColor(R.color.home_blue));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        b.setMinWidth(dp(100));
+        b.setMinHeight(dp(48));
+    }''')
+
+s = replace_method(s, '    Button button(LinearLayout parent, String label, View.OnClickListener click) {',
+        'iOS inline capsule', '''    Button button(LinearLayout parent, String label, View.OnClickListener click) {
+        // iOS inline capsule: soft grey fill, blue label, no Material elevation.
+        Button b = new Button(a);
+        b.setText(words(label));
+        b.setAllCaps(false);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(a.getColor(R.color.home_pressed));
+        gd.setCornerRadius(dp(20));
+        b.setBackground(gd);
+        b.setStateListAnimator(null);
+        b.setTextColor(a.getColor(R.color.home_blue));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        b.setMinHeight(dp(40));
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        lp.rightMargin = dp(8);
+        parent.addView(b, lp);
+        return b;
+    }''')
+
+open(p, 'w', encoding='utf-8').write(s)
+PY
+
+# ThemePrefs.java: point the shared guide/settings palette at the home semantic colours,
+# so the firmware guide and Settings follow the same light/dark iOS look as HomeActivity.
+python3 - "$WORK/app/src/dev/idroid/panel/ThemePrefs.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+if 'R.color.home_bg' not in s:
+    repl = [
+        ('return pick(c, R.color.bg,', 'return c.getColor(R.color.home_bg); // home theme'),
+        ('return pick(c, R.color.card,', 'return c.getColor(R.color.home_card); // home theme'),
+        ('return pick(c, R.color.line,', 'return c.getColor(R.color.home_separator); // home theme'),
+        ('return pick(c, R.color.text_primary,', 'return c.getColor(R.color.home_label); // home theme'),
+        ('return pick(c, R.color.text_secondary,', 'return c.getColor(R.color.home_secondary); // home theme'),
+        ('return pick(c, R.color.accent,', 'return c.getColor(R.color.home_blue); // home theme'),
+        ('return pick(c, R.color.ok,', 'return c.getColor(R.color.home_green); // home theme'),
+        ('return pick(c, R.color.info,', 'return c.getColor(R.color.home_blue); // home theme'),
+        ('return pick(c, R.color.dialog_input_fill,', 'return c.getColor(R.color.home_pressed); // home theme'),
+    ]
+    # Each pick(...) spans two lines (defRes, monetDark, monetLight); remove the continuation line too.
+    lines = s.split('\n')
+    out = []
+    i = 0
+    changed = 0
+    while i < len(lines):
+        ln = lines[i]
+        hit = None
+        for a, b in repl:
+            if a in ln:
+                hit = b
+                break
+        if hit:
+            indent = ln[:len(ln) - len(ln.lstrip())]
+            out.append(indent + hit)
+            # skip the next line (the monetDark, monetLight continuation)
+            if i + 1 < len(lines) and 'android.R.color.system_' in lines[i + 1]:
+                i += 2
+            else:
+                i += 1
+            changed += 1
+            continue
+        out.append(ln)
+        i += 1
+    assert changed == len(repl), 'ThemePrefs: expected %d replacements, got %d' % (len(repl), changed)
+    # onAccent should always be white on our iOS blue/green accents.
+    old_on = '''        return whiteContrast >= blackContrast
+                ? android.graphics.Color.WHITE
+                : android.graphics.Color.BLACK;'''
+    if old_on in s:
+        s = '\n'.join(out).replace(old_on, '        return c.getColor(R.color.home_on_color); // home theme', 1)
+    else:
+        s = '\n'.join(out)
+    print('   ThemePrefs.java: palette -> home semantic colours')
+else:
+    print('   ThemePrefs.java: already home-themed, skip')
+open(p, 'w', encoding='utf-8').write(s)
+PY
+
+# SetupActivity.java: iOS-style bottom button bar (hairline divider + balanced spacing)
+# plus routing "Open local firmware" through our built-in file manager.
+python3 - "$WORK/app/src/dev/idroid/panel/SetupActivity.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+old = '''        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, dp(12), 0, 0);
+        back = new Button(this);
+        back.setText(R.string.back);
+        back.setOnClickListener(v -> {
+            java.util.List<Step> steps = steps();
+            int at = steps.indexOf(step);
+            if (at > 0) go(steps.get(at - 1));
+        });
+        flat(back);
+        bar.addView(back);
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        next = new Button(this);
+        primary(next);
+        bar.addView(next);
+        root.addView(bar);'''
+new = '''        View barLine = new View(this);
+        barLine.setBackgroundColor(ui.line);
+        root.addView(barLine, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, dp(14), 0, dp(4));
+        back = new Button(this);
+        back.setText(R.string.back);
+        back.setOnClickListener(v -> {
+            java.util.List<Step> steps = steps();
+            int at = steps.indexOf(step);
+            if (at > 0) go(steps.get(at - 1));
+        });
+        flat(back);
+        bar.addView(back, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        next = new Button(this);
+        primary(next);
+        bar.addView(next, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(bar);'''
 if old in s:
     s = s.replace(old, new, 1)
-    print('   Ui.java: primary button -> home blue gradient (8dp radius)')
-elif 'Home-style primary' in s:
-    print('   Ui.java: primary already home-styled, skip')
+    print('   SetupActivity: bottom button bar -> iOS hairline + capsule layout')
+elif 'barLine.setBackgroundColor(ui.line)' in s:
+    print('   SetupActivity: bottom button bar already iOS-styled, skip')
 else:
-    print('   WARN: Ui.java primary anchor not found')
+    print('   WARN: SetupActivity bar anchor not found')
+
+old2 = '''            button(body, getString(R.string.local_open), v -> {
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(pick, 42);
+            });'''
+new2 = '''            button(body, getString(R.string.local_open), v -> {
+                Intent pick = new Intent(this, FileManagerActivity.class);
+                pick.putExtra(FileManagerActivity.EXTRA_MODE, FileManagerActivity.MODE_PICK_FW);
+                startActivityForResult(pick, 42);
+            });'''
+if old2 in s:
+    s = s.replace(old2, new2, 1)
+    print('   SetupActivity: local IPSW picker -> built-in file manager')
+elif 'FileManagerActivity.EXTRA_MODE, FileManagerActivity.MODE_PICK_FW' in s:
+    print('   SetupActivity: local picker already uses built-in file manager, skip')
+else:
+    print('   WARN: SetupActivity local_open anchor not found')
+open(p, 'w', encoding='utf-8').write(s)
+PY
+
+# SettingsActivity.java: never fall back to the official Monet theme (would break
+# our custom Theme.Home look when the Monet switch is on).
+python3 - "$WORK/app/src/dev/idroid/panel/SettingsActivity.java" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+old = 'if (ThemePrefs.monet(this)) setTheme(R.style.Theme_Idroid_Monet);'
+if old in s:
+    s = s.replace(old, 'if (ThemePrefs.monet(this)) setTheme(R.style.Theme_Home);', 1)
+    print('   SettingsActivity: monet theme -> Theme.Home')
 open(p, 'w', encoding='utf-8').write(s)
 PY
 
@@ -694,6 +880,21 @@ patch(os.path.join(work, 'app/AndroidManifest.xml'), [
 # shortcuts targetPackage
 patch(os.path.join(work, 'app/res/xml/shortcuts.xml'), [
     ('android:targetPackage="dev.idroid.panel"', 'android:targetPackage="%s"' % newid),
+])
+# Remove the launcher long-press "Settings" shortcut: settings is entered from HomeActivity.
+sc = os.path.join(work, 'app/res/xml/shortcuts.xml')
+if os.path.isfile(sc):
+    import re as _re
+    s = open(sc, encoding='utf-8').read()
+    cleaned = _re.sub(r'\s*<shortcut\b[^>]*>.*?</shortcut>', '', s, flags=_re.S)
+    cleaned = _re.sub(r'\s*<shortcut\b[^>]*/>', '', cleaned)
+    if cleaned != s:
+        open(sc, 'w', encoding='utf-8').write(cleaned)
+        print('   shortcuts.xml: removed launcher settings shortcut')
+# Settings & firmware setup guide share our custom Theme.Home instead of official Theme.Idroid.
+patch(os.path.join(work, 'app/AndroidManifest.xml'), [
+    ('android:theme="@style/Theme.Idroid"', 'android:theme="@style/Theme.Home"'),
+    ('            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n', ''),
 ])
 # Java authority constants + host package id
 for jf in glob.glob(os.path.join(work, 'app/src/dev/idroid/panel/*.java')):
