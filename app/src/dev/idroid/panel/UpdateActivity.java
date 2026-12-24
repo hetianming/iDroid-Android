@@ -67,15 +67,19 @@ public final class UpdateActivity extends Activity {
     static final String REPO_API = "https://api.github.com/repos/hetianming/iDroid-Android/releases/latest";
     static final String RAW_RELEASE = "https://github.com/hetianming/iDroid-Android/releases/download/";
 
-    // Domestic acceleration prefixes, probed for real throughput before the full download.
+    // Domestic acceleration prefixes (aligned with GitAria2's proven node list).
+    // Each prefix is prepended verbatim to the raw GitHub release URL; "?url=" form
+    // works because rawUrl itself starts with "https://".
     private static final String[] MIRRORS = {
+            "https://ghfast.top/",
             "https://gh-proxy.com/",
+            "https://ghproxy.net/",
+            "https://hub.gitmirror.com/?url=",
             "https://gh-proxy.org/",
             "https://gh-proxy.cc/",
-            "https://ghproxy.net/",
-            "https://ghfast.top/",
             "" // direct GitHub CDN as final fallback
     };
+    private static final String PROBE_UA = "Mozilla/5.0 GitAria2/1.0";
 
     static final class Release {
         String tag = "";
@@ -693,6 +697,7 @@ public final class UpdateActivity extends Activity {
 
     private static String routeLabel(String prefix) {
         if (TextUtils.isEmpty(prefix)) return "GitHub 官方直连";
+        if (prefix.contains("?url=")) return "gitmirror.com";
         return prefix.replace("https://", "").replace("/", "");
     }
 
@@ -870,60 +875,56 @@ public final class UpdateActivity extends Activity {
         t.start();
     }
 
-    /** Dynamic route scoring: fast routes get the traffic, stalled/slow ones get benched. */
+    /**
+     * GitAria2-style stable node pool: nodes are ranked by probe latency, a single
+     * active node carries all parallel segments, and it degrades to the next node only
+     * after FAIL_LIMIT consecutive failures with a DEGRADE_COOLDOWN guard — so a brief
+     * wobble never causes thrashing between fast and slow routes.
+     */
     private static final class RoutePool {
+        static final long FAIL_LIMIT = 6;
+        static final long DEGRADE_COOLDOWN = 8000L;
         final String[] urls;
-        final long[] bps;
-        final long[] benchUntil;
-        final java.util.concurrent.atomic.AtomicInteger cursor =
+        final java.util.concurrent.atomic.AtomicInteger active =
                 new java.util.concurrent.atomic.AtomicInteger(0);
+        final java.util.concurrent.atomic.AtomicLong failStreak =
+                new java.util.concurrent.atomic.AtomicLong(0);
+        volatile long lastDegradeMs = 0;
 
-        RoutePool(String[] urls) {
-            this.urls = urls;
-            this.bps = new long[urls.length];
-            this.benchUntil = new long[urls.length];
-            for (int i = 0; i < urls.length; i++) {
-                bps[i] = Math.max(2000L, (urls.length - i) * 80000L);
-            }
-        }
+        RoutePool(String[] urls) { this.urls = urls; }
 
-        synchronized int pick(int topK) {
+        String activeUrl() { return urls[active.get()]; }
+        String activeName() { return routeLabel(activeUrl()); }
+
+        synchronized void good() { failStreak.set(0); }
+
+        synchronized void bad() {
+            if (failStreak.incrementAndGet() < FAIL_LIMIT) return;
             long now = System.currentTimeMillis();
-            List<Integer> avail = new ArrayList<>();
-            for (int i = 0; i < urls.length; i++) if (benchUntil[i] <= now) avail.add(i);
-            if (avail.isEmpty()) {
-                // Every route was benched (e.g. whole network slow): revive all.
-                for (int i = 0; i < urls.length; i++) benchUntil[i] = 0;
-                for (int i = 0; i < urls.length; i++) avail.add(i);
+            if (active.get() < urls.length - 1 && now - lastDegradeMs >= DEGRADE_COOLDOWN) {
+                active.incrementAndGet();
+                failStreak.set(0);
+                lastDegradeMs = now;
+                android.util.Log.i(TAG, "degrade to node " + active.get() + ": " + routeLabel(urls[active.get()]));
             }
-            avail.sort((a, b) -> Long.compare(bps[b], bps[a]));
-            int k = Math.min(topK, avail.size());
-            return avail.get(Math.floorMod(cursor.getAndIncrement(), k));
-        }
-
-        synchronized void good(int i, long measuredBps) {
-            bps[i] = bps[i] <= 0 ? measuredBps : (long) (bps[i] * 0.5 + measuredBps * 0.5);
-        }
-
-        synchronized void bad(int i) {
-            bps[i] = Math.max(1000L, bps[i] / 5);
-            benchUntil[i] = System.currentTimeMillis() + 12000L;
         }
     }
 
     /**
-     * Fast multi-route parallel download with adaptive route scoring.
-     *  - ~2s concurrent probe ranks usable routes.
-     *  - APK split into 512KB segments held in a shared queue; any idle worker can grab
-     *    an unfinished segment (including the tail) using the currently fastest route.
-     *  - Per-connection throughput watchdog: a route streaming below SLOW_BPS for
-     *    SLOW_WINDOW_MS is disconnected and benched immediately (no 99-minute crawl).
+     * GitAria2-inspired parallel downloader:
+     *  - Concurrent 1KB Range latency probe ranks nodes; fastest becomes the active node.
+     *  - The APK is split into 512KB absolute-offset segments in a shared queue so any
+     *    idle worker can take an unfinished segment (including the tail).
+     *  - All workers use the single active node; consecutive failure threshold + cooldown
+     *    degrades to the next node without route thrashing.
+     *  - Redirects preserve the Range header; generous connect/read timeouts avoid false
+     *    timeouts on slower domestic proxies.
      */
     private void downloadWithBestRoute(final Release target) {
         PublicApkFile.Output storage = null;
         try {
-            String[] order = probeRoutes(target.downloadUrl);
-            if (order.length == 0) {
+            String[] routes = probeRoutes(target.downloadUrl);
+            if (routes.length == 0) {
                 ui(() -> failDownload("全部线路测速失败，请检查网络"));
                 return;
             }
@@ -931,15 +932,14 @@ public final class UpdateActivity extends Activity {
             if (!TextUtils.isEmpty(chosenRoute)) {
                 List<String> list = new ArrayList<>();
                 list.add(chosenRoute);
-                for (String r : order) if (!r.equals(chosenRoute)) list.add(r);
-                order = list.toArray(new String[0]);
+                for (String r : routes) if (!r.equals(chosenRoute)) list.add(r);
+                routes = list.toArray(new String[0]);
             }
-            final String[] routes = order;
-            final int nRoutes = routes.length;
-            final RoutePool pool = new RoutePool(routes);
-            ui(() -> routeText.setText("最快：" + routeLabel(routes[0]) + " · 多路并发"));
+            final String[] order = routes;
+            final RoutePool pool = new RoutePool(order);
+            ui(() -> routeText.setText("最快：" + routeLabel(order[0]) + " · 多路并发"));
 
-            long total = target.size > 0 ? target.size : probeSize(routes, target.downloadUrl);
+            long total = target.size > 0 ? target.size : probeSize(order, target.downloadUrl);
             if (total <= 0) {
                 ui(() -> failDownload("无法获取更新包大小，请重试"));
                 return;
@@ -947,7 +947,6 @@ public final class UpdateActivity extends Activity {
 
             // Save to public storage so the user can always find and install the APK.
             storage = PublicApkFile.openForDownload(this, target.tag, total);
-            File out = storage.file;
             final String publicPath = storage.path;
             ui(() -> {
                 pathText.setText("保存位置：" + publicPath);
@@ -955,7 +954,7 @@ public final class UpdateActivity extends Activity {
             });
             long existingSize = storage.size();
             if (existingSize == total) {
-                finishDownload(storage, total, routeLabel(routes[0]));
+                finishDownload(storage, total, pool.activeName());
                 return;
             }
             try (FileChannel initialChannel = storage.openChannel()) {
@@ -978,7 +977,7 @@ public final class UpdateActivity extends Activity {
             for (int i = 0; i < nSegs; i++) pending.add(i);
             final java.util.concurrent.atomic.AtomicInteger inFlight =
                     new java.util.concurrent.atomic.AtomicInteger(0);
-            final int topK = Math.min(4, nRoutes);
+            final int nWorkers = 8;
 
             // Progress reporter (smoothed aggregate speed across all connections).
             final java.util.concurrent.atomic.AtomicBoolean reportStop =
@@ -997,7 +996,7 @@ public final class UpdateActivity extends Activity {
                         double inst = (d - lastDone) * 1000.0 / dt;
                         smooth = smooth <= 0 ? inst : smooth * 0.6 + inst * 0.4;
                         final long dd = d, tt = totalSize, bb = (long) smooth;
-                        final String lbl = "多路并发 · " + topK + " 线";
+                        final String lbl = pool.activeName() + " · " + nWorkers + " 线程";
                         ui(() -> updateProgress(dd, tt, bb, lbl));
                         lastTick = now;
                         lastDone = d;
@@ -1007,7 +1006,6 @@ public final class UpdateActivity extends Activity {
             reporter.start();
 
             final long deadline = System.currentTimeMillis() + 10 * 60 * 1000L;
-            int nWorkers = Math.min(8, Math.max(4, nRoutes * 2));
             Thread[] workers = new Thread[nWorkers];
             final FileChannel sharedRaf = storage.openChannel();
             for (int t = 0; t < nWorkers; t++) {
@@ -1028,17 +1026,18 @@ public final class UpdateActivity extends Activity {
                                 final long start = idx * segSize;
                                 final long end = Math.min(totalSize - 1, start + segSize - 1);
                                 boolean segOk = false;
-                                for (int attempt = 0; attempt < nRoutes && !canceled; attempt++) {
-                                    int ri = pool.pick(topK);
+                                int maxAttempts = Math.max(16, order.length * 5);
+                                for (int attempt = 0; attempt < maxAttempts && !canceled; attempt++) {
                                     try {
                                         long pos = start + segDone.get(idx);
                                         if (pos > end) { segOk = true; break; }
-                                        long measured = downloadRange(pool.urls[ri], target.downloadUrl,
+                                        downloadRange(pool.activeUrl(), target.downloadUrl,
                                                 pos, end, raf, idx, start, segDone);
-                                        pool.good(ri, measured);
+                                        pool.good();
                                         if (start + segDone.get(idx) > end) { segOk = true; break; }
                                     } catch (Throwable e) {
-                                        pool.bad(ri); // low speed / timeout / drop -> bench this route
+                                        pool.bad(); // consecutive failures -> cooldown-guarded degrade
+                                        try { Thread.sleep(400); } catch (InterruptedException ignored) { }
                                     }
                                 }
                                 if (!segOk && !canceled) {
@@ -1061,7 +1060,7 @@ public final class UpdateActivity extends Activity {
             if (canceled) { ui(this::cancelDone); return; }
             long got = completedBytes(segDone, nSegs, segSize, totalSize);
             if (got >= totalSize) {
-                finishDownload(storage, totalSize, routeLabel(routes[0]));
+                finishDownload(storage, totalSize, pool.activeName());
             } else {
                 ui(() -> failDownload("下载不完整（" + humanSize(got) + " / " + humanSize(totalSize) + "），请重试"));
             }
@@ -1084,65 +1083,102 @@ public final class UpdateActivity extends Activity {
         return sum;
     }
 
-    private static final long SLOW_BPS = 60 * 1024L;       // below 60KB/s = throttled route
-    private static final long SLOW_WINDOW_MS = 2500L;      // sustained for 2.5s -> disconnect
+    private static final long SLOW_BPS = 25 * 1024L;       // only truly stalled routes
+    private static final long SLOW_WINDOW_MS = 6000L;      // sustained for 6s -> retry
 
     /**
-     * Download [from, to] into a shared RandomAccessFile; returns measured B/s.
+     * Open an HTTP connection following redirects manually so the Range header and
+     * User-Agent survive cross-host 302 hops (HttpURLConnection drops them otherwise).
+     */
+    private static HttpURLConnection openRangeConnection(String url, long from, long to) throws Exception {
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(20000);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestProperty("User-Agent", PROBE_UA);
+            conn.setRequestProperty("Range", "bytes=" + from + "-" + to);
+            conn.connect();
+            int code = conn.getResponseCode();
+            if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                String loc = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (TextUtils.isEmpty(loc)) throw new IllegalStateException("redirect without Location");
+                url = new URL(new URL(url), loc).toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IllegalStateException("too many redirects");
+    }
+
+    /**
+     * Download [from, to] into a shared FileChannel.
      * segDone stores the segment's absolute completed bytes (pos - segStart), so a
      * retried segment resumes at the right offset and progress can never double-count.
      */
-    private long downloadRange(String prefix, String rawUrl, long from, long to,
+    private void downloadRange(String prefix, String rawUrl, long from, long to,
                                FileChannel raf, int segIdx, long segStart,
                                java.util.concurrent.atomic.AtomicLongArray segDone) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(prefix + rawUrl).openConnection();
-        conn.setConnectTimeout(4500);
-        conn.setReadTimeout(6000);
-        conn.setInstanceFollowRedirects(true);
-        conn.setRequestProperty("Range", "bytes=" + from + "-" + to);
+        HttpURLConnection conn = openRangeConnection(prefix + rawUrl, from, to);
         try {
-            conn.connect();
-            if (conn.getResponseCode() != 206) {
-                throw new IllegalStateException("route does not support range");
+            int code = conn.getResponseCode();
+            if (code != 206 && code != 200) {
+                throw new IllegalStateException("HTTP " + code);
+            }
+            long pos = from;
+            if (code == 200) {
+                // Proxy ignored Range and is streaming the whole file: skip to our offset.
+                try (InputStream in = conn.getInputStream()) {
+                    long skip = from;
+                    byte[] trash = new byte[1 << 15];
+                    while (skip > 0) {
+                        int n = in.read(trash, 0, (int) Math.min(trash.length, skip));
+                        if (n < 0) throw new IllegalStateException("early EOF while skipping");
+                        skip -= n;
+                    }
+                    readAndWrite(in, raf, pos, to, segIdx, segStart, segDone);
+                }
+                return;
             }
             try (InputStream in = conn.getInputStream()) {
-                byte[] buf = new byte[1 << 16];
-                long pos = from;
-                long winStart = System.currentTimeMillis();
-                long winBytes = 0;
-                double measured = 0;
-                int n;
-                while (!canceled && pos <= to) {
-                    if (paused) { Thread.sleep(120); winStart = System.currentTimeMillis(); winBytes = 0; continue; }
-                    n = in.read(buf, 0, (int) Math.min(buf.length, to - pos + 1));
-                    if (n < 0) break;
-                    synchronized (raf) {
-                        raf.position(pos);
-                        raf.write(java.nio.ByteBuffer.wrap(buf, 0, n));
-                    }
-                    pos += n;
-                    winBytes += n;
-                    // Absolute bytes completed within this segment (from its start offset),
-                    // so a retry resumes at the right place and progress is never double-counted.
-                    segDone.set(segIdx, pos - segStart);
-                    long now = System.currentTimeMillis();
-                    long dt = now - winStart;
-                    if (dt >= SLOW_WINDOW_MS) {
-                        long inst = winBytes * 1000L / dt;
-                        measured = measured <= 0 ? inst : measured * 0.5 + inst * 0.5;
-                        if (inst < SLOW_BPS && pos <= to) {
-                            throw new IllegalStateException("throttled route: " + inst + " B/s");
-                        }
-                        winStart = now;
-                        winBytes = 0;
-                    }
-                }
-                long totalDt = System.currentTimeMillis() - winStart + SLOW_WINDOW_MS;
-                long overall = (long) (measured > 0 ? measured : (to - from + 1) * 1000L / Math.max(1, totalDt));
-                return Math.max(1, overall);
+                readAndWrite(in, raf, pos, to, segIdx, segStart, segDone);
             }
         } finally {
             conn.disconnect();
+        }
+    }
+
+    private void readAndWrite(InputStream in, FileChannel raf, long pos, long to,
+                              int segIdx, long segStart,
+                              java.util.concurrent.atomic.AtomicLongArray segDone) throws Exception {
+        byte[] buf = new byte[1 << 16];
+        long winStart = System.currentTimeMillis();
+        long winBytes = 0;
+        int n;
+        while (!canceled && pos <= to) {
+            if (paused) { Thread.sleep(120); winStart = System.currentTimeMillis(); winBytes = 0; continue; }
+            n = in.read(buf, 0, (int) Math.min(buf.length, to - pos + 1));
+            if (n < 0) break;
+            synchronized (raf) {
+                raf.position(pos);
+                raf.write(java.nio.ByteBuffer.wrap(buf, 0, n));
+            }
+            pos += n;
+            winBytes += n;
+            // Absolute bytes completed within this segment (from its start offset),
+            // so a retry resumes at the right place and progress is never double-counted.
+            segDone.set(segIdx, pos - segStart);
+            long now = System.currentTimeMillis();
+            long dt = now - winStart;
+            if (dt >= SLOW_WINDOW_MS) {
+                long inst = winBytes * 1000L / dt;
+                if (inst < SLOW_BPS && pos <= to) {
+                    throw new IllegalStateException("throttled route: " + inst + " B/s");
+                }
+                winStart = now;
+                winBytes = 0;
+            }
         }
     }
 
@@ -1150,11 +1186,7 @@ public final class UpdateActivity extends Activity {
         for (String r : routes) {
             HttpURLConnection conn = null;
             try {
-                conn = (HttpURLConnection) new URL(r + rawUrl).openConnection();
-                conn.setConnectTimeout(4000);
-                conn.setReadTimeout(4000);
-                conn.setRequestProperty("Range", "bytes=0-0");
-                conn.connect();
+                conn = openRangeConnection(r + rawUrl, 0, 0);
                 if (conn.getResponseCode() == 206) {
                     String cr = conn.getHeaderField("Content-Range");
                     if (cr != null && cr.indexOf('/') >= 0) {
@@ -1210,40 +1242,43 @@ public final class UpdateActivity extends Activity {
         installApk(out.file);
     }
 
-    /** Quick ~2s parallel probe, ranked by real transfer throughput. */
+    /** GitAria2-style concurrent 1KB Range latency probe; cached latencies in SP
+     *  break ties, and unmeasured/failed nodes sort last. */
     private String[] probeRoutes(String rawUrl) {
-        final long[] speeds = new long[MIRRORS.length];
+        final long[] lat = new long[MIRRORS.length];
+        final long[] spd = new long[MIRRORS.length];
+        android.content.SharedPreferences sp =
+                getSharedPreferences("andmios-route-lat", android.content.Context.MODE_PRIVATE);
+        for (int i = 0; i < MIRRORS.length; i++) {
+            lat[i] = sp.getLong("lat_" + i, Long.MAX_VALUE / 4);
+            spd[i] = 0;
+        }
         Thread[] ts = new Thread[MIRRORS.length];
         for (int i = 0; i < MIRRORS.length; i++) {
             final int idx = i;
             ts[i] = new Thread(() -> {
                 HttpURLConnection conn = null;
+                long t0 = System.currentTimeMillis();
                 try {
-                    conn = (HttpURLConnection) new URL(MIRRORS[idx] + rawUrl).openConnection();
-                    conn.setConnectTimeout(2800);
-                    conn.setReadTimeout(3500);
-                    conn.setInstanceFollowRedirects(true);
-                    conn.setRequestProperty("Range", "bytes=0-131071"); // 128KB sample
-                    conn.connect();
+                    conn = openRangeConnection(MIRRORS[idx] + rawUrl, 0, 1023);
                     int code = conn.getResponseCode();
                     if (code != 200 && code != 206) return;
                     long got = 0;
-                    long t1 = 0;
                     try (InputStream in = conn.getInputStream()) {
-                        byte[] b = new byte[8192];
+                        byte[] b = new byte[4096];
                         int n;
-                        long deadline = System.currentTimeMillis() + 1500;
+                        long deadline = System.currentTimeMillis() + 2200;
                         while ((n = in.read(b)) > 0) {
-                            if (t1 == 0) t1 = System.currentTimeMillis();
                             got += n;
-                            if (got >= 131072 || System.currentTimeMillis() >= deadline) break;
+                            if (got >= 1024 || System.currentTimeMillis() >= deadline) break;
                         }
                     }
-                    // Exclude connection/TLS handshake from throughput estimate.
-                    long ms = Math.max(1, System.currentTimeMillis() - t1);
-                    speeds[idx] = got >= 16384 ? got * 1000L / ms : 0;
+                    if (got < 512) return;
+                    long ms = Math.max(1, System.currentTimeMillis() - t0);
+                    lat[idx] = ms;
+                    spd[idx] = got * 1000L / ms;
+                    sp.edit().putLong("lat_" + idx, ms).apply();
                 } catch (Throwable ignored) {
-                    speeds[idx] = 0;
                 } finally {
                     if (conn != null) conn.disconnect();
                 }
@@ -1251,11 +1286,15 @@ public final class UpdateActivity extends Activity {
             ts[i].start();
         }
         for (Thread t : ts) {
-            try { t.join(2200); } catch (InterruptedException ignored) { }
+            try { t.join(3200); } catch (InterruptedException ignored) { }
         }
         List<Integer> ok = new ArrayList<>();
-        for (int i = 0; i < speeds.length; i++) if (speeds[i] > 0) ok.add(i);
-        ok.sort((a, b) -> Long.compare(speeds[b], speeds[a]));
+        for (int i = 0; i < MIRRORS.length; i++) if (spd[i] > 0) ok.add(i);
+        // Rank primarily by measured latency, with throughput as tie-breaker.
+        ok.sort((a, b) -> {
+            int c = Long.compare(lat[a], lat[b]);
+            return c != 0 ? c : Long.compare(spd[b], spd[a]);
+        });
         String[] order = new String[ok.size()];
         for (int i = 0; i < ok.size(); i++) order[i] = MIRRORS[ok.get(i)];
         return order;
@@ -1296,19 +1335,21 @@ public final class UpdateActivity extends Activity {
             askSystemInstall();
             return;
         }
-        // Without root, skip the su/pm attempt entirely and launch the system installer
-        // straight away: no bogus "root install failed" step or file-manager detour.
+        // Only devices without root use the system installer / unknown-app permission page.
         if (!hasRoot()) {
             askSystemInstall();
             return;
         }
+        // Root device: silent install, never bounce the user to "install unknown apps".
         statusTitle.setText("正在安装更新…");
-        statusSub.setText("请稍候，安装完成后将自动打开 AndmiOS");
+        statusSub.setText("已获取 root 权限，正在静默安装，请稍候");
         busy = true;
         actionBtn.setEnabled(false);
         Thread t = new Thread(() -> {
-            String res = runRoot("pm install -r -d '" + apk.getAbsolutePath() + "'");
-            boolean ok = res.toLowerCase(Locale.ROOT).contains("success");
+            RootResult res = rootInstall(apk);
+            boolean ok = res != null && (res.code == 0 || res.out.toLowerCase(Locale.ROOT).contains("success"))
+                    && !res.out.toLowerCase(Locale.ROOT).contains("failure")
+                    && !res.out.toLowerCase(Locale.ROOT).contains("failed");
             ui(() -> {
                 busy = false;
                 actionBtn.setEnabled(true);
@@ -1319,7 +1360,25 @@ public final class UpdateActivity extends Activity {
                     actionBtn.setOnClickListener(v -> check(true));
                     toast("更新安装成功");
                 } else {
-                    askSystemInstall();
+                    String pathTmp;
+                    try { pathTmp = PublicApkFile.findPublished(this).path; }
+                    catch (Throwable e) { pathTmp = apk.getAbsolutePath(); }
+                    final String path = pathTmp;
+                    statusTitle.setText("root 静默安装未成功");
+                    statusSub.setText("安装包已保存在：\n" + path
+                            + "\n请用文件管理器打开安装（无需「安装未知应用」授权）");
+                    actionBtn.setText("打开安装包所在目录");
+                    actionBtn.setOnClickListener(v -> {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            i.setDataAndType(ApkInstallProvider.uri(), "application/vnd.android.package-archive");
+                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            i.setClipData(ClipData.newRawUri("", ApkInstallProvider.uri()));
+                            startActivity(i);
+                        } catch (Throwable ignored) {
+                            toast("安装包：" + path);
+                        }
+                    });
                 }
             });
         }, "andmios-install-update");
@@ -1383,8 +1442,11 @@ public final class UpdateActivity extends Activity {
                 .show();
     }
 
-    /** Fast one-shot su check; never blocks the UI for more than 3 seconds. */
+    /** Root probe with a generous timeout; only cache positive results so a pending
+     *  Magisk grant prompt can still succeed on the next attempt. */
+    private static Boolean sRootAvailable = null;
     private static boolean hasRoot() {
+        if (Boolean.TRUE.equals(sRootAvailable)) return true;
         Process p = null;
         try {
             p = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
@@ -1393,8 +1455,13 @@ public final class UpdateActivity extends Activity {
                 String line;
                 while ((line = r.readLine()) != null) sb.append(line);
             }
-            boolean done = p.waitFor(3, TimeUnit.SECONDS);
-            return done && sb.toString().contains("uid=0");
+            boolean done = p.waitFor(8, TimeUnit.SECONDS);
+            String out = sb.toString();
+            if (done && (out.contains("uid=0") || out.contains("root"))) {
+                sRootAvailable = true;
+                return true;
+            }
+            return false;
         } catch (Throwable e) {
             return false;
         } finally {
@@ -1402,18 +1469,41 @@ public final class UpdateActivity extends Activity {
         }
     }
 
-    private String runRoot(String cmd) {
+    private static final class RootResult {
+        final int code;
+        final String out;
+        RootResult(int code, String out) { this.code = code; this.out = out; }
+    }
+
+    /** Stage the public-directory APK to a root-local path before pm install:
+     *  some ROMs refuse to install directly from /sdcard even as root. */
+    private RootResult rootInstall(File apk) {
+        String staged = "/data/local/tmp/andmios-install-staging.apk";
+        String cmd = "cp -f '" + apk.getAbsolutePath() + "' " + staged
+                + " && chmod 0644 " + staged
+                + " && pm install -r -d " + staged
+                + " ; rc=$?; rm -f " + staged + "; exit $rc";
+        return runRootEx(cmd, 180);
+    }
+
+    private RootResult runRootEx(String cmd, long timeoutSec) {
+        Process p = null;
         try {
-            Process p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
             StringBuilder sb = new StringBuilder();
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String line;
                 while ((line = r.readLine()) != null) sb.append(line).append('\n');
             }
-            if (!p.waitFor(90, TimeUnit.SECONDS)) { p.destroy(); return "timeout"; }
-            return sb.toString().trim();
+            if (!p.waitFor(timeoutSec, TimeUnit.SECONDS)) {
+                p.destroy();
+                return new RootResult(-1, "timeout");
+            }
+            return new RootResult(p.exitValue(), sb.toString().trim());
         } catch (Throwable e) {
-            return "root error: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+            return new RootResult(-1, "root error: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+        } finally {
+            if (p != null) try { p.destroy(); } catch (Throwable ignored) {}
         }
     }
 
