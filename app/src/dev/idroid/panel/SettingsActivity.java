@@ -1604,6 +1604,10 @@ public final class SettingsActivity extends Activity {
                         render();
                     });
             // The default is worth knowing only while these still are; a choice just made says what it takes.
+            ui.switchRow(screen, "开机动画音效", "启动\"安卓吃苹果\"动画时播放配音",
+                    getSharedPreferences("andmios-boot", MODE_PRIVATE).getBoolean("boot_sound", false),
+                    (button, checked) -> getSharedPreferences("andmios-boot", MODE_PRIVATE)
+                            .edit().putBoolean("boot_sound", checked).apply());
             ui.footer(screen, hint != null ? hint : getString(R.string.display_next_boot));
             ui.switchRow(group(null), getString(R.string.phone_pixel_perfect),
                     getString(R.string.phone_pixel_perfect_detail),

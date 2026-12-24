@@ -31,6 +31,9 @@ import java.io.InputStream;
 final class BootAnimation {
     static final float INTRO = 5.2f;
     private static final float SOURCE_DURATION = 8.096f;
+    /** Settings toggle for the boot-animation sound effect; off by default. */
+    static final String SOUND_PREFS = "andmios-boot";
+    static final String SOUND_KEY = "boot_sound";
     static final float WIDTH = 232, TOP = -150, BOTTOM = 74;
 
     private static final float SPR_W = 720f, SPR_H = 580f;
@@ -94,6 +97,9 @@ final class BootAnimation {
         if (sSoundStartedAt != 0 && now - sSoundStartedAt < 1000) return;
         Context ctx = app();
         if (ctx == null) return;
+        // Honour the in-settings toggle (default off): no sound unless explicitly enabled.
+        if (!ctx.getSharedPreferences(SOUND_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(SOUND_KEY, false)) return;
         if (sSound != null) {
             try { sSound.release(); } catch (Throwable ignored) {}
             sSound = null;

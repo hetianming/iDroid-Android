@@ -31,6 +31,9 @@ import java.io.InputStream;
 final class BootAnimation {
     static final float INTRO = 5.2f;
     private static final float SOURCE_DURATION = 8.096f;
+    /** Settings toggle for the boot-animation sound effect; off by default. */
+    static final String SOUND_PREFS = "andmios-boot";
+    static final String SOUND_KEY = "boot_sound";
     static final float WIDTH = 232, TOP = -150, BOTTOM = 74;
 
     private static final float SPR_W = 720f, SPR_H = 580f;
@@ -89,13 +92,15 @@ final class BootAnimation {
     }
 
     private static void playSound() {
+        long now = System.currentTimeMillis();
+        // One playback per boot animation: draw() calls this on every early frame.
+        if (sSoundStartedAt != 0 && now - sSoundStartedAt < 1000) return;
         Context ctx = app();
         if (ctx == null) return;
-        long now = System.currentTimeMillis();
+        // Honour the in-settings toggle (default off): no sound unless explicitly enabled.
+        if (!ctx.getSharedPreferences(SOUND_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(SOUND_KEY, false)) return;
         if (sSound != null) {
-            try {
-                if (sSound.isPlaying() && now - sSoundStartedAt < 1000) return;
-            } catch (Throwable ignored) {}
             try { sSound.release(); } catch (Throwable ignored) {}
             sSound = null;
         }
@@ -109,15 +114,21 @@ final class BootAnimation {
                     .setFlags(AudioAttributes.FLAG_AUDIBILITY_ENFORCED)
                     .build());
             mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-            try {
-                mp.setPlaybackParams(new PlaybackParams().setSpeed(SOURCE_DURATION / INTRO));
-            } catch (Throwable ignored) {
-            }
+            mp.setVolume(1f, 1f);
+            // Without prepare() start() throws IllegalStateException and the sound never plays.
+            mp.prepare();
             mp.setLooping(false);
             mp.start();
+            // Stretch the 8.096 s source to the 5.2 s dolly-in so audio and animation end together.
+            try {
+                mp.setPlaybackParams(new PlaybackParams().setSpeed(SOURCE_DURATION / INTRO));
+            } catch (Throwable e) {
+                android.util.Log.w("BootAnimation", "playback speed unavailable", e);
+            }
             sSound = mp;
             sSoundStartedAt = now;
-        } catch (Throwable ignored) {
+        } catch (Throwable e) {
+            android.util.Log.w("BootAnimation", "cannot play boot sound", e);
         } finally {
             if (afd != null) try { afd.close(); } catch (Throwable ignored) {}
         }
@@ -131,6 +142,14 @@ final class BootAnimation {
         int saved = c.getSaveCount();
         try {
             if (t < 0.35f) playSound();
+            if (t >= INTRO && sSound != null) {
+                try {
+                    if (!sSound.isPlaying()) {
+                        sSound.release();
+                        sSound = null;
+                    }
+                } catch (Throwable ignored) {}
+            }
             c.save();
             c.translate(cx, cy);
             c.scale(unit, unit);

@@ -167,6 +167,13 @@ patch('SettingsActivity.java', [
     ('static final String SOURCE = "https://github.com/" + UpdateCheck.REPO;',
      'static final String SOURCE = "https://github.com/hetianming/iDroid-Android";'),
     ('"github.com/" + UpdateCheck.REPO', '"github.com/hetianming/iDroid-Android"'),
+    # AndmiOS: toggle for the "Android eats Apple" boot-animation sound effect (default off).
+    ('            ui.footer(screen, hint != null ? hint : getString(R.string.display_next_boot));',
+     '            ui.switchRow(screen, "开机动画音效", "启动\\"安卓吃苹果\\"动画时播放配音",\n'
+     '                    getSharedPreferences("andmios-boot", MODE_PRIVATE).getBoolean("boot_sound", false),\n'
+     '                    (button, checked) -> getSharedPreferences("andmios-boot", MODE_PRIVATE)\n'
+     '                            .edit().putBoolean("boot_sound", checked).apply());\n'
+     '            ui.footer(screen, hint != null ? hint : getString(R.string.display_next_boot));'),
 ])
 patch('UpdateCheck.java', [
     ('new Release(version, "iDroid " + version,', 'new Release(version, "AndmiOS " + version,'),
