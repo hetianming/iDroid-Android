@@ -709,7 +709,7 @@ PY
 echo "== [5/6] 下载同版本官方基底 APK =="
 mkdir -p "$WORK/releases"
 BETA_URL="https://github.com/tiann/iDroid/releases/download/beta/iDroid-beta.apk"
-VER_NAME=$(git -C "$WORK" log -1 --format='%h')
+VER_NAME="${VER_NAME:-$(git -C "$WORK" log -1 --format='%h')}"
 if [ "$REF" = "beta" ]; then
   curl -fL --max-time 300 --retry 3 -o "$WORK/releases/iDroid-beta.apk" "$BETA_URL"
   echo "   BASE=$WORK/releases/iDroid-beta.apk"
