@@ -150,7 +150,7 @@ public final class UpdateActivity extends Activity {
         // Otherwise light mode turns the card pale while its labels stay white.
         night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        BLUE = 0xFF0A84FF;
+        BLUE = 0xFF2997FF; // iOS high-brightness accent blue
         LABEL = 0xFFFFFFFF;
         SECONDARY = 0xFF98989E;
         SEPARATOR = 0x40FFFFFF;
@@ -222,7 +222,8 @@ public final class UpdateActivity extends Activity {
         big.setText(major);
         big.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 108);
         big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        big.setTextColor(Color.WHITE);
+        big.setTextColor(BLUE);
+        big.setShadowLayer(dp(22), 0, 0, 0x662997FF);
         big.setLetterSpacing(-0.03f);
         hero.addView(big);
 
@@ -230,7 +231,8 @@ public final class UpdateActivity extends Activity {
         brand.setText("AndmiOS");
         brand.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 38);
         brand.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
-        brand.setTextColor(Color.WHITE);
+        brand.setTextColor(BLUE);
+        brand.setShadowLayer(dp(12), 0, 0, 0x442997FF);
         hero.addView(brand);
 
         TextView device = new TextView(this);
