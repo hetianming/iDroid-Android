@@ -763,9 +763,16 @@ public final class UpdateActivity extends Activity {
         return head.isEmpty() ? "17" : head;
     }
 
-    /** Compare upstream tag with local versionName by upstream short commit hash. */
-    static boolean isNewer(String tag, String localVer) {
+    /**
+     * Compare upstream release tag against the installed versionCode.
+     * Our custom releases embed the code as "-c<versionCode>" in the tag, so each
+     * iteration on the same official baseline is detected as a new version.
+     * Fall back to upstream short commit hash for legacy tags without a code.
+     */
+    static boolean isNewer(String tag, String localVer, int localCode) {
         if (TextUtils.isEmpty(tag)) return false;
+        int remoteCode = tagCode(tag);
+        if (remoteCode > 0 && localCode > 0) return remoteCode > localCode;
         String remoteHash = commitHash(tag);
         String localHash = commitHash(localVer);
         if (!TextUtils.isEmpty(remoteHash) && !TextUtils.isEmpty(localHash))
@@ -773,9 +780,26 @@ public final class UpdateActivity extends Activity {
         return !tag.equals(localVer);
     }
 
+    /** Extract the versionCode encoded in our release tag, e.g. "...-c1694" -> 1694. */
+    static int tagCode(String tag) {
+        if (TextUtils.isEmpty(tag)) return -1;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:^|[-_])c(\\d{3,})(?:$|[-_])")
+                .matcher(tag);
+        if (m.find()) {
+            try { return Integer.parseInt(m.group(1)); } catch (Throwable ignored) { }
+        }
+        return -1;
+    }
+
     private static String commitHash(String s) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(g[0-9a-f]{7,})").matcher(s);
         return m.find() ? m.group(1) : "";
+    }
+
+    static int localVersionCode(android.content.Context ctx) {
+        try {
+            return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode;
+        } catch (Throwable e) { return -1; }
     }
 
     private void check(boolean showProgress) {
@@ -801,8 +825,9 @@ public final class UpdateActivity extends Activity {
                     return;
                 }
                 String ver = localVersionName();
+                int code = localVersionCode(this);
                 UpdateChecker.remember(r);
-                if (isNewer(r.tag, ver)) {
+                if (isNewer(r.tag, ver, code)) {
                     statusTitle.setText("发现新版本");
                     statusSub.setText(r.tag + (r.size > 0 ? " · " + humanSize(r.size) : ""));
                     actionBtn.setText("立即更新");

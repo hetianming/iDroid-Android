@@ -31,12 +31,14 @@ final class UpdateChecker {
                     cached = r;
                     SharedPreferences sp = ctx.getSharedPreferences("andmios-update", Context.MODE_PRIVATE);
                     String localVer = "";
+                    int localCode = -1;
                     try {
                         android.content.pm.PackageInfo pi =
                                 ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
                         localVer = pi.versionName == null ? "" : pi.versionName;
+                        localCode = pi.versionCode;
                     } catch (Throwable ignored) { }
-                    newer = UpdateActivity.isNewer(r.tag, localVer);
+                    newer = UpdateActivity.isNewer(r.tag, localVer, localCode);
                     sp.edit().putBoolean("has_update", newer)
                             .putString("latest_tag", r.tag)
                             .putLong("checked_at", System.currentTimeMillis()).apply();
