@@ -3,8 +3,8 @@
 > 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 的第三方定制构建，在**官方完整源码**之上叠加首页、应用商店、文件管理、独立音量、开机动画与导航隔离等增强。
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
-> - **官方基线**：`0.12.0-117-g1c8632da`（versionCode 1618）
-> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/0.12.0-117-g1c8632da-andmios) · [`releases/AndmiOS-0.12.0-117-g1c8632da-home-20261224-1123.apk`](releases/AndmiOS-0.12.0-117-g1c8632da-home-20261224-1123.apk)
+> - **官方基线**：`0.12.0-117-g1c8632da`（versionCode 1619）
+> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/0.12.0-117-g1c8632da-andmios) · [`releases/AndmiOS-0.12.0-117-g1c8632da-home-20261224-1129.apk`](releases/AndmiOS-0.12.0-117-g1c8632da-home-20261224-1129.apk)
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
 
 > ## 核心原则
