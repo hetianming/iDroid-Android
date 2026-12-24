@@ -4,7 +4,7 @@
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
 > - **官方基线**：`0.12.0-193-gb0020f93`（versionCode 1694）
-> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/0.12.0-193-gb0020f93-andmios-c1694) · [`releases/AndmiOS-0.12.0-193-gb0020f93-home-20261224-2205.apk`](releases/AndmiOS-0.12.0-193-gb0020f93-home-20261224-2205.apk)
+> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1694) · [`releases/AndmiOS-0.12.0-193-gb0020f93-home-20261224-2205.apk`](releases/AndmiOS-0.12.0-193-gb0020f93-home-20261224-2205.apk)
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
 
 > ## 核心原则
