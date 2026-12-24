@@ -58,8 +58,9 @@ import java.util.concurrent.TimeUnit;
  * ColorOS-17-inspired software update screen for AndmiOS.
  *
  * - Auto-checks the GitHub latest Release on every Home launch (via UpdateChecker).
- * - Detects the fastest domestic acceleration route by probing candidate mirrors with
- *   a small ranged request, then downloads with resume + automatic failover.
+ * - Ranks domestic acceleration routes by 1KB Range latency (GitAria2 NodeSpeed style),
+ *   then hammers the single best line with 16 parallel resume-capable ranged workers so
+ *   TCP can reach full speed; degrades only on real failures.
  * - Full download progress (percent, speed, size, ETA, active route) and silent root install.
  */
 public final class UpdateActivity extends Activity {
@@ -873,9 +874,9 @@ public final class UpdateActivity extends Activity {
         statusSub.setText(target.tag + (target.size > 0 ? " · " + humanSize(target.size) : ""));
         progressShell.setVisibility(View.VISIBLE);
         percentText.setText("0%");
-        detailText.setText("正在测速并多路并发加速…");
+        detailText.setText("正在优选线路并 16 线程满速下载…");
         speedText.setText("");
-        routeText.setText("测速选线中");
+        routeText.setText("优选线路中");
         progressFill.setLayoutParams(new FrameLayout.LayoutParams(0, -1));
 
         pauseBtn.setText("暂停");
@@ -902,129 +903,65 @@ public final class UpdateActivity extends Activity {
         t.start();
     }
 
-    /** Result of a real-throughput probe: urls and their measured B/s, matched by index. */
+    /** Result of a lightweight 1KB Range latency probe (GitAria2 NodeSpeed style). */
     private static final class ProbeResult {
         final String[] urls;
-        final long[] speeds;
-        ProbeResult(String[] urls, long[] speeds) { this.urls = urls; this.speeds = speeds; }
+        ProbeResult(String[] urls) { this.urls = urls; }
         String[] urls() { return urls; }
     }
 
     /**
-     * Throughput-weighted multi-node pool. Only nodes with real measured throughput
-     * (at least a third of the fastest, and >= 80KB/s) are active; each segment picks
-     * a node proportional to its speed, so the fast lines carry most traffic and a
-     * slow/throttled node never locks the whole download. A node that stalls or fails
-     * is temporarily benched so traffic shifts to the healthy fast lines.
+     * GitAria2-style single-active-node pool: keep ALL 16 workers hammering one line so
+     * its TCP congestion window can climb to full speed, and only degrade to the next
+     * line after real connection/HTTP failures (never on a low instantaneous speed).
      */
     private static final class RoutePool {
-        static final long MIN_ACTIVE_BPS = 80 * 1024L;
-        static final long BENCH_MS = 12000L;
+        static final int FAILS_TO_DEGRADE = 4;
         final String[] urls;
-        final long[] weight;
-        final long[] benchUntil;
-        final java.util.concurrent.atomic.AtomicInteger cursor =
-                new java.util.concurrent.atomic.AtomicInteger(0);
+        int idx = 0;
+        int fails = 0;
 
-        RoutePool(String[] urls, long[] speeds) {
-            this.urls = urls;
-            this.weight = new long[urls.length];
-            this.benchUntil = new long[urls.length];
-            long best = 0;
-            for (long s : speeds) if (s > best) best = s;
-            long floor = Math.max(MIN_ACTIVE_BPS, best / 3);
-            int picked = 0;
-            for (int i = 0; i < urls.length && picked < 3; i++) {
-                if (speeds[i] >= floor) { weight[i] = speeds[i]; picked++; }
-            }
-            if (picked == 0) {
-                // Nothing met the floor: take the top 3 measured nodes anyway.
-                for (int i = 0; i < urls.length && picked < 3; i++) {
-                    if (speeds[i] > 0) { weight[i] = speeds[i]; picked++; }
-                }
-            }
-            if (picked == 0) {
-                for (int i = 0; i < urls.length; i++) weight[i] = 1;
-            }
+        RoutePool(String[] urls) { this.urls = urls.length > 0 ? urls : new String[] { "" }; }
+
+        synchronized String pick() { return urls[idx]; }
+
+        synchronized boolean bad(String url) {
+            if (!url.equals(urls[idx])) return false;
+            if (++fails < FAILS_TO_DEGRADE) return false;
+            if (idx + 1 >= urls.length) return false;
+            idx++;
+            fails = 0;
+            android.util.Log.i(TAG, "degrade route -> " + routeLabel(urls[idx]));
+            return true;
         }
 
-        /** Throughput-weighted round robin over un-benched active nodes. */
-        synchronized String pick() {
-            long now = System.currentTimeMillis();
-            List<Integer> avail = new ArrayList<>();
-            long total = 0;
-            for (int i = 0; i < urls.length; i++) {
-                if (weight[i] > 0 && benchUntil[i] <= now) { avail.add(i); total += weight[i]; }
-            }
-            if (avail.isEmpty()) {
-                // All active nodes were benched at once: revive them.
-                for (int i = 0; i < urls.length; i++) {
-                    if (weight[i] > 0) { benchUntil[i] = 0; avail.add(i); total += weight[i]; }
-                }
-            }
-            if (avail.isEmpty()) return urls[0];
-            long r = Math.floorMod(cursor.getAndIncrement(), total);
-            for (int i : avail) {
-                if (r < weight[i]) return urls[i];
-                r -= weight[i];
-            }
-            return urls[avail.get(avail.size() - 1)];
-        }
+        synchronized void good() { fails = 0; }
 
-        synchronized void bad(String url) {
-            for (int i = 0; i < urls.length; i++) {
-                if (urls[i].equals(url)) {
-                    weight[i] = Math.max(1L, weight[i] / 4);
-                    benchUntil[i] = System.currentTimeMillis() + BENCH_MS;
-                    android.util.Log.i(TAG, "bench slow node: " + routeLabel(url));
-                    return;
-                }
-            }
-        }
-
-        synchronized void good() { }
-
-        String activeName() {
-            int best = 0;
-            for (int i = 1; i < urls.length; i++) if (weight[i] > weight[best]) best = i;
-            return routeLabel(urls[best]) + " 等 " + activeCount() + " 线";
-        }
-
-        private int activeCount() {
-            int c = 0;
-            for (long w : weight) if (w >= MIN_ACTIVE_BPS) c++;
-            return Math.max(1, c);
-        }
+        synchronized String activeName() { return routeLabel(urls[idx]); }
     }
 
     /**
-     * GitAria2-inspired parallel downloader:
-     *  - Concurrent 1KB Range latency probe ranks nodes; fastest becomes the active node.
-     *  - The APK is split into 512KB absolute-offset segments in a shared queue so any
-     *    idle worker can take an unfinished segment (including the tail).
-     *  - All workers use the single active node; consecutive failure threshold + cooldown
-     *    degrades to the next node without route thrashing.
-     *  - Redirects preserve the Range header; generous connect/read timeouts avoid false
-     *    timeouts on slower domestic proxies.
+     * GitAria2-faithful parallel downloader:
+     *  - 1KB Range latency probe only RANKS nodes (never throttles or eliminates a line).
+     *  - ALL 16 workers stay on ONE active node so its TCP window can ramp to full speed;
+     *    no low-throughput circuit breaker, no cooldown, no weighted multi-line splitting.
+     *  - Switch to the next node only after repeated REAL connection/HTTP failures.
+     *  - Block size = clamp(total / (threads * 20), 256KB, 2MB), absolute-offset segments
+     *    in a shared queue; each worker owns its own FileChannel (no shared write lock).
+     *  - Redirects preserve the Range header and User-Agent across cross-host 302 hops.
      */
     private void downloadWithBestRoute(final Release target) {
         PublicApkFile.Output storage = null;
         try {
             ProbeResult probed = probeRoutes(target.downloadUrl);
             if (probed.urls.length == 0) {
-                ui(() -> failDownload("全部线路测速失败，请检查网络"));
+                ui(() -> failDownload("全部线路探测失败，请检查网络"));
                 return;
             }
             // Manual route selection wins: force it as the sole active node.
-            final RoutePool pool;
-            if (!TextUtils.isEmpty(chosenRoute)) {
-                String[] one = { chosenRoute };
-                long[] sp = { 1024 * 1024L };
-                pool = new RoutePool(one, sp);
-            } else {
-                pool = new RoutePool(probed.urls, probed.speeds);
-            }
-            ui(() -> routeText.setText("最快：" + pool.activeName() + " · 多路并发"));
+            final RoutePool pool = new RoutePool(
+                    !TextUtils.isEmpty(chosenRoute) ? new String[] { chosenRoute } : probed.urls);
+            ui(() -> routeText.setText(pool.activeName() + " · 16 线程满速"));
 
             long total = target.size > 0 ? target.size : probeSize(probed.urls, target.downloadUrl);
             if (total <= 0) {
@@ -1053,7 +990,10 @@ public final class UpdateActivity extends Activity {
             }
 
             final long totalSize = total;
-            final long segSize = 512 * 1024L; // small segments: fast tail recovery
+            final int nWorkers = 16; // GitAria2 default
+            long blk = totalSize / (nWorkers * 20L);
+            blk = Math.min(2 * 1024 * 1024L, Math.max(256 * 1024L, blk));
+            final long segSize = Math.min(blk, totalSize);
             final int nSegs = (int) ((totalSize + segSize - 1) / segSize);
             final java.util.concurrent.atomic.AtomicLongArray segDone =
                     new java.util.concurrent.atomic.AtomicLongArray(nSegs);
@@ -1064,7 +1004,8 @@ public final class UpdateActivity extends Activity {
             for (int i = 0; i < nSegs; i++) pending.add(i);
             final java.util.concurrent.atomic.AtomicInteger inFlight =
                     new java.util.concurrent.atomic.AtomicInteger(0);
-            final int nWorkers = 8;
+            final java.util.concurrent.atomic.AtomicBoolean rangeBroken =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
 
             // Progress reporter (smoothed aggregate speed across all connections).
             final java.util.concurrent.atomic.AtomicBoolean reportStop =
@@ -1093,13 +1034,12 @@ public final class UpdateActivity extends Activity {
             reporter.start();
 
             final long deadline = System.currentTimeMillis() + 10 * 60 * 1000L;
+            final PublicApkFile.Output out = storage;
             Thread[] workers = new Thread[nWorkers];
-            final FileChannel sharedRaf = storage.openChannel();
             for (int t = 0; t < nWorkers; t++) {
                 workers[t] = new Thread(() -> {
-                    try {
-                        final FileChannel raf = sharedRaf;
-                        while (!canceled && System.currentTimeMillis() < deadline) {
+                    try (FileChannel raf = out.openChannel()) {
+                        while (!canceled && System.currentTimeMillis() < deadline && !rangeBroken.get()) {
                             if (paused) { Thread.sleep(120); continue; }
                             Integer si = pending.poll();
                             if (si == null) {
@@ -1113,25 +1053,25 @@ public final class UpdateActivity extends Activity {
                                 final long start = idx * segSize;
                                 final long end = Math.min(totalSize - 1, start + segSize - 1);
                                 boolean segOk = false;
-                                int maxAttempts = Math.max(24, probed.urls.length * 8);
-                                for (int attempt = 0; attempt < maxAttempts && !canceled; attempt++) {
+                                for (int attempt = 0; attempt < 24 && !canceled && !rangeBroken.get(); attempt++) {
                                     String node = pool.pick();
                                     try {
                                         long pos = start + segDone.get(idx);
                                         if (pos > end) { segOk = true; break; }
-                                        // A single connection on a fast node is only expected to carry
-                                        // its share of 8 threads; bench only genuine stalls (<25KB/s).
                                         downloadRange(node, target.downloadUrl,
-                                                pos, end, raf, idx, start, segDone, 25 * 1024L);
+                                                pos, end, raf, idx, start, segDone);
                                         pool.good();
                                         if (start + segDone.get(idx) > end) { segOk = true; break; }
+                                    } catch (RangeUnsupportedException e) {
+                                        if (!pool.bad(node)) { rangeBroken.set(true); pending.offer(idx); break; }
+                                        try { Thread.sleep(150); } catch (InterruptedException ignored) { }
                                     } catch (Throwable e) {
-                                        pool.bad(node); // stalled/failed node -> benched, next pick uses fast lines
-                                        try { Thread.sleep(300); } catch (InterruptedException ignored) { }
+                                        pool.bad(node); // real connection/HTTP failure -> degrade one step
+                                        try { Thread.sleep(250); } catch (InterruptedException ignored) { }
                                     }
                                 }
-                                if (!segOk && !canceled) {
-                                    if (segFails.incrementAndGet(idx) < 4) pending.offer(idx);
+                                if (!segOk && !canceled && !rangeBroken.get()) {
+                                    if (segFails.incrementAndGet(idx) < 8) pending.offer(idx);
                                 }
                             } finally {
                                 inFlight.decrementAndGet();
@@ -1143,7 +1083,11 @@ public final class UpdateActivity extends Activity {
                 workers[t].start();
             }
             for (Thread t : workers) t.join();
-            try { sharedRaf.close(); } catch (Throwable ignored) { }
+
+            // Fallback: a node that ignores Range cannot be split; stream whole file once.
+            if (rangeBroken.get() && !canceled) {
+                rangeFallback(pool.pick(), target.downloadUrl, totalSize, storage, segDone, nSegs, segSize);
+            }
             reportStop.set(true);
             reporter.interrupt();
 
@@ -1161,6 +1105,32 @@ public final class UpdateActivity extends Activity {
         }
     }
 
+    /** Single sequential stream for a proxy that does not honour Range at all. */
+    private void rangeFallback(String prefix, String rawUrl, long totalSize,
+                               PublicApkFile.Output storage,
+                               java.util.concurrent.atomic.AtomicLongArray segDone,
+                               int nSegs, long segSize) throws Exception {
+        HttpURLConnection conn = openRangeConnection(prefix + rawUrl, 0, totalSize - 1);
+        try (FileChannel raf = storage.openChannel(); InputStream in = conn.getInputStream()) {
+            byte[] buf = new byte[1 << 16];
+            long pos = 0;
+            int n;
+            while (!canceled && pos < totalSize && (n = in.read(buf)) > 0) {
+                long prev = pos;
+                raf.position(pos);
+                raf.write(java.nio.ByteBuffer.wrap(buf, 0, n));
+                pos += n;
+                int first = (int) (prev / segSize);
+                int last = (int) Math.min(nSegs - 1, (pos - 1) / segSize);
+                for (int i = first; i <= last; i++) {
+                    segDone.set(i, Math.min(segSize, pos - i * segSize));
+                }
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
     /** Sum of each segment's absolute completed bytes, clamped to its real length. */
     private static long completedBytes(java.util.concurrent.atomic.AtomicLongArray segDone,
                                        int nSegs, long segSize, long totalSize) {
@@ -1173,7 +1143,10 @@ public final class UpdateActivity extends Activity {
         return sum;
     }
 
-    private static final long SLOW_WINDOW_MS = 4000L;      // sustained stall -> bench node
+    /** Thrown when a proxy ignores Range and returns the whole file (200) instead of 206. */
+    private static final class RangeUnsupportedException extends Exception {
+        RangeUnsupportedException() { super("proxy ignored Range"); }
+    }
 
     /**
      * Open an HTTP connection following redirects manually so the Range header and
@@ -1202,74 +1175,35 @@ public final class UpdateActivity extends Activity {
     }
 
     /**
-     * Download [from, to] into a shared FileChannel.
+     * Download [from, to] into this worker's own FileChannel (no shared lock).
      * segDone stores the segment's absolute completed bytes (pos - segStart), so a
      * retried segment resumes at the right offset and progress can never double-count.
+     * Never aborts on low instantaneous speed — let the TCP window ramp to full speed.
      */
     private void downloadRange(String prefix, String rawUrl, long from, long to,
                                FileChannel raf, int segIdx, long segStart,
-                               java.util.concurrent.atomic.AtomicLongArray segDone,
-                               long slowBps) throws Exception {
+                               java.util.concurrent.atomic.AtomicLongArray segDone) throws Exception {
         HttpURLConnection conn = openRangeConnection(prefix + rawUrl, from, to);
         try {
             int code = conn.getResponseCode();
-            if (code != 206 && code != 200) {
-                throw new IllegalStateException("HTTP " + code);
-            }
+            if (code == 200) throw new RangeUnsupportedException();
+            if (code != 206) throw new IllegalStateException("HTTP " + code);
             long pos = from;
-            if (code == 200) {
-                // Proxy ignored Range and is streaming the whole file: skip to our offset.
-                try (InputStream in = conn.getInputStream()) {
-                    long skip = from;
-                    byte[] trash = new byte[1 << 15];
-                    while (skip > 0) {
-                        int n = in.read(trash, 0, (int) Math.min(trash.length, skip));
-                        if (n < 0) throw new IllegalStateException("early EOF while skipping");
-                        skip -= n;
-                    }
-                    readAndWrite(in, raf, pos, to, segIdx, segStart, segDone, slowBps);
-                }
-                return;
-            }
             try (InputStream in = conn.getInputStream()) {
-                readAndWrite(in, raf, pos, to, segIdx, segStart, segDone, slowBps);
+                byte[] buf = new byte[1 << 16];
+                int n;
+                while (!canceled && pos <= to) {
+                    if (paused) { Thread.sleep(120); continue; }
+                    n = in.read(buf, 0, (int) Math.min(buf.length, to - pos + 1));
+                    if (n < 0) break;
+                    raf.position(pos);
+                    raf.write(java.nio.ByteBuffer.wrap(buf, 0, n));
+                    pos += n;
+                    segDone.set(segIdx, pos - segStart);
+                }
             }
         } finally {
             conn.disconnect();
-        }
-    }
-
-    private void readAndWrite(InputStream in, FileChannel raf, long pos, long to,
-                              int segIdx, long segStart,
-                              java.util.concurrent.atomic.AtomicLongArray segDone,
-                              long slowBps) throws Exception {
-        byte[] buf = new byte[1 << 16];
-        long winStart = System.currentTimeMillis();
-        long winBytes = 0;
-        int n;
-        while (!canceled && pos <= to) {
-            if (paused) { Thread.sleep(120); winStart = System.currentTimeMillis(); winBytes = 0; continue; }
-            n = in.read(buf, 0, (int) Math.min(buf.length, to - pos + 1));
-            if (n < 0) break;
-            synchronized (raf) {
-                raf.position(pos);
-                raf.write(java.nio.ByteBuffer.wrap(buf, 0, n));
-            }
-            pos += n;
-            winBytes += n;
-            // Absolute bytes completed within this segment (from its start offset),
-            // so a retry resumes at the right place and progress is never double-counted.
-            segDone.set(segIdx, pos - segStart);
-            long now = System.currentTimeMillis();
-            long dt = now - winStart;
-            if (dt >= SLOW_WINDOW_MS) {
-                long inst = winBytes * 1000L / dt;
-                if (inst < slowBps && pos <= to) {
-                    throw new IllegalStateException("throttled route: " + inst + " B/s");
-                }
-                winStart = now;
-                winBytes = 0;
-            }
         }
     }
 
@@ -1334,16 +1268,17 @@ public final class UpdateActivity extends Activity {
     }
 
     /**
-     * Concurrent real-throughput probe: pull a 256KB Range sample from each node and
-     * measure actual bytes/second, so a low-latency but throttled proxy (e.g. 70KB/s)
-     * never outranks a genuinely fast line (e.g. 1MB/s). Results are cached in SP so
-     * the route list stays stable between launches.
+     * GitAria2 NodeSpeed-style 1KB Range latency probe: only RANKS nodes by response
+     * latency and caches the result. Never eliminates a line on a short 256KB sample
+     * (that is what killed steady-state throughput before). Dead nodes are skipped.
      */
     private ProbeResult probeRoutes(String rawUrl) {
-        final long[] spd = new long[MIRRORS.length];
+        final long[] lat = new long[MIRRORS.length];
         android.content.SharedPreferences sp =
                 getSharedPreferences("andmios-route-lat", android.content.Context.MODE_PRIVATE);
-        for (int i = 0; i < MIRRORS.length; i++) spd[i] = 0;
+        for (int i = 0; i < MIRRORS.length; i++) {
+            lat[i] = sp.getLong("lat_" + i, 999999L);
+        }
         Thread[] ts = new Thread[MIRRORS.length];
         for (int i = 0; i < MIRRORS.length; i++) {
             final int idx = i;
@@ -1351,24 +1286,17 @@ public final class UpdateActivity extends Activity {
                 HttpURLConnection conn = null;
                 long t0 = System.currentTimeMillis();
                 try {
-                    conn = openRangeConnection(MIRRORS[idx] + rawUrl, 0, 262143); // 256KB sample
+                    conn = openRangeConnection(MIRRORS[idx] + rawUrl, 0, 1023); // 1KB sample
                     int code = conn.getResponseCode();
                     if (code != 200 && code != 206) return;
-                    long got = 0;
                     try (InputStream in = conn.getInputStream()) {
-                        byte[] b = new byte[16384];
-                        int n;
-                        long deadline = System.currentTimeMillis() + 2500;
-                        while ((n = in.read(b)) > 0) {
-                            got += n;
-                            if (got >= 262144 || System.currentTimeMillis() >= deadline) break;
-                        }
+                        if (in.read() < 0) return;
                     }
-                    if (got < 16384) return; // ignore dead/throttled nodes
                     long ms = Math.max(1, System.currentTimeMillis() - t0);
-                    spd[idx] = got * 1000L / ms;
-                    sp.edit().putLong("spd_" + idx, spd[idx]).apply();
+                    lat[idx] = ms;
+                    sp.edit().putLong("lat_" + idx, ms).apply();
                 } catch (Throwable ignored) {
+                    lat[idx] = 999999L;
                 } finally {
                     if (conn != null) conn.disconnect();
                 }
@@ -1376,18 +1304,18 @@ public final class UpdateActivity extends Activity {
             ts[i].start();
         }
         for (Thread t : ts) {
-            try { t.join(3000); } catch (InterruptedException ignored) { }
+            try { t.join(2500); } catch (InterruptedException ignored) { }
         }
         List<Integer> ok = new ArrayList<>();
-        for (int i = 0; i < MIRRORS.length; i++) if (spd[i] > 0) ok.add(i);
-        ok.sort((a, b) -> Long.compare(spd[b], spd[a])); // fastest throughput first
+        for (int i = 0; i < MIRRORS.length; i++) if (lat[i] < 999999L) ok.add(i);
+        ok.sort((a, b) -> {
+            boolean da = TextUtils.isEmpty(MIRRORS[a]), db = TextUtils.isEmpty(MIRRORS[b]);
+            if (da != db) return da ? 1 : -1; // direct GitHub CDN is always last fallback
+            return Long.compare(lat[a], lat[b]); // lowest latency first
+        });
         String[] urls = new String[ok.size()];
-        long[] speeds = new long[ok.size()];
-        for (int i = 0; i < ok.size(); i++) {
-            urls[i] = MIRRORS[ok.get(i)];
-            speeds[i] = spd[ok.get(i)];
-        }
-        return new ProbeResult(urls, speeds);
+        for (int i = 0; i < ok.size(); i++) urls[i] = MIRRORS[ok.get(i)];
+        return new ProbeResult(urls);
     }
 
     private void updateProgress(long done, long total, long bps, String route) {
