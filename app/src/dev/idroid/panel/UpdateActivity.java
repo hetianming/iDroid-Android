@@ -861,13 +861,54 @@ public final class UpdateActivity extends Activity {
         t.start();
     }
 
+    /** Dynamic route scoring: fast routes get the traffic, stalled/slow ones get benched. */
+    private static final class RoutePool {
+        final String[] urls;
+        final long[] bps;
+        final long[] benchUntil;
+        final java.util.concurrent.atomic.AtomicInteger cursor =
+                new java.util.concurrent.atomic.AtomicInteger(0);
+
+        RoutePool(String[] urls) {
+            this.urls = urls;
+            this.bps = new long[urls.length];
+            this.benchUntil = new long[urls.length];
+            for (int i = 0; i < urls.length; i++) {
+                bps[i] = Math.max(2000L, (urls.length - i) * 80000L);
+            }
+        }
+
+        synchronized int pick(int topK) {
+            long now = System.currentTimeMillis();
+            List<Integer> avail = new ArrayList<>();
+            for (int i = 0; i < urls.length; i++) if (benchUntil[i] <= now) avail.add(i);
+            if (avail.isEmpty()) {
+                // Every route was benched (e.g. whole network slow): revive all.
+                for (int i = 0; i < urls.length; i++) benchUntil[i] = 0;
+                for (int i = 0; i < urls.length; i++) avail.add(i);
+            }
+            avail.sort((a, b) -> Long.compare(bps[b], bps[a]));
+            int k = Math.min(topK, avail.size());
+            return avail.get(Math.floorMod(cursor.getAndIncrement(), k));
+        }
+
+        synchronized void good(int i, long measuredBps) {
+            bps[i] = bps[i] <= 0 ? measuredBps : (long) (bps[i] * 0.5 + measuredBps * 0.5);
+        }
+
+        synchronized void bad(int i) {
+            bps[i] = Math.max(1000L, bps[i] / 5);
+            benchUntil[i] = System.currentTimeMillis() + 12000L;
+        }
+    }
+
     /**
-     * Fast multi-route parallel download.
-     *  - Phase 1: quick concurrent probe (~2s) ranks usable routes by real throughput.
-     *  - Phase 2: split the APK into 1MB segments and pull them concurrently across the
-     *    fastest routes (bandwidth aggregation). Each segment fails over to the next
-     *    route on timeout/drop and resumes from its own offset, so one throttled route
-     *    can never cap the whole download.
+     * Fast multi-route parallel download with adaptive route scoring.
+     *  - ~2s concurrent probe ranks usable routes.
+     *  - APK split into 512KB segments held in a shared queue; any idle worker can grab
+     *    an unfinished segment (including the tail) using the currently fastest route.
+     *  - Per-connection throughput watchdog: a route streaming below SLOW_BPS for
+     *    SLOW_WINDOW_MS is disconnected and benched immediately (no 99-minute crawl).
      */
     private void downloadWithBestRoute(final Release target) {
         File out = new File(getCacheDir(), "AndmiOS-update.apk");
@@ -886,6 +927,7 @@ public final class UpdateActivity extends Activity {
             }
             final String[] routes = order;
             final int nRoutes = routes.length;
+            final RoutePool pool = new RoutePool(routes);
             ui(() -> routeText.setText("最快：" + routeLabel(routes[0]) + " · 多路并发"));
 
             long total = target.size > 0 ? target.size : probeSize(routes, target.downloadUrl);
@@ -908,14 +950,20 @@ public final class UpdateActivity extends Activity {
             }
 
             final long totalSize = total;
-            final long segSize = 1024 * 1024L; // 1MB segments: fine-grained load balancing
+            final long segSize = 512 * 1024L; // small segments: fast tail recovery
             final int nSegs = (int) ((totalSize + segSize - 1) / segSize);
             final java.util.concurrent.atomic.AtomicLongArray segDone =
                     new java.util.concurrent.atomic.AtomicLongArray(nSegs);
+            final java.util.concurrent.atomic.AtomicIntegerArray segFails =
+                    new java.util.concurrent.atomic.AtomicIntegerArray(nSegs);
             final java.util.concurrent.atomic.AtomicLong doneBytes =
                     new java.util.concurrent.atomic.AtomicLong(0);
-            final java.util.concurrent.atomic.AtomicInteger nextSeg =
+            final java.util.concurrent.ConcurrentLinkedQueue<Integer> pending =
+                    new java.util.concurrent.ConcurrentLinkedQueue<>();
+            for (int i = 0; i < nSegs; i++) pending.add(i);
+            final java.util.concurrent.atomic.AtomicInteger inFlight =
                     new java.util.concurrent.atomic.AtomicInteger(0);
+            final int topK = Math.min(4, nRoutes);
 
             // Progress reporter (smoothed aggregate speed across all connections).
             final java.util.concurrent.atomic.AtomicBoolean reportStop =
@@ -934,7 +982,7 @@ public final class UpdateActivity extends Activity {
                         double inst = (d - lastDone) * 1000.0 / dt;
                         smooth = smooth <= 0 ? inst : smooth * 0.6 + inst * 0.4;
                         final long dd = d, tt = totalSize, bb = (long) smooth;
-                        final String lbl = "多路并发 · " + Math.min(nRoutes, 4) + " 线";
+                        final String lbl = "多路并发 · " + topK + " 线";
                         ui(() -> updateProgress(dd, tt, bb, lbl));
                         lastTick = now;
                         lastDone = d;
@@ -943,33 +991,46 @@ public final class UpdateActivity extends Activity {
             }, "andmios-progress");
             reporter.start();
 
-            int poolSize = Math.min(8, Math.max(4, nRoutes * 2));
-            Thread[] pool = new Thread[poolSize];
-            for (int t = 0; t < poolSize; t++) {
-                pool[t] = new Thread(() -> {
+            final long deadline = System.currentTimeMillis() + 10 * 60 * 1000L;
+            int nWorkers = Math.min(8, Math.max(4, nRoutes * 2));
+            Thread[] workers = new Thread[nWorkers];
+            for (int t = 0; t < nWorkers; t++) {
+                workers[t] = new Thread(() -> {
                     RandomAccessFile raf = null;
                     try {
                         raf = new RandomAccessFile(out, "rw");
-                        while (!canceled) {
+                        while (!canceled && System.currentTimeMillis() < deadline) {
                             if (paused) { Thread.sleep(120); continue; }
-                            int si = nextSeg.getAndIncrement();
-                            if (si >= nSegs) return;
-                            final long start = si * segSize;
-                            final long end = Math.min(totalSize - 1, start + segSize - 1);
-                            boolean segOk = false;
-                            for (int attempt = 0; attempt < nRoutes && !canceled; attempt++) {
-                                String route = routes[(si + attempt) % nRoutes];
-                                try {
-                                    long pos = start + segDone.get(si);
-                                    if (pos > end) { segOk = true; break; }
-                                    downloadRange(route, target.downloadUrl, pos, end,
-                                            raf, si, segDone, doneBytes);
-                                    if (start + segDone.get(si) > end) { segOk = true; break; }
-                                } catch (Throwable ignored) { }
+                            Integer si = pending.poll();
+                            if (si == null) {
+                                if (pending.isEmpty() && inFlight.get() == 0) return;
+                                try { Thread.sleep(80); } catch (InterruptedException ignored) { }
+                                continue;
                             }
-                            if (!segOk && !canceled) {
-                                // Segment exhausted all routes; stop this worker.
-                                return;
+                            inFlight.incrementAndGet();
+                            try {
+                                final int idx = si;
+                                final long start = idx * segSize;
+                                final long end = Math.min(totalSize - 1, start + segSize - 1);
+                                boolean segOk = false;
+                                for (int attempt = 0; attempt < nRoutes && !canceled; attempt++) {
+                                    int ri = pool.pick(topK);
+                                    try {
+                                        long pos = start + segDone.get(idx);
+                                        if (pos > end) { segOk = true; break; }
+                                        long measured = downloadRange(pool.urls[ri], target.downloadUrl,
+                                                pos, end, raf, idx, segDone, doneBytes);
+                                        pool.good(ri, measured);
+                                        if (start + segDone.get(idx) > end) { segOk = true; break; }
+                                    } catch (Throwable e) {
+                                        pool.bad(ri); // low speed / timeout / drop -> bench this route
+                                    }
+                                }
+                                if (!segOk && !canceled) {
+                                    if (segFails.incrementAndGet(idx) < 4) pending.offer(idx);
+                                }
+                            } finally {
+                                inFlight.decrementAndGet();
                             }
                         }
                     } catch (Throwable ignored) {
@@ -977,9 +1038,9 @@ public final class UpdateActivity extends Activity {
                         if (raf != null) try { raf.close(); } catch (Throwable ignored) { }
                     }
                 }, "andmios-worker-" + t);
-                pool[t].start();
+                workers[t].start();
             }
-            for (Thread t : pool) t.join();
+            for (Thread t : workers) t.join();
             reportStop.set(true);
             reporter.interrupt();
 
@@ -995,14 +1056,17 @@ public final class UpdateActivity extends Activity {
         }
     }
 
-    /** Download a single byte range [from, to] into a shared RandomAccessFile. */
-    private void downloadRange(String prefix, String rawUrl, long from, long to,
+    private static final long SLOW_BPS = 60 * 1024L;       // below 60KB/s = throttled route
+    private static final long SLOW_WINDOW_MS = 2500L;      // sustained for 2.5s -> disconnect
+
+    /** Download [from, to] into a shared RandomAccessFile; returns measured B/s. */
+    private long downloadRange(String prefix, String rawUrl, long from, long to,
                                RandomAccessFile raf, int segIdx,
                                java.util.concurrent.atomic.AtomicLongArray segDone,
                                java.util.concurrent.atomic.AtomicLong doneBytes) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(prefix + rawUrl).openConnection();
         conn.setConnectTimeout(4500);
-        conn.setReadTimeout(8000);
+        conn.setReadTimeout(6000);
         conn.setInstanceFollowRedirects(true);
         conn.setRequestProperty("Range", "bytes=" + from + "-" + to);
         try {
@@ -1013,9 +1077,12 @@ public final class UpdateActivity extends Activity {
             try (InputStream in = conn.getInputStream()) {
                 byte[] buf = new byte[1 << 16];
                 long pos = from;
+                long winStart = System.currentTimeMillis();
+                long winBytes = 0;
+                double measured = 0;
                 int n;
                 while (!canceled && pos <= to) {
-                    if (paused) { Thread.sleep(120); continue; }
+                    if (paused) { Thread.sleep(120); winStart = System.currentTimeMillis(); winBytes = 0; continue; }
                     n = in.read(buf, 0, (int) Math.min(buf.length, to - pos + 1));
                     if (n < 0) break;
                     synchronized (raf) {
@@ -1023,9 +1090,24 @@ public final class UpdateActivity extends Activity {
                         raf.write(buf, 0, n);
                     }
                     pos += n;
+                    winBytes += n;
                     segDone.set(segIdx, pos - from);
                     doneBytes.addAndGet(n);
+                    long now = System.currentTimeMillis();
+                    long dt = now - winStart;
+                    if (dt >= SLOW_WINDOW_MS) {
+                        long inst = winBytes * 1000L / dt;
+                        measured = measured <= 0 ? inst : measured * 0.5 + inst * 0.5;
+                        if (inst < SLOW_BPS && pos <= to) {
+                            throw new IllegalStateException("throttled route: " + inst + " B/s");
+                        }
+                        winStart = now;
+                        winBytes = 0;
+                    }
                 }
+                long totalDt = System.currentTimeMillis() - winStart + SLOW_WINDOW_MS;
+                long overall = (long) (measured > 0 ? measured : (to - from + 1) * 1000L / Math.max(1, totalDt));
+                return Math.max(1, overall);
             }
         } finally {
             conn.disconnect();
