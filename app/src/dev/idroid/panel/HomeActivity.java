@@ -73,7 +73,7 @@ public final class HomeActivity extends Activity {
 
     private int BG, GLOW1, GLOW2, GLOW3, GLOW4, CARD, CARD_STROKE;
     private int LABEL, SECONDARY, TERTIARY, SEPARATOR;
-    private int BLUE, GREEN, ORANGE, PURPLE, INDIGO, PRESSED, ICON_GRAY, ON_COLOR, STATUS_BG;
+    private int BLUE, GREEN, ORANGE, RED, SKY, PURPLE, INDIGO, PRESSED, ICON_GRAY, ON_COLOR, STATUS_BG;
     private boolean night;
 
     // status pill
@@ -107,6 +107,8 @@ public final class HomeActivity extends Activity {
         BLUE = getColor(R.color.home_blue);
         GREEN = getColor(R.color.home_green);
         ORANGE = getColor(R.color.home_orange);
+        RED = getColor(R.color.home_red);
+        SKY = getColor(R.color.home_sky);
         PURPLE = getColor(R.color.home_purple);
         INDIGO = getColor(R.color.home_indigo);
         PRESSED = getColor(R.color.home_pressed);
@@ -785,17 +787,17 @@ public final class HomeActivity extends Activity {
         final Device dev = Device.current(this);
         final boolean running = Kernel.started();
 
-        // Status dot colour follows live state.
+        // Status dot colour follows live state: red dot when firmware is missing, green otherwise.
         if (running || fw) {
             statusDot.setBackground(glowCircle(dp(9), GREEN, GREEN));
         } else {
-            statusDot.setBackground(glowCircle(dp(9), ORANGE, ORANGE));
+            statusDot.setBackground(glowCircle(dp(9), RED, RED));
         }
 
-        // Pill text: firmware version plus state; or the "not installed" hint.
+        // Pill text: firmware version plus state; or the "not installed" hint (sky blue).
         if (!fw) {
             statusText.setText(R.string.home_hero_no_firmware);
-            statusText.setTextColor(ORANGE);
+            statusText.setTextColor(SKY);
         } else {
             String v = dev.version == null ? "" : dev.version;
             String sys = dev.system == null ? "iOS" : dev.system;

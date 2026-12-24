@@ -17,6 +17,8 @@
     <color name="home_blue">#FF007AFF</color>
     <color name="home_green">#FF34C759</color>
     <color name="home_orange">#FFFF9F0A</color>
+    <color name="home_red">#FFFF3B30</color>
+    <color name="home_sky">#FF5AC8FA</color>
     <color name="home_purple">#FFAF52DE</color>
     <color name="home_indigo">#FF5856D6</color>
     <color name="home_pressed">#FFE5E5EA</color>
