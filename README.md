@@ -4,7 +4,7 @@
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
 > - **官方基线**：`0.12.0-89-g648bf35b`（versionCode 1587）
-> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/0.12.0-89-gae986e8-andmios) · [`releases/AndmiOS-0.12.0-89-gae986e8-home-20261224-1052.apk`](releases/AndmiOS-0.12.0-89-gae986e8-home-20261224-1052.apk)
+> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/0.12.0-117-gb225724-andmios) · [`releases/AndmiOS-0.12.0-117-gb225724-home-20261224-1107.apk`](releases/AndmiOS-0.12.0-117-gb225724-home-20261224-1107.apk)
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
 
 > ## 核心原则
@@ -121,7 +121,7 @@
 sh overlay/sync-and-build.sh beta
 
 # 指定官方 tag
-sh overlay/sync-and-build.sh 0.12.0-89-g648bf35b
+sh overlay/sync-and-build.sh 0.12.0-117-g1c8632da
 ```
 
 脚本行为：
