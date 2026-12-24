@@ -62,8 +62,9 @@ for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   cp -f "$OV/app/res/mipmap-$d/ic_app_icon.png" "$WORK/app/res/mipmap-$d/"
 done
 cp -f "$OV/app/res/values/colors_home.xml" "$OV/app/res/values/strings_home.xml" "$OV/app/res/values/themes_home.xml" "$OV/app/res/values/strings_store.xml" "$OV/app/res/values/strings_fm.xml" "$WORK/app/res/values/"
-mkdir -p "$WORK/app/res/values-zh" "$WORK/app/res/values-night"
-cp -f "$OV/app/res/values-zh/strings_home.xml" "$OV/app/res/values-zh/strings_store.xml" "$OV/app/res/values-zh/strings_fm.xml" "$WORK/app/res/values-zh/"
+mkdir -p "$WORK/app/res/values-zh" "$WORK/app/res/values-b+zh+Hant" "$WORK/app/res/values-night"
+cp -f "$OV/app/res/values-zh/strings_home.xml" "$OV/app/res/values-zh/strings_store.xml" "$OV/app/res/values-zh/strings_fm.xml" "$OV/app/res/values-zh/strings_orientation.xml" "$WORK/app/res/values-zh/"
+cp -f "$OV/app/res/values-b+zh+Hant/strings_orientation.xml" "$WORK/app/res/values-b+zh+Hant/"
 cp -f "$OV/app/res/values-night/colors_home.xml" "$OV/app/res/values-night/themes_home.xml" "$WORK/app/res/values-night/"
 cp -f "$OV/app/src/dev/idroid/panel/HomeActivity.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/BootAnimation.java" "$WORK/app/src/dev/idroid/panel/"
@@ -73,7 +74,7 @@ cp -f "$OV/app/src/dev/idroid/panel/StoreDownloader.java" "$WORK/app/src/dev/idr
 cp -f "$OV/app/src/dev/idroid/panel/DownloadsActivity.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/FileManagerActivity.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/UpdateActivity.java" "$WORK/app/src/dev/idroid/panel/"
-cp -f "$OV/app/src/dev/idroid/panel/UpdateChecker.java" "$WORK/app/src/dev/idroid/panel/"
+cp -f "$OV/app/src/dev/idroid/panel/UpdateChecker.java" "$OV/app/src/dev/idroid/panel/ApkInstallProvider.java" "$WORK/app/src/dev/idroid/panel/"
 # [REVERTED] Independent-volume: purge leftovers of the rolled-back feature from the
 # official work tree. The sync only copies files and never deletes, so a feature that
 # was later removed must be cleaned here or its stale sources keep being compiled.
@@ -90,7 +91,7 @@ import sys, os, re, glob
 RES, SRC = sys.argv[1], sys.argv[2]
 pat = re.compile(r'(<string\b[^>]*>)(.*?)(</string>)', re.S)
 changed = 0
-for p in sorted(glob.glob(os.path.join(RES, 'values*', 'strings*.xml'))):
+for p in sorted(glob.glob(os.path.join(RES, 'values*', '*.xml'))):
     s = open(p, encoding='utf-8').read()
     def sub(m):
         global changed
@@ -102,6 +103,33 @@ for p in sorted(glob.glob(os.path.join(RES, 'values*', 'strings*.xml'))):
     if out != s:
         open(p, 'w', encoding='utf-8').write(out)
 print('   rebrand: iDroid -> AndmiOS in %d user-visible strings' % changed)
+
+# Official zh phone_display.xml omits the Immersive title/detail translations.
+# Append ONLY those missing entries into the official file: shipping a same-named
+# overlay phone_display.xml would shadow the entire official zh translation table
+# and send the other display settings back to English.
+ZH_ADD = {
+    'values-zh/phone_display.xml': [
+        ('phone_immersive', '沉浸式'),
+        ('phone_immersive_detail', '在屏幕比例高于 21:9（最高 22.5:9）的手机上，为 iPhone 画面提供更多纵向空间，让画面保持比例并铺满屏幕，而不是留下黑边。iPhone 14 的界面大小预设仍为 390 × 844 点，因此选择它时仍可能出现黑边。下次启动 iPhone 时生效。逐像素显示仍会按 1:1 居中画面，可能留下黑边。'),
+    ],
+    'values-b+zh+Hant/phone_display.xml': [
+        ('phone_immersive', '沉浸式'),
+        ('phone_immersive_detail', '在螢幕比例高於 21:9（最高 22.5:9）的手機上，為 iPhone 畫面提供更多縱向空間，讓畫面保持比例並填滿螢幕，而不是留下黑邊。iPhone 14 的介面大小預設仍為 390 × 844 點，因此選擇它時仍可能出現黑邊。下次啟動 iPhone 時生效。像素對點顯示仍會以 1:1 置中畫面，可能留下黑邊。'),
+    ],
+}
+for rel, items in ZH_ADD.items():
+    p = os.path.join(RES, rel)
+    if not os.path.exists(p):
+        continue
+    s = open(p, encoding='utf-8').read()
+    add = ['    <string name="%s">%s</string>' % (k, v)
+           for k, v in items
+           if not re.search(r'<string\b[^>]*\bname="%s"' % k, s)]
+    if add:
+        s = s.replace('</resources>', '\n'.join(add) + '\n</resources>')
+        open(p, 'w', encoding='utf-8').write(s)
+        print('   i18n: added %d zh entries to %s' % (len(add), rel))
 
 # A couple of user-visible diagnostic text literals in Java (log export note,
 # exit report). Never touch Log tags, paths, actions or package identifiers.
@@ -940,6 +968,21 @@ for jf in glob.glob(os.path.join(work, 'app/src/dev/idroid/panel/*.java')):
         ('PACKAGE_ID = "dev.idroid.panel"', 'PACKAGE_ID = "%s"' % newid),
     ])
 print('   brand/authority -> %s / AndmiOS' % newid)
+
+# Direct system-installer path for non-root devices: declare install permission and an
+# SDK-only content provider that serves the cached update APK as a content:// URI.
+mf = os.path.join(work, 'app/AndroidManifest.xml')
+s = open(mf, encoding='utf-8').read()
+perm = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'
+if 'android.permission.REQUEST_INSTALL_PACKAGES' not in s:
+    s = s.replace('    <application', perm + '    <application', 1)
+provider = ('        <provider android:name=".ApkInstallProvider"\n'
+            '            android:authorities="%s.installer"\n'
+            '            android:exported="true" android:grantUriPermissions="true" />\n') % newid
+if '.ApkInstallProvider' not in s:
+    s = s.replace('    </application>', provider + '    </application>')
+open(mf, 'w', encoding='utf-8').write(s)
+print('   system installer: REQUEST_INSTALL_PACKAGES + ApkInstallProvider')
 PY
 
 echo "== [5/6] 下载同版本官方基底 APK =="

@@ -53,6 +53,7 @@
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:name=".IdroidApp"
         android:label="AndmiOS"
@@ -228,5 +229,8 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <provider android:name=".ApkInstallProvider"
+            android:authorities="com.AndtmiOS.He.installer"
+            android:exported="true" android:grantUriPermissions="true" />
     </application>
 </manifest>

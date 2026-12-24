@@ -5,6 +5,7 @@ package dev.idroid.panel;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -1271,8 +1272,16 @@ public final class UpdateActivity extends Activity {
     }
 
     private void installApk(File apk) {
+        // Without root, skip the su/pm attempt entirely and launch the system installer
+        // straight away: no bogus "root install failed" step or file-manager detour.
+        if (!hasRoot()) {
+            askSystemInstall();
+            return;
+        }
         statusTitle.setText("正在安装更新…");
         statusSub.setText("请稍候，安装完成后将自动打开 AndmiOS");
+        busy = true;
+        actionBtn.setEnabled(false);
         Thread t = new Thread(() -> {
             String res = runRoot("pm install -r -d '" + apk.getAbsolutePath() + "'");
             boolean ok = res.toLowerCase(Locale.ROOT).contains("success");
@@ -1286,22 +1295,56 @@ public final class UpdateActivity extends Activity {
                     actionBtn.setOnClickListener(v -> check(true));
                     toast("更新安装成功");
                 } else {
-                    statusTitle.setText("下载完成，需手动安装");
-                    statusSub.setText("root 静默安装失败，请打开文件管理安装 " + apk.getName());
-                    actionBtn.setText("用系统安装器");
-                    actionBtn.setOnClickListener(v -> {
-                        try {
-                            Intent i = new Intent(Intent.ACTION_VIEW);
-                            i.setDataAndType(Uri.fromFile(apk), "application/vnd.android.package-archive");
-                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(i);
-                        } catch (Throwable e) { toast("请到文件管理手动安装更新的 APK"); }
-                    });
+                    askSystemInstall();
                 }
             });
         }, "andmios-install-update");
         worker = t;
         t.start();
+    }
+
+    /** Prompt the Android package installer directly, no root required. */
+    private void askSystemInstall() {
+        busy = false;
+        actionBtn.setEnabled(true);
+        statusTitle.setText("下载完成，请确认安装");
+        statusSub.setText("已直接唤起系统安装器，请按提示完成安装");
+        actionBtn.setText("用系统安装器");
+        actionBtn.setOnClickListener(v -> openSystemInstaller());
+        openSystemInstaller();
+    }
+
+    private void openSystemInstaller() {
+        try {
+            Uri uri = ApkInstallProvider.uri();
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("", uri));
+            startActivity(i);
+        } catch (Throwable e) {
+            android.util.Log.w(TAG, "cannot open system installer", e);
+            toast("无法唤起系统安装器，请允许安装未知应用后重试");
+        }
+    }
+
+    /** Fast one-shot su check; never blocks the UI for more than 3 seconds. */
+    private static boolean hasRoot() {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) sb.append(line);
+            }
+            boolean done = p.waitFor(3, TimeUnit.SECONDS);
+            return done && sb.toString().contains("uid=0");
+        } catch (Throwable e) {
+            return false;
+        } finally {
+            if (p != null) try { p.destroy(); } catch (Throwable ignored) {}
+        }
     }
 
     private String runRoot(String cmd) {
