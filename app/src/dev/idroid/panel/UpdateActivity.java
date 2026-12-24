@@ -9,6 +9,7 @@ import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.provider.Settings;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -45,7 +46,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.RandomAccessFile;
+import java.nio.channels.FileChannel;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
@@ -87,7 +88,7 @@ public final class UpdateActivity extends Activity {
     private int BLUE, LABEL, SECONDARY, SEPARATOR, GLASS, GLASS_STROKE;
     private boolean night;
 
-    private TextView statusTitle, statusSub, detailText, percentText, speedText, routeText, actionBtn;
+    private TextView statusTitle, statusSub, detailText, pathText, percentText, speedText, routeText, actionBtn;
     private LinearLayout progressShell;
     private LinearLine progressActions, infoActions;
     private View progressFill;
@@ -299,6 +300,13 @@ public final class UpdateActivity extends Activity {
         detailText.setText("准备下载…");
         detailText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         detailText.setTextColor(0xB8FFFFFF);
+
+        pathText = new TextView(this);
+        pathText.setText("保存位置：/sdcard/AndmiOS/（系统限制时使用 Download/AndmiOS）");
+        pathText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        pathText.setTextColor(0xA8FFFFFF);
+        pathText.setTextIsSelectable(true);
+        progressShell.addView(pathText);
         detailText.setPadding(0, dp(8), 0, 0);
         progressShell.addView(detailText);
 
@@ -912,7 +920,7 @@ public final class UpdateActivity extends Activity {
      *    SLOW_WINDOW_MS is disconnected and benched immediately (no 99-minute crawl).
      */
     private void downloadWithBestRoute(final Release target) {
-        File out = new File(getCacheDir(), "AndmiOS-update.apk");
+        PublicApkFile.Output storage = null;
         try {
             String[] order = probeRoutes(target.downloadUrl);
             if (order.length == 0) {
@@ -937,17 +945,25 @@ public final class UpdateActivity extends Activity {
                 return;
             }
 
-            // If a previous download already finished for this exact release, verify & install.
-            File mark = new File(getCacheDir(), "AndmiOS-update.tag");
-            String savedTag = mark.exists() ? new String(readAll(mark), "UTF-8").trim() : "";
-            if (out.exists() && out.length() == total && savedTag.equals(target.tag)) {
-                finishDownload(out, total, routeLabel(routes[0]));
+            // Save to public storage so the user can always find and install the APK.
+            storage = PublicApkFile.openForDownload(this, target.tag, total);
+            File out = storage.file;
+            final String publicPath = storage.path;
+            ui(() -> {
+                pathText.setText("保存位置：" + publicPath);
+                detailText.setText("安装包保存在公共目录，可随时用文件管理器找到");
+            });
+            long existingSize = storage.size();
+            if (existingSize == total) {
+                finishDownload(storage, total, routeLabel(routes[0]));
                 return;
             }
-            out.delete();
-            out.createNewFile();
-            try (FileOutputStream mf = new FileOutputStream(mark)) {
-                mf.write(target.tag.getBytes("UTF-8"));
+            try (FileChannel initialChannel = storage.openChannel()) {
+                initialChannel.truncate(0);
+                initialChannel.position(total - 1);
+                // Preallocate the public file so all range writers see the final size.
+                java.nio.ByteBuffer zero = java.nio.ByteBuffer.allocate(1);
+                initialChannel.write(zero);
             }
 
             final long totalSize = total;
@@ -993,11 +1009,11 @@ public final class UpdateActivity extends Activity {
             final long deadline = System.currentTimeMillis() + 10 * 60 * 1000L;
             int nWorkers = Math.min(8, Math.max(4, nRoutes * 2));
             Thread[] workers = new Thread[nWorkers];
+            final FileChannel sharedRaf = storage.openChannel();
             for (int t = 0; t < nWorkers; t++) {
                 workers[t] = new Thread(() -> {
-                    RandomAccessFile raf = null;
                     try {
-                        raf = new RandomAccessFile(out, "rw");
+                        final FileChannel raf = sharedRaf;
                         while (!canceled && System.currentTimeMillis() < deadline) {
                             if (paused) { Thread.sleep(120); continue; }
                             Integer si = pending.poll();
@@ -1033,25 +1049,26 @@ public final class UpdateActivity extends Activity {
                             }
                         }
                     } catch (Throwable ignored) {
-                    } finally {
-                        if (raf != null) try { raf.close(); } catch (Throwable ignored) { }
                     }
                 }, "andmios-worker-" + t);
                 workers[t].start();
             }
             for (Thread t : workers) t.join();
+            try { sharedRaf.close(); } catch (Throwable ignored) { }
             reportStop.set(true);
             reporter.interrupt();
 
             if (canceled) { ui(this::cancelDone); return; }
             long got = completedBytes(segDone, nSegs, segSize, totalSize);
             if (got >= totalSize) {
-                finishDownload(out, totalSize, routeLabel(routes[0]));
+                finishDownload(storage, totalSize, routeLabel(routes[0]));
             } else {
                 ui(() -> failDownload("下载不完整（" + humanSize(got) + " / " + humanSize(totalSize) + "），请重试"));
             }
         } catch (Throwable e) {
             ui(() -> failDownload("下载异常：" + (e.getMessage() == null ? e.toString() : e.getMessage())));
+        } finally {
+            if (storage != null) storage.close();
         }
     }
 
@@ -1076,7 +1093,7 @@ public final class UpdateActivity extends Activity {
      * retried segment resumes at the right offset and progress can never double-count.
      */
     private long downloadRange(String prefix, String rawUrl, long from, long to,
-                               RandomAccessFile raf, int segIdx, long segStart,
+                               FileChannel raf, int segIdx, long segStart,
                                java.util.concurrent.atomic.AtomicLongArray segDone) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(prefix + rawUrl).openConnection();
         conn.setConnectTimeout(4500);
@@ -1100,8 +1117,8 @@ public final class UpdateActivity extends Activity {
                     n = in.read(buf, 0, (int) Math.min(buf.length, to - pos + 1));
                     if (n < 0) break;
                     synchronized (raf) {
-                        raf.seek(pos);
-                        raf.write(buf, 0, n);
+                        raf.position(pos);
+                        raf.write(java.nio.ByteBuffer.wrap(buf, 0, n));
                     }
                     pos += n;
                     winBytes += n;
@@ -1154,8 +1171,9 @@ public final class UpdateActivity extends Activity {
         return -1;
     }
 
-    private void finishDownload(File out, long size, String route) {
-        out.setReadable(true, false);
+    private void finishDownload(PublicApkFile.Output out, long size, String route) {
+        PublicApkFile.markPublished(this);
+        final String publicPath = out.path;
         final long finalDone = size;
         final boolean test = speedTestMode;
         speedTestMode = false;
@@ -1164,6 +1182,7 @@ public final class UpdateActivity extends Activity {
                 percentText.setText("100%");
                 progressFill.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
                 detailText.setText("测速完成 · " + humanSize(finalDone));
+                pathText.setText("保存位置：" + publicPath);
                 speedText.setText("");
                 routeText.setText("线路：" + route);
                 pauseBtn.setEnabled(false);
@@ -1171,7 +1190,7 @@ public final class UpdateActivity extends Activity {
             });
             ui(() -> {
                 statusTitle.setText("测速完成");
-                statusSub.setText("已验证高速下载，未安装此包（当前版本不变）");
+                statusSub.setText("已验证高速下载，未安装此包\n安装包：" + publicPath);
                 actionBtn.setText("重新检测");
                 actionBtn.setOnClickListener(v -> { if (!busy) check(true); });
                 toast("测速完成 · " + humanSize(finalDone) + " · " + route);
@@ -1182,12 +1201,13 @@ public final class UpdateActivity extends Activity {
             percentText.setText("100%");
             progressFill.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
             detailText.setText("下载完成 · " + humanSize(finalDone));
+            pathText.setText("保存位置：" + publicPath);
             speedText.setText("");
             routeText.setText("线路：" + route);
             pauseBtn.setEnabled(false);
             actionBtn.setEnabled(true);
         });
-        installApk(out);
+        installApk(out.file);
     }
 
     /** Quick ~2s parallel probe, ranked by real transfer throughput. */
@@ -1272,6 +1292,10 @@ public final class UpdateActivity extends Activity {
     }
 
     private void installApk(File apk) {
+        if (apk == null || !apk.exists()) {
+            askSystemInstall();
+            return;
+        }
         // Without root, skip the su/pm attempt entirely and launch the system installer
         // straight away: no bogus "root install failed" step or file-manager detour.
         if (!hasRoot()) {
@@ -1307,25 +1331,56 @@ public final class UpdateActivity extends Activity {
     private void askSystemInstall() {
         busy = false;
         actionBtn.setEnabled(true);
+        String path = "公共目录 AndmiOS";
+        try { path = PublicApkFile.findPublished(this).path; } catch (Throwable ignored) { }
+        final String apkPath = path;
         statusTitle.setText("下载完成，请确认安装");
-        statusSub.setText("已直接唤起系统安装器，请按提示完成安装");
+        statusSub.setText("安装包：" + apkPath + "\n请允许「安装未知应用」后确认安装");
         actionBtn.setText("用系统安装器");
         actionBtn.setOnClickListener(v -> openSystemInstaller());
         openSystemInstaller();
     }
 
     private void openSystemInstaller() {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            try {
+                Intent permission = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                permission.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(permission);
+                statusSub.setText("请先允许 AndmiOS「安装未知应用」，返回后再次点「用系统安装器」");
+                toast("请允许安装未知应用，然后返回重试");
+            } catch (Throwable e) {
+                showInstallHelp();
+            }
+            return;
+        }
         try {
             Uri uri = ApkInstallProvider.uri();
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(uri, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             i.setClipData(ClipData.newRawUri("", uri));
+            if (i.resolveActivity(getPackageManager()) == null) throw new IllegalStateException("no package installer");
             startActivity(i);
         } catch (Throwable e) {
             android.util.Log.w(TAG, "cannot open system installer", e);
-            toast("无法唤起系统安装器，请允许安装未知应用后重试");
+            showInstallHelp();
         }
+    }
+
+    private void showInstallHelp() {
+        String path;
+        try { path = PublicApkFile.findPublished(this).path; } catch (Throwable ignored) { path = "/sdcard/AndmiOS/AndmiOS-update.apk"; }
+        statusTitle.setText("请手动安装更新");
+        statusSub.setText("系统安装器未能打开。安装包已保存在：\n" + path + "\n请用文件管理器打开该 APK 安装。");
+        new AlertDialog.Builder(this)
+                .setTitle("找不到系统安装器")
+                .setMessage("安装包没有被删除，保存在公共目录：\n" + path
+                        + "\n\n请允许 AndmiOS「安装未知应用」后重试，或用文件管理器打开 APK。")
+                .setPositiveButton("用系统安装器", (d, w) -> openSystemInstaller())
+                .setNegativeButton("关闭", null)
+                .show();
     }
 
     /** Fast one-shot su check; never blocks the UI for more than 3 seconds. */

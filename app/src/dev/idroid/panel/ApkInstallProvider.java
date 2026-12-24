@@ -8,14 +8,13 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 
-import java.io.File;
 import java.io.FileNotFoundException;
 
 /**
  * Shares the downloaded update APK with the Android system installer through a content://
  * URI. On Android 7+ a file:// URI throws FileUriExposedException, and this app does not
- * ship androidx.core FileProvider, so a minimal SDK-only provider serves the single fixed
- * cache file.
+ * ship androidx.core FileProvider, so a minimal SDK-only provider serves the public update
+ * APK from /sdcard/AndmiOS or /sdcard/Download/AndmiOS.
  */
 public final class ApkInstallProvider extends ContentProvider {
     public static final String AUTHORITY = "com.AndtmiOS.He.installer";
@@ -30,8 +29,12 @@ public final class ApkInstallProvider extends ContentProvider {
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         if (!NAME.equals(name) || getContext() == null) throw new FileNotFoundException("not the update apk");
-        File apk = new File(getContext().getCacheDir(), NAME);
-        return ParcelFileDescriptor.open(apk, ParcelFileDescriptor.MODE_READ_ONLY);
+        try {
+            PublicApkFile.Output apk = PublicApkFile.findPublished(getContext());
+            return apk.file("r");
+        } catch (Exception e) {
+            throw new FileNotFoundException("公共目录中未找到更新安装包: " + e.getMessage());
+        }
     }
 
     @Override public String getType(Uri uri) { return "application/vnd.android.package-archive"; }

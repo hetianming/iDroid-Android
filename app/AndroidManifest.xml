@@ -89,7 +89,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <!-- Built-in MT Manager-style file manager; also the IPA/firmware picker. -->
         <activity
@@ -114,7 +113,6 @@
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation">
             <!-- A long press on the app's icon: the settings. -->
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <!-- The settings, in a task of their own: opening them from the launcher's shortcut
              (which clears the task it starts in) leaves iOS's task as it is. -->
@@ -122,13 +120,13 @@
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="@string/settings_title"
-            android:theme="@style/Theme.Idroid"
+            android:theme="@style/Theme.Home"
             android:taskAffinity="com.AndtmiOS.He.settings"
             android:screenOrientation="portrait" />
         <activity
             android:name=".SetupActivity"
             android:exported="false"
-            android:theme="@style/Theme.Idroid"
+            android:theme="@style/Theme.Home"
             android:screenOrientation="portrait" />
         <!-- The logs' archives, to the app they are shared with (LogShare). -->
         <provider

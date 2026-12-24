@@ -324,9 +324,17 @@ public final class MainActivity extends Activity {
         if (!mac) return;
         int displayId = ExternalDisplay.activityDisplayId(this);
         ExternalDisplay.setLaunchDisplayId(displayId);
-        setRequestedOrientation(displayId == android.view.Display.DEFAULT_DISPLAY
-                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        // A saved preference applies to the next boot. Never rotate a live guest
+        // to that preference, and let the boot/reattach worker resolve the actual
+        // dimensions (including Desktop/external and --panel overrides).
+        int requested = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        if (displayId == android.view.Display.DEFAULT_DISPLAY) {
+            Boolean portrait = BootStats.macPanelPortrait(Kernel.cachedMacPanelSpec());
+            requested = portrait == null ? getRequestedOrientation()
+                    : portrait ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
+        }
+        if (getRequestedOrientation() != requested) setRequestedOrientation(requested);
         if (external != null) external.onActivityDisplayChanged();
     }
 
@@ -757,17 +765,21 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * Keyboards and controllers that come and go: iOS shows its software keyboard only while
-     * there is no keyboard, and a controller that is gone lets go of what it held.
+     * Keyboards and controllers that come and go. Release the departing Mac
+     * keyboard's held keys even when Android sends no matching key-up.
      */
     private final android.hardware.input.InputManager.InputDeviceListener inputDevices =
             new android.hardware.input.InputManager.InputDeviceListener() {
                 @Override public void onInputDeviceAdded(int id) { inputDevicesChanged(); }
-                @Override public void onInputDeviceRemoved(int id) { inputDevicesChanged(); }
+                @Override public void onInputDeviceRemoved(int id) {
+                    if (macControls != null) macControls.inputDeviceRemoved(id);
+                    inputDevicesChanged();
+                }
                 @Override public void onInputDeviceChanged(int id) { inputDevicesChanged(); }
             };
 
     private void inputDevicesChanged() {
+        if (mac) return;
         panel.mouseDevicesChanged();
         link.keyboard.devicesChanged();
         gamepad.devicesChanged();
@@ -1442,7 +1454,7 @@ public final class MainActivity extends Activity {
         final AudioLink startSound = held != null ? held : new AudioLink();
         sound = startSound;
         syncGuestDisplay();
-        if (!watch && !mac) {
+        if (!watch) {
             getSystemService(android.hardware.input.InputManager.class).registerInputDeviceListener(inputDevices, volumeHandler);
             inputDevicesChanged();
         }
@@ -1466,8 +1478,14 @@ public final class MainActivity extends Activity {
                 }
                 BackgroundService.start(app);
             }
-            // The Mac has no SendToAndroid poller. Refresh Android's cached roots after repair.
-            if (Device.current(app) == Device.MAC) IosFiles.rootsChanged(app);
+            // Boot has selected (or restored) the effective Mac geometry.
+            if (Device.current(app) == Device.MAC) {
+                IosFiles.rootsChanged(app);
+                runOnUiThread(() -> {
+                    if (link == startLink && !startLink.stopped() && !isFinishing() && !isDestroyed())
+                        syncGuestDisplay();
+                });
+            }
             // A reconnect skips GuestFiles.install. Never create input for a running guest.
             if (MicLink.available(app)) {
                 runOnUiThread(() -> {
@@ -1842,7 +1860,7 @@ public final class MainActivity extends Activity {
         audio.unregisterAudioDeviceCallback(deviceCallback);
         unregisterReceiver(ringerMode);
         unregisterReceiver(powerSaveMode);
-        if (!watch && !mac) {
+        if (!watch) {
             getSystemService(android.hardware.input.InputManager.class).unregisterInputDeviceListener(inputDevices);
             inputFocus(false);
         }

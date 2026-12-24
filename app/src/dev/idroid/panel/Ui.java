@@ -469,15 +469,24 @@ final class Ui {
 
     /** A secondary button: the card's colour, the accent's words. */
     Button button(LinearLayout parent, String label, View.OnClickListener click) {
+        // iOS inline capsule: soft grey fill, blue label, no Material elevation.
         Button b = new Button(a);
         b.setText(words(label));
         b.setAllCaps(false);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(a.getColor(R.color.home_pressed));
+        gd.setCornerRadius(dp(20));
+        b.setBackground(gd);
+        b.setStateListAnimator(null);
+        b.setTextColor(a.getColor(R.color.home_blue));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        b.setMinHeight(dp(40));
         b.setOnClickListener(click);
-        b.setBackgroundTintList(ColorStateList.valueOf(card));
-        b.setTextColor(accent);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(8);
+        lp.topMargin = dp(10);
         lp.rightMargin = dp(8);
         parent.addView(b, lp);
         return b;
@@ -485,17 +494,37 @@ final class Ui {
 
     /** The guide's forward button: filled with the accent. */
     void primary(Button b) {
+        // Home-style primary: iOS blue gradient capsule, bold white label.
         b.setAllCaps(false);
-        b.setBackgroundTintList(ColorStateList.valueOf(accent));
-        b.setTextColor(onAccent);
-        b.setMinWidth(dp(120));
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[] { a.getColor(R.color.home_blue), a.getColor(R.color.home_indigo) });
+        gd.setCornerRadius(dp(22));
+        gd.setStroke(dp(1), (a.getColor(R.color.home_on_color) & 0x00FFFFFF) | 0x29000000);
+        b.setBackground(gd);
+        b.setStateListAnimator(null);
+        b.setTextColor(a.getColor(R.color.home_on_color));
+        b.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        b.setMinWidth(dp(140));
+        b.setMinHeight(dp(48));
     }
 
     /** The guide's back button: flat, in the secondary grey. */
     void flat(Button b) {
+        // iOS secondary capsule: soft grey fill, blue label, no Material elevation.
         b.setAllCaps(false);
-        b.setBackgroundTintList(ColorStateList.valueOf(bg));
-        b.setTextColor(textSecondary);
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(a.getColor(R.color.home_pressed));
+        gd.setCornerRadius(dp(22));
+        gd.setStroke(dp(1), (a.getColor(R.color.home_separator) & 0x00FFFFFF) | 0x33000000);
+        b.setBackground(gd);
+        b.setStateListAnimator(null);
+        b.setTextColor(a.getColor(R.color.home_blue));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        b.setMinWidth(dp(100));
+        b.setMinHeight(dp(48));
     }
 
     // ---- the pieces both screens reach for ----

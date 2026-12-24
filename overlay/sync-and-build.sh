@@ -74,7 +74,7 @@ cp -f "$OV/app/src/dev/idroid/panel/StoreDownloader.java" "$WORK/app/src/dev/idr
 cp -f "$OV/app/src/dev/idroid/panel/DownloadsActivity.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/FileManagerActivity.java" "$WORK/app/src/dev/idroid/panel/"
 cp -f "$OV/app/src/dev/idroid/panel/UpdateActivity.java" "$WORK/app/src/dev/idroid/panel/"
-cp -f "$OV/app/src/dev/idroid/panel/UpdateChecker.java" "$OV/app/src/dev/idroid/panel/ApkInstallProvider.java" "$WORK/app/src/dev/idroid/panel/"
+cp -f "$OV/app/src/dev/idroid/panel/UpdateChecker.java" "$OV/app/src/dev/idroid/panel/ApkInstallProvider.java" "$OV/app/src/dev/idroid/panel/PublicApkFile.java" "$WORK/app/src/dev/idroid/panel/"
 # [REVERTED] Independent-volume: purge leftovers of the rolled-back feature from the
 # official work tree. The sync only copies files and never deletes, so a feature that
 # was later removed must be cleaned here or its stale sources keep being compiled.
@@ -978,7 +978,7 @@ for jf in glob.glob(os.path.join(work, 'app/src/dev/idroid/panel/*.java')):
 print('   brand/authority -> %s / AndmiOS' % newid)
 
 # Direct system-installer path for non-root devices: declare install permission and an
-# SDK-only content provider that serves the cached update APK as a content:// URI.
+# SDK-only content provider that serves the public update APK as a content:// URI.
 mf = os.path.join(work, 'app/AndroidManifest.xml')
 s = open(mf, encoding='utf-8').read()
 perm = '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n'

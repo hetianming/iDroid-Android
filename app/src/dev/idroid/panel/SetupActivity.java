@@ -105,9 +105,13 @@ public final class SetupActivity extends Activity {
         ui.column(body);
         root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
 
+        View barLine = new View(this);
+        barLine.setBackgroundColor(ui.line);
+        root.addView(barLine, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1));
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, dp(12), 0, 0);
+        bar.setPadding(0, dp(14), 0, dp(4));
         back = new Button(this);
         back.setText(R.string.back);
         back.setOnClickListener(v -> {
@@ -116,11 +120,13 @@ public final class SetupActivity extends Activity {
             if (at > 0) go(steps.get(at - 1));
         });
         flat(back);
-        bar.addView(back);
+        bar.addView(back, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         next = new Button(this);
         primary(next);
-        bar.addView(next);
+        bar.addView(next, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         root.addView(bar);
         setContentView(root);
         // 下载 / 初始化向导也隐藏状态栏与导航栏；root 自身的内边距会叠加刘海安全区。

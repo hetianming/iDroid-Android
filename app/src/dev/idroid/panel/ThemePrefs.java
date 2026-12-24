@@ -47,57 +47,46 @@ final class ThemePrefs {
     }
 
     static int bg(Context c) {
-        return pick(c, R.color.bg,
-                android.R.color.system_neutral1_1000, android.R.color.system_neutral1_50);
+        return c.getColor(R.color.home_bg); // home theme
     }
 
     static int card(Context c) {
-        return pick(c, R.color.card,
-                android.R.color.system_neutral1_900, android.R.color.system_neutral1_0);
+        return c.getColor(R.color.home_card); // home theme
     }
 
     static int line(Context c) {
-        return pick(c, R.color.line,
-                android.R.color.system_neutral2_700, android.R.color.system_neutral2_200);
+        return c.getColor(R.color.home_separator); // home theme
     }
 
     static int textPrimary(Context c) {
-        return pick(c, R.color.text_primary,
-                android.R.color.system_neutral1_50, android.R.color.system_neutral1_900);
+        return c.getColor(R.color.home_label); // home theme
     }
 
     static int textSecondary(Context c) {
-        return pick(c, R.color.text_secondary,
-                android.R.color.system_neutral2_200, android.R.color.system_neutral2_600);
+        return c.getColor(R.color.home_secondary); // home theme
     }
 
     static int accent(Context c) {
-        return pick(c, R.color.accent,
-                android.R.color.system_accent1_200, android.R.color.system_accent1_600);
+        return c.getColor(R.color.home_blue); // home theme
     }
 
     static int onAccent(Context c) {
         double lum = android.graphics.Color.luminance(accent(c));
         double whiteContrast = 1.05 / (lum + 0.05);
         double blackContrast = (lum + 0.05) / 0.05;
-        return whiteContrast >= blackContrast
-                ? android.graphics.Color.WHITE
-                : android.graphics.Color.BLACK;
+        return c.getColor(R.color.home_on_color); // home theme
     }
 
     static int ok(Context c) {
-        return pick(c, R.color.ok,
-                android.R.color.system_accent1_200, android.R.color.system_accent1_600);
+        return c.getColor(R.color.home_green); // home theme
     }
 
     static int info(Context c) {
-        return pick(c, R.color.info,
-                android.R.color.system_accent1_200, android.R.color.system_accent1_600);
+        return c.getColor(R.color.home_blue); // home theme
     }
 
     static int inputFill(Context c) {
-        return pick(c, R.color.dialog_input_fill,
-                android.R.color.system_neutral1_800, android.R.color.system_neutral1_100);
+        return c.getColor(R.color.home_pressed); // home theme
     }
 
     static boolean isDark(Context context) {
