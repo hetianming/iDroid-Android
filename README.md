@@ -4,7 +4,7 @@
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
 > - **官方基线**：`0.12.0-89-g648bf35b`（versionCode 1587）
-> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/0.12.0-89-g47b9ca4-andmios) · [`releases/AndmiOS-0.12.0-89-g47b9ca4-home-20261224-0958.apk`](releases/AndmiOS-0.12.0-89-g47b9ca4-home-20261224-0958.apk)
+> - **当前交付**：[GitHub Release 下载](https://github.com/hetianming/iDroid-Android/releases/tag/0.12.0-89-g600d3b1-andmios) · [`releases/AndmiOS-0.12.0-89-g600d3b1-home-20261224-1003.apk`](releases/AndmiOS-0.12.0-89-g600d3b1-home-20261224-1003.apk)
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
 
 > ## 核心原则
