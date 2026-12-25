@@ -2,7 +2,6 @@
 /build/
 __pycache__/
 .DS_Store
-*.keystore
-*.jks
-*.idsig
-overlay/release.keystore
+
+# AndmiOS local release build outputs
+/releases/

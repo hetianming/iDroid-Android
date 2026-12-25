@@ -34,7 +34,7 @@ OFF_VER_CODE=$(printf '%s' "$OFF_BADGING" | sed -n "s/.*versionCode='\([^']*\)'.
 VER="${VER_NAME:-${OFF_VER_NAME}-home}"
 CODE="${VER_CODE:-$OFF_VER_CODE}"
 # Never regress below our last shipped AndmiOS versionCode, or overwrite installs fail.
-MIN_CODE=1702
+MIN_CODE=1700
 if [ -z "$VER_CODE" ] && [ "$CODE" -lt "$MIN_CODE" ]; then CODE="$MIN_CODE"; fi
 O="$ROOT/build/release"
 
@@ -44,14 +44,23 @@ O="$ROOT/build/release"
 
 rm -rf "$O" && mkdir -p "$O/classes" "$O/hidden" "$O/dex" "$O/gen" "$O/extract"
 
-echo "[1/8] aapt2 compile resources"
-"$BT/aapt2" compile --dir "$ROOT/app/res" -o "$O/res.zip"
+if [ -n "${MERGED_RES_APK:-}" ] && [ -f "$MERGED_RES_APK" ]; then
+  echo "[1-2/8] use merged resources base (official MMSpace res + AndmiOS res)"
+  cp -f "$MERGED_RES_APK" "$O/base.apk"
+  if [ -n "${MERGED_R_JAVA:-}" ] && [ -f "$MERGED_R_JAVA" ]; then
+    mkdir -p "$O/gen/dev/idroid/panel"
+    cp -f "$MERGED_R_JAVA" "$O/gen/dev/idroid/panel/R.java"
+  fi
+else
+  echo "[1/8] aapt2 compile resources"
+  "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$O/res.zip"
 
-echo "[2/8] aapt2 link (release, no debug)"
-"$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
-  --manifest "$ROOT/app/AndroidManifest.xml" --java "$O/gen" \
-  --rename-manifest-package "$APP_ID" \
-  --version-code "$CODE" --version-name "$VER" "$O/res.zip"
+  echo "[2/8] aapt2 link (release, no debug)"
+  "$BT/aapt2" link -o "$O/base.apk" -I "$JAR" \
+    --manifest "$ROOT/app/AndroidManifest.xml" --java "$O/gen" \
+    --rename-manifest-package "$APP_ID" \
+    --version-code "$CODE" --version-name "$VER" "$O/res.zip"
+fi
 
 echo "[3/8] javac (hidden-api stubs + runtime jars + all app sources)"
 if [ -d "$ROOT/app/hidden-api" ]; then
@@ -65,10 +74,19 @@ javac --release 8 -Xlint:-options -cp "$CP" -d "$O/classes" \
   $(find "$ROOT/app/src" "$O/gen" -name '*.java')
 
 echo "[4/8] d8 -> classes.dex"
-find "$O/classes" -name '*.class' > "$O/dex-args.txt"
-for rj in $RUNTIME_JARS; do printf '%s\n' "$rj" >> "$O/dex-args.txt"; done
-"$BT/d8" --lib "$JAR" --min-api 26 --output "$O/dex" "@$O/dex-args.txt"
-(cd "$O/dex" && zip -q -j ../base.apk classes.dex)
+if [ -n "${PORT_CLASSES_DEX:-}" ] && [ -f "$PORT_CLASSES_DEX" ]; then
+  # Prebuilt multidex with the MMSpace OpenHarmony engine merged in (IdroidApp extends
+  # com.mmspace.app.HostApplication). Use the assembled dex directly so JNI symbols and
+  # the rootfs bridge stay byte-exact.
+  cp -f "$PORT_CLASSES_DEX" "$O/dex/classes.dex"
+  cp -f "$PORT_CLASSES2_DEX" "$O/dex/classes2.dex"
+  (cd "$O/dex" && zip -q -j ../base.apk classes.dex classes2.dex)
+else
+  find "$O/classes" -name '*.class' > "$O/dex-args.txt"
+  for rj in $RUNTIME_JARS; do printf '%s\n' "$rj" >> "$O/dex-args.txt"; done
+  "$BT/d8" --lib "$JAR" --min-api 26 --output "$O/dex" "@$O/dex-args.txt"
+  (cd "$O/dex" && zip -q -j ../base.apk classes.dex)
+fi
 
 echo "[5/8] native so + assets from official base, merged with our boot animation"
 (cd "$O/extract" && unzip -q "$BASE" 'lib/*' 'assets/*')
@@ -90,6 +108,19 @@ if [ -x "$CC" ]; then
     "$O/extract/lib/arm64-v8a/libidroidpanel.so" 2>/dev/null | grep ' T Java_' | awk '{print $3}' | sort || true
 else
   echo "  WARN: no NDK clang; keeping base panel so"
+fi
+if [ -n "${PORT_DIST:-}" ] && [ -d "$PORT_DIST" ]; then
+  # Merge MMSpace's native engine (libmmspace_*.so) and small assets (guest_apps,
+  # rootfs.manifest.json, gpu notices). The 545MB rootfs.tar.xz is NOT bundled —
+  # HarmonyActivity downloads it on demand to /sdcard/AndmiOS/rootfs.tar.xz.
+  if [ -d "$PORT_DIST/lib" ]; then
+    mkdir -p "$O/extract/lib/arm64-v8a"
+    cp -Rf "$PORT_DIST/lib/." "$O/extract/lib/arm64-v8a/"
+  fi
+  if [ -d "$PORT_DIST/assets" ]; then
+    mkdir -p "$O/extract/assets"
+    cp -Rf "$PORT_DIST/assets/." "$O/extract/assets/"
+  fi
 fi
 (cd "$O/extract" && zip -q -r ../base.apk lib assets)
 # MediaPlayer needs an uncompressed, aligned asset to read via AssetFileDescriptor.

@@ -364,9 +364,20 @@ public final class HomeActivity extends Activity {
         updateBadge = badge;
         badge.setVisibility(UpdateChecker.hasUpdate(this) ? View.VISIBLE : View.GONE);
 
-        // One empty cell keeps the same 4-column rhythm so icons align with row 1.
-        View e1 = new View(this);
-        weightRow(row2, s1, s2, s3, e1);
+        // Harmony Space: built-in OpenHarmony 7.0 engine with a ~520MB on-demand image.
+        // Harmony blue (indigo-leaning) squircle, distinct from the App Store sky blue.
+        View s4 = appIcon(R.drawable.ic_harmony_logo, 0xFF5E9CFF, 0xFF2D5BE8,
+                R.string.home_harmony_entry, true, 0.28f, v -> {
+                    Intent hi = new Intent(this, HarmonyActivity.class);
+                    File rf = new File("/sdcard/AndmiOS/" + PublicApkFile.HARMONY_NAME);
+                    if (!rf.isFile() || rf.length() < 500 * 1024 * 1024L)
+                        rf = new File("/sdcard/Download/AndmiOS/" + PublicApkFile.HARMONY_NAME);
+                    if (rf.isFile() && rf.length() >= 500 * 1024 * 1024L)
+                        hi.putExtra("auto_boot", true);
+                    startActivity(hi);
+                    overridePendingTransition(0, 0);
+                });
+        weightRow(row2, s1, s2, s3, s4);
         root.addView(row2);
     }
 

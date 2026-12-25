@@ -11,29 +11,33 @@ import android.os.ParcelFileDescriptor;
 import java.io.FileNotFoundException;
 
 /**
- * Shares the downloaded update APK with the Android system installer through a content://
- * URI. On Android 7+ a file:// URI throws FileUriExposedException, and this app does not
- * ship androidx.core FileProvider, so a minimal SDK-only provider serves the public update
- * APK from /sdcard/AndmiOS or /sdcard/Download/AndmiOS.
+ * Shares downloaded APKs (AndmiOS update + Harmony firmware) with the Android system
+ * installer through a content:// URI. On Android 7+ a file:// URI throws
+ * FileUriExposedException, and this app does not ship androidx.core FileProvider, so a
+ * minimal SDK-only provider serves the public APKs from /sdcard/AndmiOS or
+ * /sdcard/Download/AndmiOS.
  */
 public final class ApkInstallProvider extends ContentProvider {
     public static final String AUTHORITY = "com.AndtmiOS.He.installer";
     public static final String NAME = "AndmiOS-update.apk";
+    public static final String HARMONY_NAME = "MMSpace_1.7.1_arm64.apk";
 
-    public static Uri uri() {
-        return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(NAME).build();
+    public static Uri uri() { return uri(NAME); }
+    public static Uri uri(String name) {
+        return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(name).build();
     }
 
     @Override public boolean onCreate() { return true; }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        if (!NAME.equals(name) || getContext() == null) throw new FileNotFoundException("not the update apk");
+        if ((!NAME.equals(name) && !HARMONY_NAME.equals(name)) || getContext() == null)
+            throw new FileNotFoundException("not a public apk");
         try {
-            PublicApkFile.Output apk = PublicApkFile.findPublished(getContext());
+            PublicApkFile.Output apk = PublicApkFile.findPublished(getContext(), name);
             return apk.file("r");
         } catch (Exception e) {
-            throw new FileNotFoundException("公共目录中未找到更新安装包: " + e.getMessage());
+            throw new FileNotFoundException("公共目录中未找到安装包: " + e.getMessage());
         }
     }
 

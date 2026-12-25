@@ -709,12 +709,13 @@ public final class UpdateActivity extends Activity {
         LinearLayout card = sheetCard();
         sheetTitle(card, "亮点功能");
         TextView body = new TextView(this);
-        body.setText("• 原生 iOS 手势 · 上滑回主屏、顶部下拉通知与控制中心\n\n"
+        body.setText("• 原生 iOS / 鸿蒙手势 · 上滑回主屏、顶部下拉通知与控制中心；iOS 长按右上角电池图标 1.5 秒返回首页，鸿蒙空间点 MMSpace 控制中心的「返回桌面」返回首页\n\n"
+                + "• 鸿蒙空间 · 内置官方引擎，1080P 默认、仅下载 rootfs，全屏手势与隐藏状态栏\n\n"
+                + "• 导航隔离模块 · 进 iOS / 鸿蒙自动隐藏宿主机状态栏与导航条，锁屏保留时钟\n\n"
                 + "• 应用商店 · 稳定下载源，后台静默安装 IPA\n\n"
                 + "• 独立音量调节 · 进 iOS 自动拉满，回首页恢复记忆值\n\n"
                 + "• 下载管理与文件管理 · 断点续传、批量安装\n\n"
                 + "• 电影推镜开机动画 · 眨眼特效与原声配音\n\n"
-                + "• 导航隔离模块 · 进 iOS 隐藏宿主导航条，锁屏保留时钟\n\n"
                 + "• 软件更新 · 启动自动检测，国内最快线路加速下载");
         body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         body.setTextColor(0xE6FFFFFF);
@@ -730,7 +731,7 @@ public final class UpdateActivity extends Activity {
 
     private void showNotes() {
         String body = (release == null || TextUtils.isEmpty(release.body))
-                ? "AndmiOS 跟随 tiann/iDroid 官方最新版本，叠加首页、App Store、文件管理、独立音量与导航隔离等定制。"
+                ? "AndmiOS 跟随 tiann/iDroid 官方最新版本，叠加 iOS 风格首页、内置鸿蒙空间、App Store、文件管理、独立音量与导航隔离等定制；进 iOS / 鸿蒙自动隐藏宿主机状态栏与导航条；iOS 长按右上角电池图标 1.5 秒返回首页，鸿蒙空间点 MMSpace 控制中心的「返回桌面」返回首页。"
                 : release.body;
         LinearLayout card = sheetCard();
         sheetTitle(card, "更新说明");
