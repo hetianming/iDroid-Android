@@ -4,8 +4,8 @@
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
 > - **官方基线**：`tiann/iDroid` `v0.12.0` 系列主线（版本串 `0.12.0-193-gb0020f93`，上游 commit `6071077`）
-> - **当前版本**：`v1740`（`versionCode=1740` / `versionName=0.12.0-193-gb0020f93-home-1740`）
-> - **当前交付**：[AndmiOS v1740 · 鸿蒙空间导航隔离正式集成版](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1740) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1740/AndmiOS-v1740-HarmonySpace.apk)
+> - **当前版本**：`v1743`（`versionCode=1743` / `versionName=0.12.0-193-gb0020f93-home-1743`）
+> - **当前交付**：[AndmiOS v1743 · 鸿蒙空间启动前环境准备 + Root 一键配置](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1743) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1743/AndmiOS-v1743-HarmonySpace.apk)
 > - **软件内更新检测地址**：`https://api.github.com/repos/hetianming/iDroid-Android/releases/latest`（每次发布均在本仓库，软件更新页可直接检测并升级）
 > - **更新日记**：[CHANGELOG-ANDMIOS.md](CHANGELOG-ANDMIOS.md)
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
@@ -80,7 +80,7 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 
 运行时引擎已内置在 AndmiOS 内，免 Root、免刷机，也不需要安装官方 MMSpace APK：
 
-1. 在首页点「鸿蒙空间」进入连接页。
+1. 在首页点「鸿蒙空间」进入连接页；若宿主机环境未就绪，会先弹出「启动鸿蒙前 · 环境准备」面板（已 Root 可一键自动完成，未 Root 按卡片逐项设置后点「重新检测并继续」）。
 2. **首次使用**：点「高速下载系统镜像」，仅下载约 520MB 的 `rootfs.tar.xz`（下载页显示动态进度、阶段、实时速度、剩余时间与安装位置）；也可点「从本地选择镜像」选取已下载好的 `rootfs.tar.xz`。
    - 镜像下载地址：`https://github.com/hetianming/iDroid-Android/releases/download/harmony-fw-1.7.1/rootfs.tar.xz`
 3. 下载完成后点启动，内置引擎自动解压出约 1.8GB 系统文件并直接进入 OpenHarmony 7.0 桌面。默认配置：**1080P（1080×1920 / 480dpi）· 竖屏 · 智能渲染 · 90 帧**。
@@ -144,9 +144,9 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 
 ## 安装说明
 
-- 从 [AndmiOS v1740 Release](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1740) 下载 `AndmiOS-v1740-HarmonySpace.apk` 安装。
+- 从 [AndmiOS v1743 Release](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1743) 下载 `AndmiOS-v1743-HarmonySpace.apk` 安装。
 - 包名与官方 iDroid 不同（`com.AndtmiOS.He`），可与官方版共存；从官方版切换过来时数据不互通。
-- Android 12+ 建议关闭「停止限制子进程」限制，以保证鸿蒙空间后台稳定运行。
+- Android 12+ 首次进入鸿蒙空间前会显示「环境准备」面板，引导开启开发者选项、关闭「停止限制子进程」、允许后台运行并授予通知等权限；已 Root 的设备可点「一键完成全部设置」自动配置，以后免手动。
 - 安装后在首页「手势指南」一键安装并启用 NoNavBar v6.1 模块，即可获得与 iOS 一致的隐藏效果。
 
 ---

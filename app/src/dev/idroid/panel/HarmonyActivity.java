@@ -4,10 +4,13 @@ package dev.idroid.panel;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -36,6 +39,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -114,6 +118,17 @@ public final class HarmonyActivity extends Activity {
     private volatile Thread worker;
     private String chosenRoute = "";
 
+    // ---- pre-boot environment check (official MMSpace requirements) ----
+    private static final int REQ_RUNTIME_PERMS = 4422;
+    private AlertDialog envDialog;
+    private ScrollView envScroll;
+    private LinearLayout envBody;
+    private Runnable envNextAction;
+    private boolean envShowAdb;
+    private Boolean rootAvailable; // null = not checked yet
+    private volatile boolean rootBusy;
+    private String rootLastLog = "";
+
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(AppLanguage.wrap(base));
     }
@@ -134,18 +149,28 @@ public final class HarmonyActivity extends Activity {
         }
         buildUi();
         if (installed(this)) {
-            // Harmony firmware is already installed: never show any download/install
-            // guidance — boot straight into the OpenHarmony system.
-            launchHarmony();
+            // Firmware is ready: check the required host settings first, then boot straight in.
+            ensureEnvironment(this::launchHarmony);
         } else {
-            refreshState();
+            ensureEnvironment(this::refreshState);
         }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (envDialog != null && envDialog.isShowing()) renderEnvironmentDialog();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (envDialog != null && envDialog.isShowing()) renderEnvironmentDialog();
     }
 
     @Override protected void onDestroy() {
         canceled = true;
         Thread t = worker;
         if (t != null) t.interrupt();
+        if (envDialog != null) { try { envDialog.dismiss(); } catch (Throwable ignored) {} }
         super.onDestroy();
     }
 
@@ -311,13 +336,13 @@ public final class HarmonyActivity extends Activity {
             statusTitle.setText("鸿蒙空间已就绪");
             statusSub.setText("OpenHarmony 7.0 引擎已内置于 AndmiOS，系统镜像已下载，默认配置：高清 1080p · 竖屏 · 智能渲染 · 90 帧。\n点下方按钮直接启动鸿蒙系统。详见右上角 ?。");
             actionBtn.setText("进入鸿蒙系统");
-            actionBtn.setOnClickListener(v -> launchHarmony());
+            actionBtn.setOnClickListener(v -> ensureEnvironment(this::launchHarmony));
             progressShell.setVisibility(View.GONE);
         } else {
             statusTitle.setText("下载鸿蒙系统镜像");
             statusSub.setText("在安卓上运行完整 OpenHarmony 7.0 系统，免 Root、免刷机。\n引擎已内置于 AndmiOS，只需下载约 520MB 系统镜像（rootfs.tar.xz），可高速下载或从本地选择。");
             actionBtn.setText("高速下载系统镜像");
-            actionBtn.setOnClickListener(v -> { if (!busy) startDownload(); });
+            actionBtn.setOnClickListener(v -> ensureEnvironment(() -> { if (!busy) startDownload(); }));
         }
         if (localBtn != null) localBtn.setVisibility(View.GONE);
     }
@@ -479,7 +504,7 @@ public final class HarmonyActivity extends Activity {
                             + (detail.length() > 420 ? detail.substring(0, 420) + "…" : detail));
                     actionBtn.setEnabled(true);
                     actionBtn.setText("重试进入鸿蒙");
-                    actionBtn.setOnClickListener(v -> launchHarmony());
+                    actionBtn.setOnClickListener(v -> ensureEnvironment(this::launchHarmony));
                 });
             }
         }, "andmios-harmony-boot");
@@ -700,7 +725,7 @@ public final class HarmonyActivity extends Activity {
         LinearLayout.LayoutParams lbp = new LinearLayout.LayoutParams(-1, -2);
         lbp.topMargin = dp(10);
         card.addView(localBtn, lbp);
-        localBtn.setOnClickListener(v -> pickLocalFirmware());
+        localBtn.setOnClickListener(v -> ensureEnvironment(this::pickLocalFirmware));
 
         setContentView(frame);
     }
@@ -773,18 +798,354 @@ public final class HarmonyActivity extends Activity {
         }
     }
 
+    // ---------- pre-boot host environment check (official MMSpace requirements) ----------
+
+    private static String[] hostPermissions() {
+        List<String> p = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) {
+            p.add(android.Manifest.permission.POST_NOTIFICATIONS);
+            p.add(android.Manifest.permission.NEARBY_WIFI_DEVICES);
+        }
+        p.add(android.Manifest.permission.CAMERA);
+        p.add(android.Manifest.permission.RECORD_AUDIO);
+        p.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
+        p.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
+        return p.toArray(new String[0]);
+    }
+
+    private int grantedHostPermissions() {
+        int n = 0;
+        for (String p : hostPermissions()) {
+            if (checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) n++;
+        }
+        return n;
+    }
+
+    private void requestHostPermissions() {
+        try {
+            List<String> need = new ArrayList<>();
+            for (String p : hostPermissions()) {
+                if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
+            }
+            if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_RUNTIME_PERMS);
+        } catch (Throwable ignored) {}
+    }
+
+    // ---- optional Root assistance: silently apply everything the official README requires ----
+    // Only used when the device is already rooted (Magisk/KernelSU). Without Root the manual
+    // environment cards stay exactly as before; the app itself never requires Root.
+    private static String runSu(String cmd, long timeoutMs) {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            final StringBuilder sb = new StringBuilder();
+            final InputStream is = p.getInputStream();
+            Thread reader = new Thread(() -> {
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(is))) {
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line).append('\n');
+                } catch (Throwable ignored) {}
+            }, "su-reader");
+            reader.setDaemon(true);
+            reader.start();
+            boolean done = p.waitFor(timeoutMs, TimeUnit.MILLISECONDS);
+            if (!done) p.destroy();
+            reader.join(1000);
+            return "exit=" + (done ? p.exitValue() : "timeout") + "\n" + sb;
+        } catch (Throwable e) {
+            return "ERR " + e;
+        } finally {
+            if (p != null) try { p.destroy(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean checkRoot() {
+        String out = runSu("id", 20000L);
+        return out.contains("uid=0");
+    }
+
+    private static String rootSetupScript(Context c) {
+        StringBuilder sb = new StringBuilder();
+        String pkg = c.getPackageName();
+        sb.append("settings put global development_settings_enabled 1\n");
+        sb.append("settings put global settings_enable_monitor_phantom_procs false\n");
+        sb.append("setprop persist.sys.fflag.override.settings_enable_monitor_phantom_procs false\n");
+        sb.append("device_config set_sync_disabled_for_tests persistent\n");
+        sb.append("device_config put activity_manager max_phantom_processes 2147483647\n");
+        sb.append("cmd deviceidle whitelist +").append(pkg).append('\n');
+        sb.append("dumpsys deviceidle whitelist +").append(pkg).append('\n');
+        for (String p : hostPermissions()) {
+            sb.append("pm grant ").append(pkg).append(' ').append(p).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private void detectRootAsync() {
+        if (rootAvailable != null) return;
+        new Thread(() -> {
+            boolean r = checkRoot();
+            rootAvailable = r;
+            runOnUiThread(() -> {
+                if (envDialog != null && envDialog.isShowing()) renderEnvironmentDialog();
+            });
+        }, "detect-root").start();
+    }
+
+    private void rootApplyAsync() {
+        if (rootBusy) return;
+        rootBusy = true;
+        renderEnvironmentDialog();
+        final String script = rootSetupScript(this);
+        new Thread(() -> {
+            String out = runSu(script, 45000L);
+            rootLastLog = out;
+            rootBusy = false;
+            runOnUiThread(() -> {
+                if (envDialog != null && envDialog.isShowing()) renderEnvironmentDialog();
+                if (environmentReady() && allHostPermissionsGranted()) {
+                    toast("宿主机设置与权限已全部自动完成");
+                } else {
+                    toast("已执行 Root 一键配置，请查看下方状态；未生效项可手动补设");
+                }
+            });
+        }, "root-apply").start();
+    }
+
+    private static Setup.Phantom phantomState(Context c) {
+        try { return Setup.phantom(c); } catch (Throwable ignored) { return Setup.Phantom.NONE; }
+    }
+
+    private boolean environmentReady() {
+        Setup.Phantom p = phantomState(this);
+        return p == Setup.Phantom.NONE || p == Setup.Phantom.OFF || p == Setup.Phantom.ADB;
+    }
+
+    private boolean allHostPermissionsGranted() {
+        return grantedHostPermissions() == hostPermissions().length;
+    }
+
+    private void ensureEnvironment(Runnable next) {
+        envNextAction = next;
+        // Never pop the system permission dialog in onCreate while the boot thread is
+        // starting DisplayActivity: on some ROMs that overlaps with navigation overlay
+        // switches and kills the freshly started guest display, bouncing back to Home.
+        // Only the user-triggered "授予权限" button pops it, well before boot begins.
+        if (environmentReady() && allHostPermissionsGranted()) {
+            next.run();
+            return;
+        }
+        showEnvironmentDialog();
+    }
+
+    private void proceedAfterEnvironment() {
+        Runnable r = envNextAction;
+        envNextAction = null;
+        if (r != null) r.run();
+    }
+
+    private void showEnvironmentDialog() {
+        if (envDialog != null && envDialog.isShowing()) { renderEnvironmentDialog(); return; }
+        envScroll = new ScrollView(this);
+        envScroll.setBackgroundColor(0xFF1C1C1E);
+        envBody = new LinearLayout(this);
+        envBody.setOrientation(LinearLayout.VERTICAL);
+        envBody.setPadding(dp(16), dp(6), dp(16), dp(6));
+        envScroll.addView(envBody, new ScrollView.LayoutParams(-1, -2));
+
+        envDialog = new AlertDialog.Builder(this)
+                .setTitle("启动鸿蒙前 · 环境准备")
+                .setView(envScroll)
+                .setPositiveButton("重新检测并继续", null)
+                .setNegativeButton("仍要继续", null)
+                .create();
+        envDialog.setCanceledOnTouchOutside(false);
+        envDialog.setOnShowListener(d -> {
+            envDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (environmentReady()) {
+                    envDialog.dismiss();
+                    proceedAfterEnvironment();
+                } else {
+                    toast("子进程限制尚未确认解除：请先完成下面的设置，或点「仍要继续」");
+                    renderEnvironmentDialog();
+                }
+            });
+            envDialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> {
+                envDialog.dismiss();
+                proceedAfterEnvironment();
+            });
+        });
+        renderEnvironmentDialog();
+        envDialog.show();
+        detectRootAsync();
+    }
+
+    private void renderEnvironmentDialog() {
+        if (envBody == null) return;
+        envBody.removeAllViews();
+
+        Setup.Phantom p = phantomState(this);
+        boolean devOn;
+        try { devOn = Setup.developerOptions(this); } catch (Throwable ignored) { devOn = false; }
+        boolean phantomOk = p == Setup.Phantom.OFF || p == Setup.Phantom.ADB;
+        boolean batteryOk;
+        try { batteryOk = Setup.batteryUnrestricted(this); } catch (Throwable ignored) { batteryOk = true; }
+        int totalPerms = hostPermissions().length;
+        int grantedPerms = grantedHostPermissions();
+
+        envSection(envBody, "启动鸿蒙前请先完成下列宿主机设置与权限（MMSpace 官方要求）。点各卡片里的按钮逐项设置，完成后点「重新检测并继续」进入。");
+
+        if (rootAvailable == null) {
+            envRow(envBody, "Root 一键辅助", "正在检测设备 Root 权限…", false, null, null);
+        } else if (rootAvailable) {
+            boolean allOk = environmentReady() && allHostPermissionsGranted()
+                    && batteryOk && devOn;
+            envRow(envBody, "★ Root 一键自动配置（已检测到 Root）",
+                    "自动开启开发者选项、解除子进程限制、允许后台运行并授予全部权限，一次设置以后免手动",
+                    allOk, rootBusy ? "配置中…" : (allOk ? "重新执行一键配置" : "一键完成全部设置"),
+                    rootBusy ? null : this::rootApplyAsync);
+        }
+
+        String status1 = p == Setup.Phantom.NONE ? "此 Android 版本无需此设置"
+                : phantomOk ? "已解除（停止限制子进程已生效）"
+                : "未解除：鸿蒙后台子进程可能被系统终止";
+        envRow(envBody, "1 · 开发者选项 + 停止限制子进程", status1, phantomOk,
+                phantomOk ? null : "打开开发者选项",
+                () -> openSystemSetting(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+
+        if (!phantomOk) {
+            PhantomGuide guide = PhantomGuide.of(true, devOn, Build.VERSION.SDK_INT);
+            if (guide.showStep1()) {
+                envSection(envBody, plain(getString(R.string.phantom_how_devoptions)));
+                envRow(envBody, "第 1 步 · 显示开发者选项", devOn ? "开发者选项已可见" : "尚未开启",
+                        devOn, "打开关于手机", () -> openSystemSetting(Settings.ACTION_DEVICE_INFO_SETTINGS));
+            }
+            envSection(envBody, guide.showStep2()
+                    ? plain(getString(R.string.phantom_how_settings))
+                    : plain(getString(R.string.phantom_how_adb)));
+            envRow(envBody, "没有这个开关，或已用电脑 ADB 解除？",
+                    "Android 12/13 部分机型需用电脑 ADB 解除子进程限制",
+                    false, envShowAdb ? "收起 ADB 命令" : "查看 ADB 命令", () -> {
+                        envShowAdb = !envShowAdb;
+                        renderEnvironmentDialog();
+                    });
+            if (envShowAdb || guide == PhantomGuide.COMPUTER) {
+                envCode(envBody, Setup.PHANTOM_ADB_COMMANDS);
+                envRow(envBody, "复制 ADB 命令", "在电脑上开启 USB 调试并执行",
+                        false, "复制命令", () -> {
+                            try {
+                                getSystemService(ClipboardManager.class)
+                                        .setPrimaryClip(ClipData.newPlainText("adb", Setup.PHANTOM_ADB_COMMANDS));
+                                toast("ADB 命令已复制");
+                            } catch (Throwable ignored) {}
+                        });
+                envRow(envBody, "确认已用 ADB 解除", plain(getString(R.string.phantom_adb_note)),
+                        false, "我已用 ADB 解除", () -> {
+                            Setup.phantomLiftedWithAdb(this);
+                            renderEnvironmentDialog();
+                        });
+            }
+        }
+
+        envRow(envBody, "2 · 允许后台运行（电池不受限制）",
+                batteryOk ? "已允许后台运行" : "开启中：系统可能在后台结束鸿蒙服务",
+                batteryOk, batteryOk ? null : "允许后台运行",
+                () -> openSystemSetting(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName())));
+
+        envRow(envBody, "3 · 应用权限（通知 / 附近设备 / 相机 / 麦克风 / 定位）",
+                "已授予 " + grantedPerms + " / " + totalPerms
+                        + "（相机、麦克风、定位在鸿蒙空间内按需使用；不授予也能启动）",
+                grantedPerms == totalPerms,
+                grantedPerms == totalPerms ? "管理权限" : "授予权限", this::requestHostPermissions);
+        envSection(envBody, plain(getString(R.string.vendor_hint)));
+    }
+
+    private static String plain(String html) {
+        return html == null ? "" : html.replace("<b>", "").replace("</b>", "");
+    }
+
+    private void envSection(LinearLayout parent, String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        t.setTextColor(0xC8FFFFFF);
+        t.setPadding(dp(4), dp(8), dp(4), dp(4));
+        parent.addView(t);
+    }
+
+    private void envCode(LinearLayout parent, String code) {
+        TextView t = new TextView(this);
+        t.setText(code);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        t.setTextColor(0xFF9ED8FF);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextIsSelectable(true);
+        t.setBackground(rounded(0x332C2C2E, dp(10)));
+        t.setPadding(dp(10), dp(10), dp(10), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(4);
+        parent.addView(t, lp);
+    }
+
+    private void envRow(LinearLayout parent, String title, String status, boolean ok,
+                        String btnText, Runnable action) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(0xE629292B, dp(14)));
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        parent.addView(card, lp);
+
+        TextView h = new TextView(this);
+        h.setText((ok ? "✓ " : "• ") + title);
+        h.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        h.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        h.setTextColor(ok ? 0xFF30D158 : Color.WHITE);
+        card.addView(h);
+
+        TextView s = new TextView(this);
+        s.setText(status);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        s.setTextColor(0xC8FFFFFF);
+        s.setPadding(0, dp(4), 0, 0);
+        card.addView(s);
+
+        if (btnText != null && action != null) {
+            TextView b = pillButton(btnText, false);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            b.setPadding(dp(10), dp(9), dp(10), dp(9));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+            bp.topMargin = dp(10);
+            b.setOnClickListener(v -> action.run());
+            card.addView(b, bp);
+        }
+    }
+
+    private void openSystemSetting(String action) { openSystemSetting(action, null); }
+
+    private void openSystemSetting(String action, Uri data) {
+        try {
+            Intent i = new Intent(action);
+            if (data != null) i.setData(data);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable e) {
+            toast("无法打开系统设置，请手动在手机设置中操作");
+        }
+    }
+
     private void showFirstTimeHelp() {
         new AlertDialog.Builder(this)
                 .setTitle("首次启动鸿蒙须知")
                 .setMessage("1. OpenHarmony 7.0 运行引擎（native .so 与核心 dex）已内置于 AndmiOS，免 Root、免刷机。只需下载约 520MB 的 rootfs.tar.xz 系统镜像，首次启动时由内置引擎解压出约 1.8GB 系统。可点「高速下载系统镜像」，也可点「从本地选择镜像」选已下载的 rootfs.tar.xz。\n\n"
-                        + "2. Android 12 及以上：先开启「开发者选项」，并打开「停止限制子进程」，否则鸿蒙后台服务可能受限。\n\n"
+                        + "2. Android 12 及以上：先开启「开发者选项」，并打开「停止限制子进程」，同时允许 AndmiOS 后台运行并授予通知等权限。点下方「环境准备」可一键检测与设置。\n\n"
                         + "3. 默认虚拟机配置已按你的选择预设：高清 1080p · 竖屏 · 智能渲染 · 90 帧，麦克风/相机/定位关闭，剪切板与传感器开启；启动即直达鸿蒙桌面，无独立管理界面与任务卡片。\n\n"
                         + "4. 首次启动需解压约 1.8GB 系统镜像，请预留至少 10GB 空闲存储并耐心等待。\n\n"
                         + "这是开源鸿蒙 OpenHarmony 7.0，不是华为商用 HarmonyOS，无华为账号 / HMS / 应用市场。")
-                .setPositiveButton("去开发者选项", (d, w) -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
-                    } catch (Throwable ignored) { toast("请自行在设置中开启开发者选项"); }
+                .setPositiveButton("环境准备 / 去开发者选项", (d, w) -> {
+                    if (!environmentReady()) showEnvironmentDialog();
+                    else openSystemSetting(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
                 })
                 .setNegativeButton("知道了", null)
                 .show();
