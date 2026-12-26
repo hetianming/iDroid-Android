@@ -102,9 +102,33 @@ public final class HarmonyActivity extends Activity {
     private static final long STALL_WINDOW_MS = 6000L;
     private static final long STALL_MIN_BPS = 8 * 1024L;
 
-    private static final int BLUE = 0xFF2997FF;
-    private static final int LABEL = 0xFFFFFFFF;
-    private static final int SECONDARY = 0xFF98989E;
+    // Semantic palette resolved from the user's light/dark preference (ThemePrefs),
+    // so these screens follow the same appearance as the home screen.
+    private boolean night;
+    private int BLUE, LABEL, SECONDARY, CARD, CARD_STROKE, CIRCLE_BG, BAR_BG;
+    private int PILL_PRIMARY, PILL_PRIMARY_PRESSED, PILL_SECONDARY, PILL_SECONDARY_PRESSED;
+    private int PILL_SECONDARY_TEXT, DOC_BG, DOC_TEXT, SECTION_TEXT, ROW_BG, OK_COLOR;
+
+    private void palette() {
+        night = ThemePrefs.isDark(this);
+        BLUE = night ? 0xFF2997FF : 0xFF007AFF;
+        LABEL = night ? 0xFFFFFFFF : 0xFF1C1C1E;
+        SECONDARY = night ? 0xC8FFFFFF : 0xFF6E6E73;
+        CARD = night ? 0xD92C2C2E : 0xF8FFFFFF;
+        CARD_STROKE = night ? 0x38FFFFFF : 0x1A000000;
+        CIRCLE_BG = night ? 0x2BFFFFFF : 0x14000000;
+        BAR_BG = night ? 0x33FFFFFF : 0x14000000;
+        PILL_PRIMARY = night ? 0xFF2997FF : 0xFF007AFF;
+        PILL_PRIMARY_PRESSED = night ? 0xFFD1D1D6 : 0xFF0062D8;
+        PILL_SECONDARY = night ? 0x3DFFFFFF : 0xFFE8E8ED;
+        PILL_SECONDARY_PRESSED = night ? 0x66FFFFFF : 0xFFD5D5DC;
+        PILL_SECONDARY_TEXT = night ? 0xFFFFFFFF : 0xFF1C1C1E;
+        DOC_BG = night ? 0x332C2C2E : 0xFFE9E9EE;
+        DOC_TEXT = night ? 0xFF9ED8FF : 0xFF0062CC;
+        SECTION_TEXT = night ? 0xC8FFFFFF : 0xFF3A3A3C;
+        ROW_BG = night ? 0xE629292B : 0xFFFFFFFF;
+        OK_COLOR = night ? 0xFF30D158 : 0xFF248A3D;
+    }
 
     private static final int REQ_PICK_LOCAL = 4321;
 
@@ -136,9 +160,11 @@ public final class HarmonyActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         installCrashDump();
-        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0D0B24));
+        palette();
+        getWindow().setBackgroundDrawable(new ColorDrawable(night ? 0xFF0D0B24 : 0xFFF2F2F7));
         if (Build.VERSION.SDK_INT >= 23) {
             int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
+            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             getWindow().getDecorView().setSystemUiVisibility(flags);
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -553,7 +579,7 @@ public final class HarmonyActivity extends Activity {
 
     private void buildUi() {
         FrameLayout frame = new FrameLayout(this);
-        frame.addView(new Backdrop(this), new FrameLayout.LayoutParams(-1, -1));
+        frame.addView(new Backdrop(this, night), new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -583,7 +609,7 @@ public final class HarmonyActivity extends Activity {
         title.setText("鸿蒙空间");
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        title.setTextColor(Color.WHITE);
+        title.setTextColor(LABEL);
         title.setPadding(dp(14), 0, 0, 0);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView help = circleButton("?");
@@ -611,14 +637,14 @@ public final class HarmonyActivity extends Activity {
         big.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 34);
         big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         big.setTextColor(BLUE);
-        big.setShadowLayer(dp(14), 0, 0, 0x442997FF);
+        if (night) big.setShadowLayer(dp(14), 0, 0, 0x442997FF);
         big.setPadding(0, dp(10), 0, 0);
         hero.addView(big);
 
         TextView sub = new TextView(this);
         sub.setText("鸿蒙空间 7.0 · 在安卓上运行完整开源鸿蒙");
         sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        sub.setTextColor(0xCCFFFFFF);
+        sub.setTextColor(night ? 0xCCFFFFFF : 0xFF6E6E73);
         sub.setPadding(0, dp(6), 0, 0);
         hero.addView(sub);
         root.addView(hero);
@@ -628,9 +654,9 @@ public final class HarmonyActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable surface = new GradientDrawable();
         surface.setShape(GradientDrawable.RECTANGLE);
-        surface.setColor(0xD92C2C2E);
+        surface.setColor(CARD);
         surface.setCornerRadius(dp(24));
-        surface.setStroke(dp(1), 0x38FFFFFF);
+        surface.setStroke(dp(1), CARD_STROKE);
         card.setBackground(surface);
         card.setPadding(dp(22), dp(22), dp(22), dp(22));
         root.addView(card);
@@ -638,12 +664,12 @@ public final class HarmonyActivity extends Activity {
         statusTitle = new TextView(this);
         statusTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         statusTitle.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        statusTitle.setTextColor(Color.WHITE);
+        statusTitle.setTextColor(LABEL);
         card.addView(statusTitle);
 
         statusSub = new TextView(this);
         statusSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        statusSub.setTextColor(0xC8FFFFFF);
+        statusSub.setTextColor(SECONDARY);
         statusSub.setPadding(0, dp(6), 0, 0);
         card.addView(statusSub);
 
@@ -660,21 +686,21 @@ public final class HarmonyActivity extends Activity {
         percentText.setText("0%");
         percentText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26);
         percentText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        percentText.setTextColor(Color.WHITE);
+        percentText.setTextColor(LABEL);
         pctRow.addView(percentText);
         View sp = new View(this);
         pctRow.addView(sp, new LinearLayout.LayoutParams(0, 1, 1f));
         routeText = new TextView(this);
         routeText.setText("测速选线中");
         routeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        routeText.setTextColor(0xB0FFFFFF);
+        routeText.setTextColor(SECONDARY);
         pctRow.addView(routeText);
         progressShell.addView(pctRow);
 
         progressFill = new View(this);
         progressFill.setBackground(gradientPill(0xFF5AC8FA, 0xFF0A84FF));
         barBox = new FrameLayout(this);
-        barBox.setBackground(rounded(0x33FFFFFF, dp(6)));
+        barBox.setBackground(rounded(BAR_BG, dp(6)));
         barBox.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(8)));
         barBox.addView(progressFill, new FrameLayout.LayoutParams(0, -1));
         progressShell.addView(barBox, new LinearLayout.LayoutParams(-1, dp(8)));
@@ -682,21 +708,21 @@ public final class HarmonyActivity extends Activity {
         detailText = new TextView(this);
         detailText.setText("准备下载…");
         detailText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        detailText.setTextColor(0xB8FFFFFF);
+        detailText.setTextColor(SECONDARY);
         detailText.setPadding(0, dp(8), 0, 0);
         progressShell.addView(detailText);
 
         pathText = new TextView(this);
         pathText.setText("鸿蒙固件保存位置：/sdcard/AndmiOS/（系统限制时使用 Download/AndmiOS）");
         pathText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        pathText.setTextColor(0xA8FFFFFF);
+        pathText.setTextColor(SECONDARY);
         pathText.setTextIsSelectable(true);
         progressShell.addView(pathText);
 
         speedText = new TextView(this);
         speedText.setText("");
         speedText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-        speedText.setTextColor(0x90FFFFFF);
+        speedText.setTextColor(SECONDARY);
         speedText.setPadding(0, dp(3), 0, 0);
         progressShell.addView(speedText);
 
@@ -738,9 +764,9 @@ public final class HarmonyActivity extends Activity {
     private TextView circleButton(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextColor(Color.WHITE);
+        t.setTextColor(LABEL);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(rounded(0x2BFFFFFF, dp(20)));
+        t.setBackground(rounded(CIRCLE_BG, dp(20)));
         t.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
         return t;
     }
@@ -753,10 +779,11 @@ public final class HarmonyActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(12), dp(12), dp(12), dp(12));
         StateListDrawable bg = new StateListDrawable();
-        bg.addState(new int[]{android.R.attr.state_pressed}, rounded(primary ? 0xFFD1D1D6 : 0x66FFFFFF, dp(22)));
-        bg.addState(new int[]{}, rounded(primary ? 0xFF2997FF : 0x3DFFFFFF, dp(22)));
+        bg.addState(new int[]{android.R.attr.state_pressed},
+                rounded(primary ? PILL_PRIMARY_PRESSED : PILL_SECONDARY_PRESSED, dp(22)));
+        bg.addState(new int[]{}, rounded(primary ? PILL_PRIMARY : PILL_SECONDARY, dp(22)));
         t.setBackground(bg);
-        t.setTextColor(primary ? Color.WHITE : Color.WHITE);
+        t.setTextColor(primary ? 0xFFFFFFFF : PILL_SECONDARY_TEXT);
         return t;
     }
 
@@ -777,23 +804,40 @@ public final class HarmonyActivity extends Activity {
 
     private static final class Backdrop extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Backdrop(Context c) { super(c); }
+        private final boolean night;
+        Backdrop(Context c, boolean night) { super(c); this.night = night; }
         @Override protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            c.drawColor(0xFF0D0B24);
-            try {
-                p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
-                        new int[]{0xFF0D0B24, 0xFF1A1240, 0xFF2B1446, 0xFF120C2A},
-                        new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
-                c.drawRect(0, 0, w, h, p);
-            } catch (Throwable ignored) { }
-            try {
-                p.setShader(new RadialGradient(w * 0.5f, h * 0.26f, w * 0.62f,
-                        new int[]{0x663A9BFF, 0x222997FF, 0x00000000},
-                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-                c.drawRect(0, 0, w, h, p);
-            } catch (Throwable ignored) { }
+            if (night) {
+                c.drawColor(0xFF0D0B24);
+                try {
+                    p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
+                            new int[]{0xFF0D0B24, 0xFF1A1240, 0xFF2B1446, 0xFF120C2A},
+                            new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+                    c.drawRect(0, 0, w, h, p);
+                } catch (Throwable ignored) { }
+                try {
+                    p.setShader(new RadialGradient(w * 0.5f, h * 0.26f, w * 0.62f,
+                            new int[]{0x663A9BFF, 0x222997FF, 0x00000000},
+                            new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                    c.drawRect(0, 0, w, h, p);
+                } catch (Throwable ignored) { }
+            } else {
+                c.drawColor(0xFFF2F2F7);
+                try {
+                    p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
+                            new int[]{0xFFF2F2F7, 0xFFE8EEFB, 0xFFF0EAFA, 0xFFF5F5FA},
+                            new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+                    c.drawRect(0, 0, w, h, p);
+                } catch (Throwable ignored) { }
+                try {
+                    p.setShader(new RadialGradient(w * 0.5f, h * 0.26f, w * 0.62f,
+                            new int[]{0x222997FF, 0x0C2997FF, 0x00000000},
+                            new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                    c.drawRect(0, 0, w, h, p);
+                } catch (Throwable ignored) { }
+            }
             try { p.setShader(null); } catch (Throwable ignored) { }
         }
     }
@@ -946,7 +990,7 @@ public final class HarmonyActivity extends Activity {
     private void showEnvironmentDialog() {
         if (envDialog != null && envDialog.isShowing()) { renderEnvironmentDialog(); return; }
         envScroll = new ScrollView(this);
-        envScroll.setBackgroundColor(0xFF1C1C1E);
+        envScroll.setBackgroundColor(night ? 0xFF1C1C1E : 0xFFFFFFFF);
         envBody = new LinearLayout(this);
         envBody.setOrientation(LinearLayout.VERTICAL);
         envBody.setPadding(dp(16), dp(6), dp(16), dp(6));
@@ -1068,7 +1112,7 @@ public final class HarmonyActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        t.setTextColor(0xC8FFFFFF);
+        t.setTextColor(SECTION_TEXT);
         t.setPadding(dp(4), dp(8), dp(4), dp(4));
         parent.addView(t);
     }
@@ -1077,10 +1121,10 @@ public final class HarmonyActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(code);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        t.setTextColor(0xFF9ED8FF);
+        t.setTextColor(DOC_TEXT);
         t.setTypeface(Typeface.MONOSPACE);
         t.setTextIsSelectable(true);
-        t.setBackground(rounded(0x332C2C2E, dp(10)));
+        t.setBackground(rounded(DOC_BG, dp(10)));
         t.setPadding(dp(10), dp(10), dp(10), dp(10));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(4);
@@ -1091,7 +1135,7 @@ public final class HarmonyActivity extends Activity {
                         String btnText, Runnable action) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(0xE629292B, dp(14)));
+        card.setBackground(rounded(ROW_BG, dp(14)));
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = dp(8);
@@ -1101,13 +1145,13 @@ public final class HarmonyActivity extends Activity {
         h.setText((ok ? "✓ " : "• ") + title);
         h.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
         h.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        h.setTextColor(ok ? 0xFF30D158 : Color.WHITE);
+        h.setTextColor(ok ? OK_COLOR : LABEL);
         card.addView(h);
 
         TextView s = new TextView(this);
         s.setText(status);
         s.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-        s.setTextColor(0xC8FFFFFF);
+        s.setTextColor(SECTION_TEXT);
         s.setPadding(0, dp(4), 0, 0);
         card.addView(s);
 

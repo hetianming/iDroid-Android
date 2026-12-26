@@ -4,8 +4,8 @@
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
 > - **官方基线**：`tiann/iDroid` `v0.12.0` 系列主线（版本串 `0.12.0-193-gb0020f93`，上游 commit `6071077`）
-> - **当前版本**：`v1743`（`versionCode=1743` / `versionName=0.12.0-193-gb0020f93-home-1743`）
-> - **当前交付**：[AndmiOS v1743 · 鸿蒙空间启动前环境准备 + Root 一键配置](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1743) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1743/AndmiOS-v1743-HarmonySpace.apk)
+> - **当前版本**：`v1746`（`versionCode=1746` / `versionName=0.12.0-193-gb0020f93-home-1746`）
+> - **当前交付**：[AndmiOS v1746 · 锁屏时钟恢复 + 无 Root 安装器与浅色模式修复](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1746) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1746/AndmiOS-v1746-HarmonySpace.apk)
 > - **软件内更新检测地址**：`https://api.github.com/repos/hetianming/iDroid-Android/releases/latest`（每次发布均在本仓库，软件更新页可直接检测并升级）
 > - **更新日记**：[CHANGELOG-ANDMIOS.md](CHANGELOG-ANDMIOS.md)
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
@@ -144,10 +144,10 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 
 ## 安装说明
 
-- 从 [AndmiOS v1743 Release](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1743) 下载 `AndmiOS-v1743-HarmonySpace.apk` 安装。
+- 从 [AndmiOS v1746 Release](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1746) 下载 `AndmiOS-v1746-HarmonySpace.apk` 安装。
 - 包名与官方 iDroid 不同（`com.AndtmiOS.He`），可与官方版共存；从官方版切换过来时数据不互通。
 - Android 12+ 首次进入鸿蒙空间前会显示「环境准备」面板，引导开启开发者选项、关闭「停止限制子进程」、允许后台运行并授予通知等权限；已 Root 的设备可点「一键完成全部设置」自动配置，以后免手动。
-- 安装后在首页「手势指南」一键安装并启用 NoNavBar v6.1 模块，即可获得与 iOS 一致的隐藏效果。
+- 安装后在首页「手势指南」一键安装并启用 NoNavBar v6.2 模块，即可获得与 iOS 一致的隐藏效果（锁屏大时钟保持正常）。
 
 ---
 
