@@ -13,6 +13,18 @@ AndmiOS 在 **tiann/iDroid** 官方源码基础上叠加 iOS 风格首页、内�
 
 ---
 
+## v1747 · 状态栏隐藏与锁屏时钟兼顾（NoNavBar v6.5）（2026-12-29）
+
+将内置导航隔离模块 `NoNavBar` 升级至经真机验证的 v6.5，修复 v6.2～v6.4 反复出现的「状态栏不隐藏 / 锁屏时钟消失」问题。
+
+### 修复
+- **修正 `isClockTree()` 全部条件跳转写反（v6.5）**：v6.2～v6.4 的 `if-nez` / `if-eqz` 方向错误，使锁屏时钟保护分支几乎恒不命中，进而导致 `subtreeHasClock()` 祖先守护也失效。改为「命中即返回」的无歧义写法：先排除 `statusbar` / `navigation` / `shade`，再精确匹配 `keyguardclock` / `keyguardstatusview` / `keyguardsliceview` / `lockscreenclock`。
+- **保留 v6.4 的祖先链守护**：含时钟后代的祖先不压 alpha（保住整条祖先链可见性），纯状态栏分支照常压 0 隐藏，时钟节点整棵跳过。隐藏状态栏与保留锁屏大时钟同时成立。
+
+> 本版仅替换 `assets/nonavbar_hook.apk` 并升至 `versionCode=1747`，其余代码与已验证的 v1746 逐字节一致。
+
+---
+
 ## v1746 · 锁屏时钟恢复 + 无 Root 安装器与浅色模式修复（2026-12-26）
 
 本版以 v1743 正式版为基础，合入 v1744～v1746 的真机修复，并将内置导航隔离模块升级到经真机验证的 v6.2；作为当前正式更新版发布。
