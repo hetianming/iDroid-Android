@@ -1,11 +1,11 @@
 # AndmiOS
 
-> 基于官方完整源码的第三方定制构建：在安卓手机上原生运行 **iOS**，并在首页内置完整 **OpenHarmony 7.0「鸿蒙空间」**，配 iOS 风格首页、内置导航隔离与软件更新等增强。
+> 基于官方完整源码的第三方定制构建：在安卓手机上原生运行 **iOS**，并在首页内置完整 **华为原版 HarmonyOS 7「鸿蒙空间」（Droidmony）**，配 iOS 风格首页、内置导航隔离与软件更新等增强。
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
 > - **官方基线**：`tiann/iDroid` `v0.12.0` 系列主线（版本串 `0.12.0-193-gb0020f93`，上游 commit `6071077`）
-> - **当前版本**：`v1747`（`versionCode=1747` / `versionName=0.12.0-193-gb0020f93-home-1747`）
-> - **当前交付**：[AndmiOS v1747 · 状态栏隐藏与锁屏时钟兼顾](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1747) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1747/AndmiOS-v1747-HarmonySpace.apk)
+> - **当前版本**：`v1748`（`versionCode=1748` / `versionName=0.12.0-193-gb0020f93-home-1748`）
+> - **当前交付**：[AndmiOS v1748 · 内置 Droidmony 鸿蒙空间 + Hook 适配](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1748) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1748/AndmiOS-v1748-Droidmony.apk)
 > - **软件内更新检测地址**：`https://api.github.com/repos/hetianming/iDroid-Android/releases/latest`（每次发布均在本仓库，软件更新页可直接检测并升级）
 > - **更新日记**：[CHANGELOG-ANDMIOS.md](CHANGELOG-ANDMIOS.md)
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
@@ -37,10 +37,10 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 | 部分 | 官方主仓库 | 说明 |
 |---|---|---|
 | **iOS 引擎** | [tiann/iDroid](https://github.com/tiann/iDroid) | 在 arm64 安卓上原生运行未修改的 iOS：不使用 CPU 模拟、不使用虚拟机管理程序，由 `ikernel` 替代 XNU 内核，固件从 Apple 服务器按需下载。AndmiOS 完整沿用其官方 iOS 引擎与启动链，仅叠加外围体验定制。 |
-| **鸿蒙空间引擎** | [corespaceteam/MMSpace](https://github.com/corespaceteam/MMSpace) | 基于 **OpenHarmony 7.0**，以普通 App 方式在安卓上运行完整开源鸿蒙系统，免 Root、免刷机。AndmiOS 内置其 1.7.1 运行引擎（`classes2.dex`、12 个 `.so`、`guest_apps`、`rootfs.manifest.json` 与完整资源表），不引导安装官方独立 APK。 |
-| **开源鸿蒙系统** | [OpenHarmony（Gitee）](https://gitee.com/openharmony) · [OpenHarmony（GitHub）](https://github.com/openharmony) | 鸿蒙空间所运行的开源鸿蒙系统本体，由开放原子开源基金会开源社区维护。 |
+| **鸿蒙空间引擎** | [NarYuki/Droidmony](https://github.com/NarYuki/Droidmony) | 以普通 App 方式在 arm64 安卓上原生运行 **HUAWEI 原版 HarmonyOS 7**，免 Root、免虚拟机。AndmiOS 内置其 `v0.2.0` 完整 APK（`assets/droidmony.apk`），首次进入鸿蒙空间时安装到手机；引擎本身以 AGPL-3.0 开源。 |
+| **HarmonyOS 固件** | HUAWEI 官方服务器（由 Droidmony 按需下载） | 手机版 Pura 70 Pro+ 约 7GB、桌面版 MateBook Pro 约 12GB，也可使用已有的官方更新包；AndmiOS 不再内置或分发任何华为固件。 |
 
-> 鸿蒙空间运行的是开源鸿蒙 **OpenHarmony 7.0**，不是华为商用 HarmonyOS，无华为账号 / HMS / 应用市场。
+> 鸿蒙空间运行的是**华为原版 HarmonyOS 7**（Pura 70 Pro+ / MateBook Pro），不是开源 OpenHarmony；Droidmony 仍在开发中，目前主要支持 Snapdragon 机型，部分 Mali / Immortalis GPU 为试验支持，AppGallery 下载、通话短信暂不支持。
 
 ---
 
@@ -50,8 +50,8 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 |---|---|
 | 首页 | iOS 风格启动页，保留原版 `ic_apple_logo`；仅保留鸿蒙 LOGO +「鸿蒙空间」四字名入口 |
 | iOS | 沿用官方 iDroid 引擎，完整原生 iOS 手势与体验 |
-| 鸿蒙空间 | 内置 OpenHarmony 7.0 / MMSpace 1.7.1 引擎，仅下载约 520MB `rootfs.tar.xz`，默认 1080P |
-| 导航隔离 | 内置 Xposed/LSPosed 模块 `NoNavBar` v6.1，进 iOS / 鸿蒙隐藏宿主机状态栏与导航条，回首页恢复 |
+| 鸿蒙空间 | 内置 Droidmony v0.2.0 引擎，进入华为原版 HarmonyOS 7（免 Root、免虚拟机），固件由 Droidmony 按需下载或本地更新包导入 |
+| 导航隔离 | 内置 Xposed/LSPosed 模块 `NoNavBar` v6.6，进 iOS / HarmonyOS 画面隐藏宿主机状态栏与导航条，回首页恢复，锁屏时钟正常 |
 | 软件更新 | 检测本仓库最新 Release，国内多线路测速 + 16 线程满速下载 + root 静默安装 |
 | App Store | 精选 / 应用 / 搜索 / 软件源，支持 AltStore / SideStore JSON 源 |
 | 文件管理 | 内置单栏文件管理，浏览、复制、移动、重命名、删除，长按菜单与批量安装 IPA |
@@ -78,20 +78,19 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 
 ### 3. 进入鸿蒙空间
 
-运行时引擎已内置在 AndmiOS 内，免 Root、免刷机，也不需要安装官方 MMSpace APK：
+Droidmony v0.2.0 运行引擎已内置在 AndmiOS 中，免 Root、免虚拟机：
 
-1. 在首页点「鸿蒙空间」进入连接页；若宿主机环境未就绪，会先弹出「启动鸿蒙前 · 环境准备」面板（已 Root 可一键自动完成，未 Root 按卡片逐项设置后点「重新检测并继续」）。
-2. **首次使用**：点「高速下载系统镜像」，仅下载约 520MB 的 `rootfs.tar.xz`（下载页显示动态进度、阶段、实时速度、剩余时间与安装位置）；也可点「从本地选择镜像」选取已下载好的 `rootfs.tar.xz`。
-   - 镜像下载地址：`https://github.com/hetianming/iDroid-Android/releases/download/harmony-fw-1.7.1/rootfs.tar.xz`
-3. 下载完成后点启动，内置引擎自动解压出约 1.8GB 系统文件并直接进入 OpenHarmony 7.0 桌面。默认配置：**1080P（1080×1920 / 480dpi）· 竖屏 · 智能渲染 · 90 帧**。
-4. 启动失败会自动停止并重试一次；常驻通知栏为 AndmiOS 品牌，点击可回到 AndmiOS 首页。
+1. 在首页点「鸿蒙空间」进入连接页；若宿主机环境未就绪，会先弹出「启动鸿蒙前 · 环境准备」面板（已 Root 可一键自动完成开发者选项、子进程限制、后台白名单与权限；未 Root 按卡片逐项设置后点「重新检测并继续」）。
+2. 点「进入鸿蒙空间」：首次会把内置的 `assets/droidmony.apk` 安装到手机（Root 静默安装，无 Root 调起系统安装器），随后自动拉起 Droidmony。
+3. **首次配置容器**：在 Droidmony 中按引导从 HUAWEI 服务器下载约 7GB 原版 HarmonyOS 7 固件（桌面版 12GB，需至少 13GB / 22GB 可用空间），也可选择已有的官方更新包；创建容器并启动即可进入 HarmonyOS 桌面。已配置过容器且开启自动启动时，再次点「进入鸿蒙空间」会直接恢复上次容器。
+4. 进入 HarmonyOS 画面（`moe.n4tsu.ash/.Main`）后，导航隔离模块自动隐藏宿主机状态栏与导航条；返回 Droidmony 设置页或切回 AndmiOS 首页即自动恢复。
 
 ### 4. 返回首页与隐藏宿主机导航栏
 
 - **iOS**：长按右上角电池图标 1.5 秒返回首页。
-- **鸿蒙空间**：点桌面 **MMSpace 控制中心的「返回桌面」** 即可返回 AndmiOS 首页。
-- 进入 iOS 或鸿蒙空间前台时自动隐藏宿主机状态栏与导航条；**从顶部下滑可唤出被隐藏的宿主机状态栏**；返回首页后自动恢复，锁屏时保留时钟与通知。
-- 需先在首页「手势指南」中安装内置 `NoNavBar` v6.1 模块（`versionCode=61`），并在 LSPosed 中启用、勾选作用域「系统界面」+「AndmiOS」后重启 SystemUI（或重启手机）生效。该模块基于用户确认正常的 v3.0 隐藏/恢复机制，仅把白名单扩展到 `.MainActivity`、`.HarmonyActivity`、`.DisplayActivity`，首页 `HomeActivity` 不受影响，不会锁首页。
+- **鸿蒙空间**：在 HarmonyOS 画面用**三指菜单**返回 Droidmony，再切回 AndmiOS 首页；或直接从多任务切回首页。
+- 进入 iOS 前台或 HarmonyOS 画面（`moe.n4tsu.ash/.Main` / `.Menu`）时自动隐藏宿主机状态栏与导航条；**从顶部下滑可唤出被隐藏的宿主机状态栏**；返回首页后自动恢复，锁屏大时钟正常显示。
+- 需先在首页「手势指南」中安装内置 `NoNavBar` v6.6 模块（`versionCode=66`），并在 LSPosed 中启用、勾选作用域「系统界面」+「AndmiOS」后重启 SystemUI（或重启手机）生效。该模块沿用已验证的隐藏/恢复与锁屏时钟保护机制，仅把前台白名单扩展到 `.MainActivity`、`.HarmonyActivity`、`.DisplayActivity` 与 `moe.n4tsu.ash` 的 `.Main` / `.Menu`；首页 `HomeActivity` 与 Droidmony 设置页 `Home` 不受影响，不会锁首页。
 
 ### 5. 软件更新
 
@@ -117,7 +116,7 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 
 ```
 .
-├── app/                  # 完整官方源码 + 已应用的全部定制（含内置鸿蒙引擎与 NoNavBar v6.1，可直接构建）
+├── app/                  # 完整官方源码 + 已应用的全部定制（含内置 Droidmony 引擎与 NoNavBar v6.6）
 ├── CHANGELOG-ANDMIOS.md  # AndmiOS 更新日记
 ├── build-release.sh      # release 打包与签名脚本
 ├── gpu/ kernel/ guest/   # 官方 GPU、内核、客体相关源码（原样保留）
@@ -144,13 +143,13 @@ AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作
 
 ## 安装说明
 
-- 从 [AndmiOS v1747 Release](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1747) 下载 `AndmiOS-v1747-HarmonySpace.apk` 安装。
+- 从 [AndmiOS v1748 Release](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1748) 下载 `AndmiOS-v1748-Droidmony.apk` 安装。
 - 包名与官方 iDroid 不同（`com.AndtmiOS.He`），可与官方版共存；从官方版切换过来时数据不互通。
-- Android 12+ 首次进入鸿蒙空间前会显示「环境准备」面板，引导开启开发者选项、关闭「停止限制子进程」、允许后台运行并授予通知等权限；已 Root 的设备可点「一键完成全部设置」自动配置，以后免手动。
-- 安装后在首页「手势指南」一键安装并启用 NoNavBar v6.5 模块，即可获得与 iOS 一致的隐藏效果（进入 iOS/鸿蒙时隐藏宿主机状态栏与导航条，锁屏大时钟保持正常）。
+- Android 12+ 首次进入鸿蒙空间前会显示「环境准备」面板，引导开启开发者选项、关闭「停止限制子进程」、允许后台运行并授予通知等权限；已 Root 的设备可点「一键完成全部设置」自动配置（含 Droidmony 后台白名单），以后免手动。
+- 安装后在首页「手势指南」一键安装并启用 NoNavBar v6.6 模块，即可获得与 iOS 一致的隐藏效果（进入 iOS / HarmonyOS 画面时隐藏宿主机状态栏与导航条，锁屏大时钟保持正常）。
 
 ---
 
 ## 致谢
 
-再次感谢 [tiann/iDroid](https://github.com/tiann/iDroid)、[corespaceteam/MMSpace](https://github.com/corespaceteam/MMSpace) 与 [OpenHarmony](https://gitee.com/openharmony) 社区提供的优秀开源基础，让在安卓手机上同时体验原生 iOS 与开源鸿蒙成为可能。
+再次感谢 [tiann/iDroid](https://github.com/tiann/iDroid)、[NarYuki/Droidmony](https://github.com/NarYuki/Droidmony)（其本身也致谢 iDroid），以及此前 [corespaceteam/MMSpace](https://github.com/corespaceteam/MMSpace) 与 [OpenHarmony](https://gitee.com/openharmony) 社区提供的优秀开源基础，让在安卓手机上同时体验原生 iOS 与 HarmonyOS 成为可能。

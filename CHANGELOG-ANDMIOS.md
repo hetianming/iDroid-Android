@@ -13,6 +13,20 @@ AndmiOS 在 **tiann/iDroid** 官方源码基础上叠加 iOS 风格首页、内�
 
 ---
 
+## v1748 · 鸿蒙空间替换为 Droidmony（华为原版 HarmonyOS 7）+ Hook 适配（2026-12-29）
+
+按用户要求将「鸿蒙空间」整体从 `corespaceteam/MMSpace`（OpenHarmony 7.0）替换为 [NarYuki/Droidmony](https://github.com/NarYuki/Droidmony) v0.2.0（华为原版 HarmonyOS 7，免 Root、免虚拟机），并继续适配导航隔离 hook。
+
+### 变更
+- **内置 Droidmony v0.2.0 完整 APK**（`assets/droidmony.apk`，21MB）：首页「鸿蒙空间」改为把内置引擎安装到手机（Root 静默安装 / 无 Root 系统安装器）并拉起 Droidmony；首次在 Droidmony 中从 HUAWEI 服务器下载 7GB 手机版或 12GB 桌面版 HarmonyOS 7 固件，也可使用本地官方更新包。
+- **移除 MMSpace 引擎**：删除 `classes2.dex`、10 个 `libmmspace_*.so`、`assets/guest_apps`、`assets/rootfs.manifest.json`、`assets/mmspace_gpu_notices.txt` 及 Manifest 中全部 `com.mmspace.app` 组件与权限；原 545MB `rootfs.tar.xz` 下载/导入链一并移除。
+- **Hook 升级至 NoNavBar v6.6**：前台白名单在原有 `.MainActivity` / `.HarmonyActivity` / `.DisplayActivity` 基础上扩展 `moe.n4tsu.ash` 的 `.Main`（HarmonyOS 画面）与 `.Menu`（三指菜单）；进入系统画面自动隐藏宿主机状态栏与导航条，回到 Droidmony 设置页或 AndmiOS 首页自动恢复，锁屏时钟保护沿用 v6.5。
+- **环境准备与 Root 一键保留并适配**：Root 一键配置新增 `moe.n4tsu.ash` 后台白名单；`ApkInstallProvider` / `PublicApkFile` 支持发布内置 Droidmony APK；首页「手势指南」与「亮点功能」文案同步更新。
+
+> Droidmony 仍在开发中（v0.2.0），主要支持 Snapdragon 机型，部分 Mali / Immortalis GPU 为试验支持。
+
+---
+
 ## v1747 · 状态栏隐藏与锁屏时钟兼顾（NoNavBar v6.5）（2026-12-29）
 
 将内置导航隔离模块 `NoNavBar` 升级至经真机验证的 v6.5，修复 v6.2～v6.4 反复出现的「状态栏不隐藏 / 锁屏时钟消失」问题。

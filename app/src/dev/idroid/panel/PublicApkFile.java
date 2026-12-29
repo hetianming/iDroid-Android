@@ -27,6 +27,7 @@ import java.nio.channels.FileChannel;
 final class PublicApkFile {
     static final String NAME = "AndmiOS-update.apk";
     static final String HARMONY_NAME = "rootfs.tar.xz";
+    static final String DROIDMONY_NAME = "droidmony-0.2.0.apk";
     private static final String DIRECTORY = "AndmiOS";
     private static final String PREFS = "andmios-public-apk";
     private static final String KEY_TAG = "tag";
