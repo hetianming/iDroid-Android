@@ -5,7 +5,7 @@
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
 > - **官方基线**：`v0.15.2`（上游 commit `416b5ad`），与官方源码树逐字节一致
 > - **当前版本**：`v1779`（`versionCode=1779` / `versionName=0.15.2-home-1779`）
-> - **当前交付**：[GitHub Release · andmios-c1779](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1779) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1779/AndmiOS-v1779-正式发布版.apk)
+> - **当前交付**：[GitHub Release · andmios-c1779](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1779) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1779/AndmiOS-v1779-release.apk)
 > - **更新日记**：[CHANGELOG-ANDMIOS.md](CHANGELOG-ANDMIOS.md)；软件内更新检测本仓库 `releases/latest`，发布 Tag 命名 `andmios-c<code>`
 > - **AndmiOS 定制**：iOS 风格首页（4 列图标对齐、长按右上角电池 1.5 秒回首页）、App Store / 下载管理、文件管理与 IPA 安装、软件更新、独立音量与宿主机音量隔离、默认沉浸、开机动画与音效、内嵌 NoNavBar v6.11 纯 iOS 导航隔离、**iOS 18.6.2 全屏适配**（保留原生逻辑尺寸 + 宿主拉伸铺满，键盘「123」正常；iOS 27 系列零影响）
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
