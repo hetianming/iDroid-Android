@@ -187,18 +187,23 @@ func apfsUsed(img *image) (need, used int64, err error) {
 // used once.
 func apfsNeed(r volumeReader, top uint64) (need, used int64, err error) {
 	sizes := map[uint64]int64{} // each file opened once, however many names it has
+	walked := map[uint64]bool{}
 	var walk func(id uint64, depth int) error
 	walk = func(id uint64, depth int) error {
 		if depth > 256 {
 			return errors.New("APFS folders too deep")
 		}
+		if walked[id] { // as extract does (dirWalk)
+			return errors.New("an APFS folder in two places")
+		}
+		walked[id] = true
 		entries, err := r.ReadDirID(id)
 		if err != nil {
 			return err
 		}
 		for _, e := range entries {
-			need += 4096
-			used += 4096
+			need = addNeed(need, 4096)
+			used = addNeed(used, 4096)
 			switch e.Type {
 			case uint16(types.DT_DIR):
 				if err := walk(e.ID, depth+1); err != nil {
@@ -208,12 +213,12 @@ func apfsNeed(r volumeReader, top uint64) (need, used int64, err error) {
 				size, ok := sizes[e.ID]
 				if !ok {
 					if f, err := r.OpenFileID(e.ID); err == nil && f != nil {
-						size = (f.Size + 4095) &^ 4095
+						size = addNeed(f.Size, 4095) &^ 4095
 					}
 					sizes[e.ID] = size
-					used += size
+					used = addNeed(used, size)
 				}
-				need += size
+				need = addNeed(need, size)
 			}
 		}
 		return nil
@@ -520,13 +525,17 @@ func hfsWalkLeaves(t *hfsFork, fn func(key, data []byte) error) error {
 // HFS+ dates: seconds since 1904 (UTC).
 func hfsTime(t uint32) time.Time { return time.Unix(int64(t)-2082844800, 0) }
 
-func hfsName(b []byte) string {
+func hfsUTF16(b []byte) string {
 	u := make([]uint16, len(b)/2)
 	for i := range u {
 		u[i] = binary.BigEndian.Uint16(b[2*i:])
 	}
+	return string(utf16.Decode(u))
+}
+
+func hfsName(b []byte) string {
 	// A "/" in a Finder name is ":" in a path (and the other way around).
-	return strings.ReplaceAll(string(utf16.Decode(u)), "/", ":")
+	return strings.ReplaceAll(hfsUTF16(b), "/", ":")
 }
 
 type hfsEntry struct {
@@ -553,6 +562,7 @@ const (
 	hfsRootID     = 2
 	hfsCompressed = 0x20 // UF_COMPRESSED in ownerFlags
 	hfsMaxAttr    = 64 << 20
+	hfsMaxEntries = 1 << 24
 
 	decmpfsName  = "com.apple.decmpfs"
 	resourceName = "com.apple.ResourceFork"
@@ -575,7 +585,8 @@ func (v *hfsVolume) readAttributes() (map[uint32][]*hfsAttr, error) {
 		if 14+2*n > len(key) {
 			return nil
 		}
-		name := hfsName(key[14 : 14+2*n])
+		// HFS+ attribute names are stored verbatim; "/" <-> ":" applies only to catalog names.
+		name := hfsUTF16(key[14 : 14+2*n])
 		switch be.Uint32(data) {
 		case 0x10: // kHFSPlusAttrInlineData: reserved[2], size, data
 			if len(data) < 16 {
@@ -688,9 +699,12 @@ func addNeed(total, add int64) int64 {
 // need is about what the volume's files take on the host: their contents, rounded up to
 // 4 KiB blocks, and a block for each folder and link, walked as extract walks them: each
 // folder hard link's folder again, as it is copied there, and each file hard link's file, as
-// it may be (linkOrCopy, where the host refuses the link).
+// it may be (linkOrCopy, where the host refuses the link). Folder hard links in the folders of
+// others can double the entries at each level: past hfsMaxEntries, 64 GiB of blocks for the
+// entries alone, it gives up and says that nothing has the room.
 func (u *hfsUnpack) need(skip map[string]bool) int64 {
 	var total int64
+	entries := 0
 	onPath := map[uint32]bool{}
 	file := func(e *hfsEntry) {
 		sz := u.size(e)
@@ -717,6 +731,10 @@ func (u *hfsUnpack) need(skip map[string]bool) int64 {
 				continue
 			}
 			seen[e.name] = true
+			if entries++; entries > hfsMaxEntries {
+				total = math.MaxInt64
+				return
+			}
 			total = addNeed(total, 4096)
 			switch {
 			case e.folder:
@@ -822,7 +840,7 @@ func (v *hfsVolume) extract(dest string, q []byte) error {
 		switch {
 		case strings.HasPrefix(e.name, "\x00\x00\x00\x00HFS+ Private Data"):
 			for _, f := range u.children[e.id] {
-				if _, err := fmt.Sscanf(f.name, "iNode%d", &n); err == nil {
+				if _, err := fmt.Sscanf(f.name, "iNode%d", &n); err == nil && !f.folder {
 					u.inodes[n] = f
 				}
 			}
@@ -1074,7 +1092,7 @@ func (u *hfsUnpack) finish(e *hfsEntry, path string) error {
 			continue
 		}
 		if v, err := a.attrValue(); err == nil {
-			u.setAttr(path, strings.ReplaceAll(a.name, ":", "/"), v)
+			u.setAttr(path, a.name, v)
 		}
 	}
 	if !folder && !compressed && len(e.rsrc) == 80 {
@@ -1275,11 +1293,7 @@ func (v *appHFSVolume) readCatalog(cat *hfsFork) error {
 				return errHFS
 			}
 			ids[id] = true
-			units := make([]uint16, chars)
-			for j := range units {
-				units[j] = be.Uint16(rec[8+2*j:])
-			}
-			item := apfs.Entry{ID: uint64(id), Name: string(utf16.Decode(units)), Type: uint16(types.DT_DIR)}
+			item := apfs.Entry{ID: uint64(id), Name: hfsName(rec[8 : 8+chars*2]), Type: uint16(types.DT_DIR)}
 			if kind == 2 {
 				// The high nibble of fileMode uses BSD's directory entry types.
 				item.Type = be.Uint16(entry[42:]) >> 12

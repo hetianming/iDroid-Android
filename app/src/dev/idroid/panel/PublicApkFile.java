@@ -22,12 +22,9 @@ import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 
 /** Public, user-visible APK storage. Never use the app's private cache.
- *  Parameterised by file name so the AndmiOS update and the Harmony firmware
- *  never overwrite each other's download or resume tag. */
+ *  Parameterised by file name (the AndmiOS update package). */
 final class PublicApkFile {
     static final String NAME = "AndmiOS-update.apk";
-    static final String HARMONY_NAME = "rootfs.tar.xz";
-    static final String DROIDMONY_NAME = "droidmony-0.2.0.apk";
     private static final String DIRECTORY = "AndmiOS";
     private static final String PREFS = "andmios-public-apk";
     private static final String KEY_TAG = "tag";

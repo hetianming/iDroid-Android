@@ -104,12 +104,6 @@ public class BackgroundService extends Service {
         return s == null ? null : s.releaseAudio();
     }
 
-    /** The system is gone, or its sound is no longer wanted here. Any thread. */
-    static void dropAudio() {
-        BackgroundService s = running;
-        if (s != null) s.main.post(s::endAudio);
-    }
-
     /** A sound setting changed while the panel is away (main thread). */
     static void audioSettingsChanged() {
         BackgroundService s = running;
@@ -226,7 +220,7 @@ public class BackgroundService extends Service {
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, getString(R.string.running_channel),
                 NotificationManager.IMPORTANCE_LOW));  // (MIN makes the system add a louder notice)
         PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                new Intent(this, WatchActivity.companion ? WatchActivity.class : MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -250,14 +244,14 @@ public class BackgroundService extends Service {
     public void onTaskRemoved(Intent rootIntent) {
         // Settings has its own task. Removing it must never end the guest.
         if (rootIntent == null || !new android.content.ComponentName(this, MainActivity.class)
-                .equals(rootIntent.getComponent()) || Device.current(this) != Device.PHONE
+                .equals(rootIntent.getComponent()) || !Device.current(this).iphone()
                 || !getSharedPreferences("panel", MODE_PRIVATE).getBoolean(STOP_ON_REMOVE, false)) return;
         int removed = Kernel.generation();
         Context app = getApplicationContext();
         new Thread(() -> {
             synchronized (Kernel.class) {
                 if (running != this || Kernel.generation() != removed
-                        || Device.current(app) != Device.PHONE || DownloadService.running() || Installer.busy()
+                        || !Device.current(app).iphone() || DownloadService.running() || Installer.busy()
                         || !app.getSharedPreferences("panel", MODE_PRIVATE).getBoolean(STOP_ON_REMOVE, false)) return;
                 // The callback can arrive after the user already reopened the panel.
                 try {
@@ -271,7 +265,7 @@ public class BackgroundService extends Service {
                 }
                 // A reattached guest has no BootStats. Verify its live panel under the boot lock.
                 if (Kernel.stats == null && !Kernel.panelAnswers(app)) return;
-                if (new InstallJobs(Device.PHONE.home(app)).guestBusy()) return;
+                if (new InstallJobs(Device.current(app).home(app)).guestBusy()) return;
                 Kernel.restart(app);  // stops and waits for disconnect, the next launch boots
             }
         }, "removed-panel").start();

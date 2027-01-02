@@ -118,10 +118,13 @@ public final class UpdateActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         palette();
-        getWindow().setBackgroundDrawable(new ColorDrawable(night ? 0xFF0D0B24 : 0xFFF2F2F7));
+        // Lock the window background to the deep aurora base so the light-mode
+        // Theme.Home windowBackground (#FFF2F2F7) can never leak through.
+        getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0D0B24));
         if (Build.VERSION.SDK_INT >= 23) {
+            // Backdrop is always a deep violet aurora, so status bar icons stay light
+            // regardless of the system light/dark setting.
             int flags = View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
-            if (!night) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             getWindow().getDecorView().setSystemUiVisibility(flags);
             getWindow().setStatusBarColor(Color.TRANSPARENT);
             getWindow().setNavigationBarColor(Color.TRANSPARENT);
@@ -143,16 +146,17 @@ public final class UpdateActivity extends Activity {
     }
 
     private void palette() {
-        // Follow the user's light/dark preference, matching the home screen's semantic
-        // colours: light mode gets a pale backdrop + white card + dark labels; dark mode
-        // keeps the deep-violet aurora + dark glass card + white labels.
-        night = ThemePrefs.isDark(this);
-        BLUE = night ? 0xFF2997FF : 0xFF007AFF;
-        LABEL = night ? 0xFFFFFFFF : 0xFF1C1C1E;
-        SECONDARY = night ? 0xFF98989E : 0xFF6E6E73;
-        SEPARATOR = night ? 0x40FFFFFF : 0x1A000000;
-        GLASS = night ? 0xD92C2C2E : 0xF8FFFFFF;
-        GLASS_STROKE = night ? 0x38FFFFFF : 0x1A000000;
+        // The backdrop is a fixed deep-violet aurora, so the card and all its text
+        // always use the dark semantic palette in both system light and dark modes.
+        // Otherwise light mode turns the card pale while its labels stay white.
+        night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        BLUE = 0xFF2997FF; // iOS high-brightness accent blue
+        LABEL = 0xFFFFFFFF;
+        SECONDARY = 0xFF98989E;
+        SEPARATOR = 0x40FFFFFF;
+        GLASS = 0xD92C2C2E;
+        GLASS_STROKE = 0x38FFFFFF;
     }
 
     private int dp(float v) {
@@ -161,7 +165,7 @@ public final class UpdateActivity extends Activity {
 
     private void buildUi() {
         FrameLayout frame = new FrameLayout(this);
-        frame.addView(new Backdrop(this, night), new FrameLayout.LayoutParams(-1, -1));
+        frame.addView(new Backdrop(this), new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -195,7 +199,7 @@ public final class UpdateActivity extends Activity {
         title.setText("软件更新");
         title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
         title.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        title.setTextColor(LABEL);
+        title.setTextColor(Color.WHITE);
         title.setPadding(dp(14), 0, 0, 0);
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1f);
         bar.addView(title, tp);
@@ -220,7 +224,7 @@ public final class UpdateActivity extends Activity {
         big.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 108);
         big.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         big.setTextColor(BLUE);
-        if (night) big.setShadowLayer(dp(22), 0, 0, 0x662997FF);
+        big.setShadowLayer(dp(22), 0, 0, 0x662997FF);
         big.setLetterSpacing(-0.03f);
         hero.addView(big);
 
@@ -229,13 +233,13 @@ public final class UpdateActivity extends Activity {
         brand.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 38);
         brand.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
         brand.setTextColor(BLUE);
-        if (night) brand.setShadowLayer(dp(12), 0, 0, 0x442997FF);
+        brand.setShadowLayer(dp(12), 0, 0, 0x442997FF);
         hero.addView(brand);
 
         TextView device = new TextView(this);
         device.setText("在手机上原生运行 iOS · " + ver);
         device.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        device.setTextColor(SECONDARY);
+        device.setTextColor(0xCCFFFFFF);
         device.setPadding(0, dp(6), 0, 0);
         hero.addView(device);
         root.addView(hero);
@@ -256,13 +260,13 @@ public final class UpdateActivity extends Activity {
         statusTitle.setText("正在检查更新…");
         statusTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
         statusTitle.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        statusTitle.setTextColor(LABEL);
+        statusTitle.setTextColor(Color.WHITE);
         card.addView(statusTitle);
 
         statusSub = new TextView(this);
         statusSub.setText("正在连接 GitHub 发布服务器");
         statusSub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        statusSub.setTextColor(SECONDARY);
+        statusSub.setTextColor(0xC8FFFFFF);
         statusSub.setPadding(0, dp(6), 0, 0);
         card.addView(statusSub);
 
@@ -280,21 +284,21 @@ public final class UpdateActivity extends Activity {
         percentText.setText("0%");
         percentText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26);
         percentText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        percentText.setTextColor(LABEL);
+        percentText.setTextColor(Color.WHITE);
         pctRow.addView(percentText);
         View sp = new View(this);
         pctRow.addView(sp, new LinearLayout.LayoutParams(0, 1, 1f));
         routeText = new TextView(this);
         routeText.setText("测速选线中");
         routeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        routeText.setTextColor(SECONDARY);
+        routeText.setTextColor(0xB0FFFFFF);
         pctRow.addView(routeText);
         progressShell.addView(pctRow);
 
         progressFill = new View(this);
         progressFill.setBackground(gradientPill(0xFF5AC8FA, 0xFF0A84FF));
         barBox = new FrameLayout(this);
-        barBox.setBackground(rounded(night ? 0x33FFFFFF : 0x14000000, dp(6)));
+        barBox.setBackground(rounded(0x33FFFFFF, dp(6)));
         barBox.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(8)));
         barBox.addView(progressFill, new FrameLayout.LayoutParams(0, -1));
         progressShell.addView(barBox, new LinearLayout.LayoutParams(-1, dp(8)));
@@ -302,12 +306,12 @@ public final class UpdateActivity extends Activity {
         detailText = new TextView(this);
         detailText.setText("准备下载…");
         detailText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        detailText.setTextColor(SECONDARY);
+        detailText.setTextColor(0xB8FFFFFF);
 
         pathText = new TextView(this);
         pathText.setText("保存位置：/sdcard/AndmiOS/（系统限制时使用 Download/AndmiOS）");
         pathText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-        pathText.setTextColor(SECONDARY);
+        pathText.setTextColor(0xA8FFFFFF);
         pathText.setTextIsSelectable(true);
         progressShell.addView(pathText);
         detailText.setPadding(0, dp(8), 0, 0);
@@ -316,7 +320,7 @@ public final class UpdateActivity extends Activity {
         speedText = new TextView(this);
         speedText.setText("");
         speedText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-        speedText.setTextColor(SECONDARY);
+        speedText.setTextColor(0x90FFFFFF);
         speedText.setPadding(0, dp(3), 0, 0);
         progressShell.addView(speedText);
 
@@ -366,9 +370,9 @@ public final class UpdateActivity extends Activity {
     private TextView circleButton(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextColor(LABEL);
+        t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(rounded(night ? 0x2BFFFFFF : 0x14000000, dp(20)));
+        t.setBackground(rounded(0x2BFFFFFF, dp(20)));
         t.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
         return t;
     }
@@ -381,22 +385,12 @@ public final class UpdateActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(12), dp(12), dp(12), dp(12));
         StateListDrawable bg = new StateListDrawable();
-        // In dark mode the primary button is a pale iOS pill with dark text; in light
-        // mode it is the accent blue pill with white text. Secondary is always a subtle
-        // surface with the theme's primary label colour.
-        int normal = primary
-                ? (night ? 0xFFE8E8ED : 0xFF007AFF)
-                : (night ? 0x3DFFFFFF : 0xFFE8E8ED);
-        int pressed = primary
-                ? (night ? 0xFFD1D1D6 : 0xFF0062D8)
-                : (night ? 0x66FFFFFF : 0xFFD5D5DC);
-        int textColor = primary
-                ? (night ? 0xFF1C1C1E : 0xFFFFFFFF)
-                : (night ? 0xFFFFFFFF : 0xFF1C1C1E);
-        bg.addState(new int[]{android.R.attr.state_pressed}, rounded(pressed, dp(22)));
-        bg.addState(new int[]{}, rounded(normal, dp(22)));
+        GradientDrawable normal = rounded(primary ? 0xFFE8E8ED : 0x3DFFFFFF, dp(22));
+        GradientDrawable pressed = rounded(primary ? 0xFFD1D1D6 : 0x66FFFFFF, dp(22));
+        bg.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        bg.addState(new int[]{}, normal);
         t.setBackground(bg);
-        t.setTextColor(textColor);
+        t.setTextColor(primary ? 0xFF1C1C1E : Color.WHITE);
         return t;
     }
 
@@ -419,69 +413,41 @@ public final class UpdateActivity extends Activity {
     /** ColorOS-17-style flowing aurora backdrop (deep violet + orange/pink glow arcs). */
     private static final class Backdrop extends View {
         private Paint p;
-        private final boolean night;
-        Backdrop(Context c, boolean night) {
-            super(c);
-            this.night = night;
-            p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        }
+        Backdrop(Context c) { super(c); p = new Paint(Paint.ANTI_ALIAS_FLAG); }
         @Override
         protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
-            if (night) {
-                // Always fill the deep base first; glow layers are additive polish only,
-                // so a shader issue on any device can never leave a pale/blank screen.
-                c.drawColor(0xFF0D0B24);
-                try {
-                    p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
-                            new int[]{0xFF0D0B24, 0xFF1A1240, 0xFF2B1446, 0xFF120C2A},
-                            new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(0, 0, w, h, p);
-                } catch (Throwable ignored) { }
-                try {
-                    p.setShader(new RadialGradient(w * 0.82f, h * 0.62f, w * 0.52f,
-                            new int[]{0x99FF7A59, 0x55FF4E8B, 0x00000000},
-                            new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(0, 0, w, h, p);
-                } catch (Throwable ignored) { }
-                try {
-                    p.setShader(new RadialGradient(w * 0.15f, h * 0.72f, w * 0.45f,
-                            new int[]{0x80FF9B3D, 0x30FF6A5E, 0x00000000},
-                            new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(0, 0, w, h, p);
-                } catch (Throwable ignored) { }
-                try {
-                    p.setShader(new RadialGradient(w * 0.55f, h * 0.18f, w * 0.6f,
-                            new int[]{0x558A6BFF, 0x00000000},
-                            new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(0, 0, w, h, p);
-                } catch (Throwable ignored) { }
-            } else {
-                // Light mode: pale iOS-style backdrop with soft blue/amber glows.
-                c.drawColor(0xFFF2F2F7);
-                try {
-                    p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
-                            new int[]{0xFFF2F2F7, 0xFFE9F0FF, 0xFFF4EDFB, 0xFFF5F5FA},
-                            new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(0, 0, w, h, p);
-                } catch (Throwable ignored) { }
-                try {
-                    p.setShader(new RadialGradient(w * 0.82f, h * 0.62f, w * 0.52f,
-                            new int[]{0x26FF9B3D, 0x1AFF7A59, 0x00000000},
-                            new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(0, 0, w, h, p);
-                } catch (Throwable ignored) { }
-                try {
-                    p.setShader(new RadialGradient(w * 0.15f, h * 0.72f, w * 0.45f,
-                            new int[]{0x1E007AFF, 0x0C5856D6, 0x00000000},
-                            new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-                    c.drawRect(0, 0, w, h, p);
-                } catch (Throwable ignored) { }
-            }
+            // Always fill the deep base first; glow layers are additive polish only,
+            // so a shader issue on any device can never leave a pale/blank screen.
+            c.drawColor(0xFF0D0B24);
+            try {
+                p.setShader(new LinearGradient(0, 0, w * 0.4f, h,
+                        new int[]{0xFF0D0B24, 0xFF1A1240, 0xFF2B1446, 0xFF120C2A},
+                        new float[]{0f, 0.42f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+            } catch (Throwable ignored) { }
+            try {
+                p.setShader(new RadialGradient(w * 0.82f, h * 0.62f, w * 0.52f,
+                        new int[]{0x99FF7A59, 0x55FF4E8B, 0x00000000},
+                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+            } catch (Throwable ignored) { }
+            try {
+                p.setShader(new RadialGradient(w * 0.15f, h * 0.72f, w * 0.45f,
+                        new int[]{0x80FF9B3D, 0x30FF6A5E, 0x00000000},
+                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+            } catch (Throwable ignored) { }
+            try {
+                p.setShader(new RadialGradient(w * 0.55f, h * 0.18f, w * 0.6f,
+                        new int[]{0x558A6BFF, 0x00000000},
+                        new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, p);
+            } catch (Throwable ignored) { }
             try {
                 p.setShader(null);
-                p.setColor(night ? 0x1AFFFFFF : 0x14000000);
+                p.setColor(0x1AFFFFFF);
                 Path arc = new Path();
                 arc.addOval(new RectF(w * 0.35f, h * 0.42f, w * 1.35f, h * 1.18f),
                         Path.Direction.CW);
@@ -588,9 +554,9 @@ public final class UpdateActivity extends Activity {
             clip.set(rounded(b.left, b.top, b.right, b.bottom));
             canvas.save();
             canvas.clipPath(clip);
-            // Base (also covers the case where no snapshot was available).
+            // Dark base (also covers the case where no snapshot was available).
             p.setShader(null);
-            p.setColor(night ? 0xE01C1C1E : 0xF8FFFFFF);
+            p.setColor(0xE01C1C1E);
             canvas.drawRect(b, p);
             if (blur != null) {
                 // Map screen coords to the downscaled blur bitmap at the card's position.
@@ -599,8 +565,8 @@ public final class UpdateActivity extends Activity {
                 m.postTranslate(-offX * scale, -offY * scale);
                 p.setShader(null);
                 canvas.drawBitmap(blur, m, p);
-                // Subtle tint keeps labels legible over the blurred content.
-                p.setColor(night ? 0xB01C1C1E : 0xB8FFFFFF);
+                // Subtle dark tint keeps white labels legible over the blurred content.
+                p.setColor(0xB01C1C1E);
                 canvas.drawRect(b, p);
             }
             canvas.restore();
@@ -665,7 +631,7 @@ public final class UpdateActivity extends Activity {
         t.setText(text);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
         t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        t.setTextColor(LABEL);
+        t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(18), 0, dp(18), dp(12));
         card.addView(t);
@@ -687,7 +653,7 @@ public final class UpdateActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         t.setTypeface(Typeface.create(Typeface.DEFAULT, action ? Typeface.BOLD : Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
-        t.setTextColor(action ? BLUE : LABEL);
+        t.setTextColor(action ? BLUE : Color.WHITE);
         t.setPadding(dp(16), dp(13), dp(16), dp(13));
         card.addView(t);
         return t;
@@ -743,16 +709,15 @@ public final class UpdateActivity extends Activity {
         LinearLayout card = sheetCard();
         sheetTitle(card, "亮点功能");
         TextView body = new TextView(this);
-        body.setText("• 原生 iOS / 鸿蒙手势 · 上滑回主屏、顶部下拉通知与控制中心；iOS 长按右上角电池图标 1.5 秒返回首页，HarmonyOS 用三指菜单返回 Droidmony 或切回 AndmiOS 首页即自动恢复\n\n"
-                + "• 鸿蒙空间 · 内置 Droidmony v0.2.0 引擎，华为原版 HarmonyOS 7（免 Root、免虚拟机），进入系统画面自动隐藏宿主机状态栏与导航条\n\n"
-                + "• 导航隔离模块 · 进 iOS / 鸿蒙自动隐藏宿主机状态栏与导航条，锁屏保留时钟\n\n"
+        body.setText("• 原生 iOS 手势 · 上滑回主屏、顶部下拉通知与控制中心，长按电池图标 1.5 秒返回首页\n\n"
+                + "• 导航隔离模块 · 进 iOS 自动隐藏宿主机状态栏与导航条，锁屏保留时钟\n\n"
                 + "• 应用商店 · 稳定下载源，后台静默安装 IPA\n\n"
                 + "• 独立音量调节 · 进 iOS 自动拉满，回首页恢复记忆值\n\n"
                 + "• 下载管理与文件管理 · 断点续传、批量安装\n\n"
                 + "• 电影推镜开机动画 · 眨眼特效与原声配音\n\n"
                 + "• 软件更新 · 启动自动检测，国内最快线路加速下载");
         body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        body.setTextColor(night ? 0xE6FFFFFF : 0xFF3A3A3C);
+        body.setTextColor(0xE6FFFFFF);
         body.setLineSpacing(0, 1.32f);
         body.setPadding(dp(20), 0, dp(20), dp(14));
         card.addView(body);
@@ -765,14 +730,14 @@ public final class UpdateActivity extends Activity {
 
     private void showNotes() {
         String body = (release == null || TextUtils.isEmpty(release.body))
-                ? "AndmiOS 跟随 tiann/iDroid 官方最新版本，叠加 iOS 风格首页、内置 Droidmony 鸿蒙空间、App Store、文件管理、独立音量与导航隔离等定制；进 iOS / HarmonyOS 自动隐藏宿主机状态栏与导航条；iOS 长按右上角电池图标 1.5 秒返回首页，HarmonyOS 用三指菜单返回 Droidmony 或切回首页自动恢复。"
+                ? "AndmiOS 跟随 tiann/iDroid 官方最新版本，叠加 iOS 风格首页、App Store、文件管理、独立音量与导航隔离等定制；进 iOS 自动隐藏宿主机状态栏与导航条，长按右上角电池图标 1.5 秒返回首页。"
                 : release.body;
         LinearLayout card = sheetCard();
         sheetTitle(card, "更新说明");
         TextView t = new TextView(this);
         t.setText(body);
         t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        t.setTextColor(night ? 0xE6FFFFFF : 0xFF3A3A3C);
+        t.setTextColor(0xE6FFFFFF);
         t.setLineSpacing(0, 1.4f);
         t.setPadding(dp(20), 0, dp(20), dp(14));
         card.addView(t);
@@ -1438,24 +1403,12 @@ public final class UpdateActivity extends Activity {
     }
 
     private void installApk(File apk) {
-        // finishDownload() runs on the download worker thread; touching any View here throws
-        // CalledFromWrongThreadException ("Only the original thread that created a view
-        // hierarchy can touch its views"), which the download catch reports as "下载异常"
-        // and never invokes the installer. Probe root off-thread (avoid ANR on a Magisk
-        // grant prompt), then run all UI work on the main thread.
-        new Thread(() -> {
-            final boolean root = hasRoot();
-            ui(() -> installApkOnUi(apk, root));
-        }, "andmios-install-preflight").start();
-    }
-
-    private void installApkOnUi(File apk, boolean root) {
         if (apk == null || !apk.exists()) {
             askSystemInstall();
             return;
         }
         // Only devices without root use the system installer / unknown-app permission page.
-        if (!root) {
+        if (!hasRoot()) {
             askSystemInstall();
             return;
         }

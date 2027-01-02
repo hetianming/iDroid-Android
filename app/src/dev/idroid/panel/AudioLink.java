@@ -87,51 +87,23 @@ final class AudioLink {
     private int focusGeneration;    // monotonic, guarded by this
     // Start silent. Raise the gain only once focus is actually granted: a denied,
     // delayed or failed request must never let guest audio play over a live call.
-    private volatile float focusGain = 0f;
+    // All four fields below are guarded by `this` so main-thread focus callbacks
+    // and the worker thread cannot race a stale grant past a focus loss.
+    private float focusGain = 0f;
+    private int focusGainSeq;
     private float appliedGain = -1f;
-    // iOS's own volume (0..1) as a per-sample ramp gain: the host's media stream stays
-    // pinned at max while iOS runs, so the two volumes never touch each other.
+    private int appliedGainSeq = -1;
+    // AndmiOS: iOS's own volume (0..1) as a per-track gain on a stream pinned at max, so
+    // iOS's volume never touches the host's media volume (independent app volume).
     private volatile float appGain = 1f;
-    private float rampGain = -1f;  // the gain the previous chunk ended at (click-free ramps)
-    private int sampleBytes = 2;
 
     /** iOS volume as a track-level gain; never touches the host's media volume. */
     public void setVolume(float v) {
         if (v < 0) v = 0; else if (v > 1) v = 1;
-        appGain = v;
-    }
-
-    /** Apply the iOS volume as a per-frame gain on guest PCM; never touches host STREAM_MUSIC. */
-    private void applyAppGain(byte[] samples, int length) {
-        // Player volume stays pinned at 1.0 so the ROM per-app volume bar reads 100%;
-        // iOS volume AND focus ducking both ride on the samples here.
-        float target = appGain * focusGain;
-        float from = rampGain < 0 ? target : rampGain;
-        int n = length / sampleBytes;
-        if (n <= 0) return;
-        boolean ramp = from != target;
-        if (sampleBytes == 4) {
-            // 32-bit IEEE float, little-endian (iPhone speaker): the common case.
-            java.nio.ByteBuffer fb = java.nio.ByteBuffer.wrap(samples, 0, length)
-                    .order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            for (int i = 0; i < n; i++) {
-                float g = ramp ? from + (target - from) * (i + 1) / (float) n : target;
-                int off = i << 2;
-                fb.putFloat(off, fb.getFloat(off) * g);
-            }
-        } else if (sampleBytes == 2) {
-            // 16-bit signed PCM, little-endian (iPad speaker).
-            for (int i = 0; i < n; i++) {
-                float g = ramp ? from + (target - from) * (i + 1) / (float) n : target;
-                int off = i << 1;
-                int sv = (short) ((samples[off] & 0xFF) | ((samples[off + 1] & 0xFF) << 8));
-                int v = Math.round(sv * g);
-                if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
-                samples[off] = (byte) v;
-                samples[off + 1] = (byte) (v >> 8);
-            }
+        synchronized (this) {
+            appGain = v;
+            focusGainSeq++;
         }
-        rampGain = target;
     }
     // Focus state is owned by the audio worker and guarded by this link, so a stop()
     // racing an in-flight request cannot leave a stopped activity holding focus.
@@ -171,16 +143,16 @@ final class AudioLink {
                     focusGranted = true;
                     focusPending = false;
                     focusLostForBurst = false;
-                    focusGain = 1f;
+                    setFocusGainLocked(1f);
                     break;
                 case android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                     // Navigation / notification may be delivered to a request that is still
                     // DELAYED and has never owned focus. It must stay silent until GAIN.
-                    focusGain = focusGranted ? 0.25f : 0f;
+                    setFocusGainLocked(focusGranted ? 0.25f : 0f);
                     break;
                 case android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
                     // Call / ringtone: silence now; Android restores focus when it ends.
-                    focusGain = 0f;
+                    setFocusGainLocked(0f);
                     break;
                 case android.media.AudioManager.AUDIOFOCUS_LOSS:
                     // Permanent loss is NOT auto-restored. Unregister the request so a late
@@ -274,7 +246,7 @@ final class AudioLink {
 
     /** Whether the user opted in to system audio effects (normal mixer) for guest audio. */
     private boolean systemAudioEffects() {
-        return app != null && Device.current(app) == Device.PHONE
+        return app != null && Device.current(app).iphone()
                 && app.getSharedPreferences("panel", 0)
                 .getBoolean(MainActivity.AUDIO_EFFECTS, false);
     }
@@ -293,7 +265,7 @@ final class AudioLink {
         }
         if (audioManager == null) {
             // No focus source (e.g. a null-context test): play normally, no arbitration.
-            focusGain = 1f;
+            setFocusGainLocked(1f);
         }
         started = true;
         thread = new Thread(this::run, "audio-link");
@@ -342,7 +314,7 @@ final class AudioLink {
             // from playing over an already-locked call when no callback is guaranteed.
             focusGranted = granted;
             focusPending = delayed;  // DELAYED waits for a GAIN callback, does not retry
-            focusGain = granted ? 1f : 0f;
+            setFocusGainLocked(granted ? 1f : 0f);
             // Retry only an outright FAILED request, never a DELAYED one (it has a
             // callback) and never a permanent loss (wait for the next burst).
             long retryAt = (!granted && !delayed)
@@ -378,6 +350,41 @@ final class AudioLink {
         requestFocus();
     }
 
+    private void setFocusGainLocked(float gain) {
+        focusGain = gain;
+        focusGainSeq++;
+    }
+
+    /**
+     * Applies the latest focus gain while holding this link's lock so a stale grant read
+     * before a focus callback cannot overwrite a subsequent loss or duck.
+     */
+    boolean applyFocusGain(AudioTrack track) {
+        synchronized (this) {
+            float gain = focusGain * appGain;
+            int seq = focusGainSeq;
+            if (seq == appliedGainSeq && gain == appliedGain) return true;
+            try {
+                int rc = track.setVolume(gain);
+                if (isVolumeTrackLost(rc)) {
+                    Log.w(TAG, "AudioTrack.setVolume failed: " + rc + "; reconnecting");
+                    return false;
+                }
+                if (rc == AudioTrack.SUCCESS) {
+                    appliedGain = gain;
+                    appliedGainSeq = seq;
+                } else {
+                    appliedGain = -1f;
+                    appliedGainSeq = -1;
+                }
+                return true;
+            } catch (IllegalStateException e) {
+                Log.w(TAG, "AudioTrack.setVolume invalid state; reconnecting", e);
+                return false;
+            }
+        }
+    }
+
     /**
      * Unregister the current request. Android registers its focus listener before a
      * request returns, so this is required for pending, granted, failed and permanently
@@ -390,16 +397,25 @@ final class AudioLink {
             // this burst can no longer affect the next one.
             claim.abandoned = true;
             focus = null;
+        }
+        focusGranted = false;
+        focusPending = false;
+        setFocusGainLocked(0f);
+        appliedGain = -1f;
+        appliedGainSeq = -1;
+        // Silence the active track immediately without waiting for the worker's socket read.
+        if (active != null) {
+            try {
+                active.setVolume(0f);
+            } catch (IllegalStateException ignored) { }
+        }
+        if (claim != null) {
             try {
                 audioManager.abandonAudioFocusRequest(claim.request);
             } catch (RuntimeException e) {
                 Log.w(TAG, "audio focus abandon failed", e);
             }
         }
-        focusGranted = false;
-        focusPending = false;
-        focusGain = 0f;
-        appliedGain = -1f;
     }
 
     private void abandonFocus() {
@@ -446,7 +462,7 @@ final class AudioLink {
         raiseAudioPriority();
         byte[] header = new byte[16];
         AudioTimestamp ts = new AudioTimestamp();
-        int attempt = 0;
+        AudioReconnectPolicy reconnect = new AudioReconnectPolicy();
         while (running) {
             AudioTrack track = null;
             try (HostSocket s = HostSocket.connect(path)) {
@@ -462,7 +478,6 @@ final class AudioLink {
                     throw new IOException("unexpected format");
                 int encoding = bits == 32 ? AudioFormat.ENCODING_PCM_FLOAT : AudioFormat.ENCODING_PCM_16BIT;
                 int frame = channels * (bits / 8);
-                sampleBytes = bits / 8;
                 int mask = channels == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
                 int minBytes = AudioTrack.getMinBufferSize(rate, mask, encoding);
                 if (minBytes <= 0) throw new IOException("AudioTrack.getMinBufferSize: " + minBytes);
@@ -484,9 +499,10 @@ final class AudioLink {
                     builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
                 }
                 track = builder.build();
-                appliedGain = -1f;  // a fresh track starts at full volume; reapply focus gain
                 synchronized (this) {
                     if (!running) break;
+                    appliedGain = -1f;  // a fresh track starts at full volume; reapply focus gain
+                    appliedGainSeq = -1;
                     active = track;
                     route();
                 }
@@ -498,7 +514,7 @@ final class AudioLink {
                 // whole track, which is the default start threshold on streaming tracks.
                 if (Build.VERSION.SDK_INT >= 31) track.setStartThresholdInFrames(target);
                 // Reset retry backoff only after format validation and AudioTrack init succeed.
-                attempt = 0;
+                reconnect.onSessionReady();
                 int maxLagBytes = Math.max(bufBytes, rate * MAX_LAG_MS / 1000 * frame);
                 int keepBytes = (target + rate * 15 / 1000) * frame;
                 byte[] buf = new byte[Math.max(frame, rate / 100 * frame)];  // up to 10 ms per read
@@ -524,15 +540,7 @@ final class AudioLink {
                     if (trackActive) retryFocusIfNeeded();
                     // Apply focus gain once per cycle (only on change). Duck/silence never
                     // stops the reader: the socket keeps draining so the guest never stalls.
-                    float gain = 1f;  // player pinned full; duck rides on samples
-                    if (gain != appliedGain) {
-                        try {
-                            track.setVolume(gain);
-                            appliedGain = gain;
-                        } catch (IllegalStateException e) {
-                            return;  // track released under us
-                        }
-                    }
+                    if (!applyFocusGain(track)) break;
                     int joined = 0;
                     if (trackActive && carry == 0) {
                         int avail = in.available();
@@ -657,9 +665,7 @@ final class AudioLink {
                         // Apply the just-granted gain BEFORE play(), so a synchronous grant
                         // is never heard at full volume for one buffer. A denied request
                         // leaves gain at 0 and the frames are written but inaudible.
-                        float startGain = 1f;  // player pinned full; duck rides on samples
-                        try { track.setVolume(startGain); } catch (IllegalStateException e) { return; }
-                        appliedGain = startGain;
+                        if (!applyFocusGain(track)) break;
                         lastHead = track.getPlaybackHeadPosition();
                         written = 0;
                         played = 0;
@@ -671,7 +677,7 @@ final class AudioLink {
                         latencyMs = clampSyncMs(halLatencyMs + target * 1000 / rate);
                         track.play();
                         trackActive = true;
-                        applyAppGain(buf, usable);
+                        if (!applyFocusGain(track)) break;
                         int w = writeFully(track, pcm, buf, usable);
                         written += w / frame;
                         realEndFrame = written;
@@ -709,7 +715,6 @@ final class AudioLink {
                                 }
                             }
                         }
-                        applyAppGain(buf, usable);
                         int w = writeFully(track, pcm, buf, usable);
                         written += w / frame;
                         realEndFrame = written;
@@ -727,7 +732,14 @@ final class AudioLink {
                     carry = rem;
                 }
             } catch (IOException | RuntimeException e) {
-                if (running) Log.d(TAG, "audio link reconnect", e);
+                if (running) {
+                    AudioReconnectPolicy.LogLevel level = reconnect.recordFailure();
+                    if (level == AudioReconnectPolicy.LogLevel.FULL) {
+                        Log.d(TAG, "audio link reconnect", e);
+                    } else if (level == AudioReconnectPolicy.LogLevel.SUMMARY) {
+                        Log.d(TAG, "audio link reconnect (" + reconnect.failureCount() + "): " + e.getMessage());
+                    }
+                }
             } finally {
                 latencyMs = 0;
                 synchronized (this) {
@@ -743,7 +755,7 @@ final class AudioLink {
                 abandonFocus();
             }
             try {
-                Thread.sleep(BootWait.retryDelayMs(attempt++, 500));
+                Thread.sleep(reconnect.nextDelayMs());
             } catch (InterruptedException e) {
                 return;
             }
@@ -773,6 +785,11 @@ final class AudioLink {
         long delayMs = (presentNs - nowNs) / 1_000_000L;
         if (delayMs < queuedMs - 20 || delayMs > MAX_SYNC_MS * 2L) return -1;
         return (int) Math.max(0L, delayMs);
+    }
+
+    /** Whether {@link AudioTrack#setVolume(float)} reported a dead or uninitialized track. */
+    static boolean isVolumeTrackLost(int status) {
+        return status == AudioTrack.ERROR_INVALID_OPERATION || status == AudioTrack.ERROR_DEAD_OBJECT;
     }
 
     private static int clampSyncMs(int ms) {

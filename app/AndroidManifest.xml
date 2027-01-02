@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="dev.idroid.panel">
-    <!-- No versionCode or versionName here: scripts/build-apk.sh takes them from git. -->
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The package's name, its versions and the SDK levels are in app/build.gradle.kts. -->
 
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Built-in file manager: browse shared storage (/sdcard). -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
@@ -31,6 +30,7 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -48,29 +48,22 @@
          when the user turns it on. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Normal-level permission on OPLUS/OnePlus devices for receiving non-root stylus side-button
+         broadcasts from com.oplus.ipemanager; ignored on other OEMs. -->
+    <uses-permission android:name="com.oplus.ipemanager.permission.receiver.DOUBLE_CLICK" />
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Built-in OpenHarmony 7.0 runtime (MMSpace engine, merged into AndmiOS). -->
-    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
-        android:usesPermissionFlags="neverForLocation" />
-    <uses-feature android:name="android.hardware.wifi" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <uses-feature android:name="android.hardware.location" android:required="false" />
-    <permission android:name="com.mmspace.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
-        android:protectionLevel="signature" />
-    <uses-permission android:name="com.mmspace.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+    <!-- Debuggable in every build, so that run-as reaches the app's data directory. -->
     <application
         android:name=".IdroidApp"
+        android:debuggable="true"
         android:label="AndmiOS"
         android:icon="@mipmap/ic_app_icon"
         android:allowBackup="false"
-        android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Panel">
         <!-- Standalone download manager: speed / size / ETA / file actions. -->
@@ -83,13 +76,6 @@
         <!-- ColorOS-17-style software update: GitHub Release auto-check + accelerated download. -->
         <activity
             android:name=".UpdateActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
-            android:theme="@style/Theme.Home" />
-        <!-- iOS-style Harmony Space: download/install/launch OpenHarmony 7.0 firmware. -->
-        <activity
-            android:name=".HarmonyActivity"
             android:exported="false"
             android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation"
@@ -130,7 +116,6 @@
             android:windowSoftInputMode="adjustNothing|stateHidden"
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation">
-            <!-- A long press on the app's icon: the settings. -->
         </activity>
         <!-- Keep the watch's process-local kernel, display and link state separate from iOS. -->
         <activity
@@ -138,7 +123,7 @@
             android:supportsPictureInPicture="true"
             android:process=":watch"
             android:exported="false"
-            android:taskAffinity="dev.idroid.panel.watch"
+            android:taskAffinity="com.AndtmiOS.He.watch"
             android:launchMode="singleTask"
             android:excludeFromRecents="true"
             android:windowSoftInputMode="adjustNothing|stateHidden"
@@ -147,6 +132,15 @@
             android:name=".WatchActivity$Crown"
             android:process=":watch"
             android:exported="false" />
+        <!-- A desktop window opened again in the device's shape (DesktopWindow): no window, a
+             task of its own, gone from the recent apps. -->
+        <activity
+            android:name=".DesktopReshape"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="com.AndtmiOS.He.reshape"
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
         <!-- The settings, in a task of their own: opening them from the launcher's shortcut
              (which clears the task it starts in) leaves iOS's task as it is. -->
         <activity
@@ -155,6 +149,7 @@
             android:label="@string/settings_title"
             android:theme="@style/Theme.Home"
             android:taskAffinity="com.AndtmiOS.He.settings"
+            android:windowSoftInputMode="adjustResize"
             android:screenOrientation="portrait" />
         <activity
             android:name=".SetupActivity"
@@ -163,12 +158,18 @@
             android:screenOrientation="portrait" />
         <provider
             android:name=".WatchSettings"
-            android:authorities="dev.idroid.panel.watchsettings"
+            android:authorities="com.AndtmiOS.He.watchsettings"
             android:exported="false" />
         <!-- The logs' archives, to the app they are shared with (LogShare). -->
         <provider
             android:name=".LogProvider"
             android:authorities="com.AndtmiOS.He.logs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+        <!-- What iOS's AirDrop shares, to Quick Share (GuestAirDrop). -->
+        <provider
+            android:name=".AirDropProvider"
+            android:authorities="com.AndtmiOS.He.airdrop"
             android:exported="false"
             android:grantUriPermissions="true" />
         <provider
@@ -177,7 +178,7 @@
             android:exported="false" />
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="com.AndtmiOS.He.shizuku"
+            android:authorities="${applicationId}.shizuku"
             android:enabled="true"
             android:exported="true"
             android:multiprocess="false"
@@ -272,43 +273,23 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
             </intent-filter>
         </provider>
+        <!-- AndroidX's own start-up, in every process of the app: only the profile installer is of
+             use here. The emoji one looks for a font in other apps, the lifecycle one is its part. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
+            <meta-data
+                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+                tools:node="remove" />
+        </provider>
         <provider android:name=".ApkInstallProvider"
             android:authorities="com.AndtmiOS.He.installer"
             android:exported="true" android:grantUriPermissions="true" />
 
-        <!-- MMSpace OpenHarmony runtime components (built into AndmiOS, no separate APK). -->
-        <provider android:name="com.mmspace.app.ApkShareProvider"
-            android:exported="false"
-            android:authorities="com.AndtmiOS.He.share-apk;com.mmspace.app.share-apk"
-            android:grantUriPermissions="true" />
-        <provider android:name="com.mmspace.app.files.SharedDocumentsProvider"
-            android:permission="android.permission.MANAGE_DOCUMENTS"
-            android:exported="true"
-            android:authorities="com.AndtmiOS.He.documents;com.mmspace.app.documents"
-            android:grantUriPermissions="true">
-            <intent-filter>
-                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
-            </intent-filter>
-        </provider>
-        <service android:name="com.mmspace.app.runtime.MmspaceService"
-            android:exported="true"
-            android:foregroundServiceType="specialUse|mediaPlayback">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started local OpenHarmony runtime" />
-        </service>
-        <service android:name="com.mmspace.app.hardware.gpu.GpuService"
-            android:exported="false"
-            android:process=":gpu" />
-        <receiver android:name="com.mmspace.app.runtime.HdcEndpointReceiver"
-            android:permission="android.permission.DUMP"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.mmspace.app.HDC_ENDPOINT" />
-            </intent-filter>
-        </receiver>
-        <activity android:name="com.mmspace.app.DisplayActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|locale|layoutDirection"
-            android:theme="@style/Theme.MMSpace.Display" />
     </application>
 </manifest>

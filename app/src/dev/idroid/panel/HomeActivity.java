@@ -332,7 +332,8 @@ public final class HomeActivity extends Activity {
 
         spacer(root, dp(12));
 
-        // Row 2 — App Store + File Manager, aligned to the left (columns 1 and 2).
+        // Row 2 — App Store, File Manager, Software Update — columns 1-3 of the same
+        // 4-column grid (a 4th invisible cell keeps the column widths identical to row 1).
         // Same squircle + inset glyph style: white glyph on an iOS-blue squircle background.
         LinearLayout row2 = iconRow();
         View s1 = appIcon(R.drawable.ic_store_glyph, 0xFF3AA8FF, 0xFF0062D8,
@@ -364,21 +365,8 @@ public final class HomeActivity extends Activity {
         updateBadge = badge;
         badge.setVisibility(UpdateChecker.hasUpdate(this) ? View.VISIBLE : View.GONE);
 
-        // Harmony Space: built-in Droidmony v0.2.0 runtime (HUAWEI HarmonyOS 7).
-        // Harmony blue (indigo-leaning) squircle, distinct from the App Store sky blue.
-        View s4 = appIcon(R.drawable.ic_harmony_logo, 0xFF5E9CFF, 0xFF2D5BE8,
-                R.string.home_harmony_entry, true, 0.28f, v -> {
-                    Intent hi = new Intent(this, HarmonyActivity.class);
-                    boolean ready = false;
-                    try {
-                        getPackageManager().getPackageInfo("moe.n4tsu.ash", 0);
-                        ready = true;
-                    } catch (Throwable ignored) {}
-                    if (ready) hi.putExtra("auto_boot", true);
-                    startActivity(hi);
-                    overridePendingTransition(0, 0);
-                });
-        weightRow(row2, s1, s2, s3, s4);
+        View row2Filler = new View(this);
+        weightRow(row2, s1, s2, s3, row2Filler);
         root.addView(row2);
     }
 

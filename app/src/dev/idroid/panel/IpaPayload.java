@@ -3,6 +3,7 @@ package dev.idroid.panel;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -10,7 +11,9 @@ import java.io.RandomAccessFile;
 import java.nio.channels.Channels;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,6 +24,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Document;
@@ -42,7 +46,18 @@ final class IpaPayload {
     static final String BAD_INFO = "Its Info.plist cannot be read (it is not a property list).";
     static final String NO_NAMES = "Its Info.plist has no bundle identifier or executable.";
     static final String NO_EXECUTABLE = "Its executable is missing.";
+    static final String NO_ARM64 = "It has no 64-bit ARM code.";
+    static final String CUT_SHORT = "Its executable is cut short.";
+    static final String ENCRYPTED =
+            "It is encrypted by the App Store. Only decrypted IPA files can be installed.";
     private static final long MAX_INFO = 16L << 20;
+
+    // mach/machine.h, mach-o/fat.h and mach-o/loader.h, as the file reads them.
+    private static final long FAT_MAGIC = 0xCAFEBABEL;   // fat_header, big-endian
+    private static final long MH_MAGIC_64 = 0xFEEDFACFL;  // mach_header_64, little-endian
+    private static final long CPU_TYPE_ARM64 = 0x0100000C;
+    private static final int LC_ENCRYPTION_INFO_64 = 0x2C;
+    private static final int MACH_HEADER_64 = 32;
 
     private IpaPayload() { }
 
@@ -61,7 +76,9 @@ final class IpaPayload {
 
     /** What the daemon would say about the app in `staging`, or null when it can install it. */
     static String check(File staging) {
+        if (staging == null) return ONE_APP;
         File payload = new File(staging, "Payload");
+        if (!Files.isDirectory(payload.toPath(), LinkOption.NOFOLLOW_LINKS)) return ONE_APP;
         String[] names = payload.list();
         if (names == null) return ONE_APP;
         File app = null;
@@ -71,15 +88,10 @@ final class IpaPayload {
             if (++apps > 1) return ONE_APP;
             app = new File(payload, name);
         }
-        if (apps != 1 || app == null || !app.isDirectory()) return ONE_APP;
-        File plist = new File(app, "Info.plist");
-        if (!plist.isFile() || plist.length() == 0 || plist.length() > MAX_INFO) return BAD_INFO;
-        Map<String, String> info;
-        try {
-            info = read(Files.readAllBytes(plist.toPath()));
-        } catch (IOException | RuntimeException unreadable) {
-            return BAD_INFO;
-        }
+        if (apps != 1 || app == null || !Files.isDirectory(app.toPath(), LinkOption.NOFOLLOW_LINKS)) return ONE_APP;
+        byte[] plistBytes = readBounded(new File(app, "Info.plist").toPath(), MAX_INFO);
+        if (plistBytes == null || plistBytes.length == 0) return BAD_INFO;
+        Map<String, String> info = read(plistBytes);
         if (info == null) return BAD_INFO;
         String bundle = info.get("CFBundleIdentifier"), exe = info.get("CFBundleExecutable");
         if (bundle == null || bundle.isEmpty()) return NO_NAMES;
@@ -87,9 +99,94 @@ final class IpaPayload {
         if (exe == null || exe.isEmpty() || exe.equals(".") || exe.equals("..")
                 || exe.indexOf('/') >= 0 || exe.indexOf('\0') >= 0)
             return NO_NAMES;
-        File binary = new File(app, exe);
-        if (!binary.isFile() || binary.length() == 0) return NO_EXECUTABLE;
+        if (!isRegularFileNoFollow(new File(app, exe).toPath())) return NO_EXECUTABLE;
+        return executable(new File(app, exe));
+    }
+
+    /**
+     * What the daemon says of the executable (idroid-installd.m, executableProblem): a device runs
+     * 64-bit ARM code, and an App Store download is still encrypted. Read here, before the whole
+     * IPA is copied into the inbox to fail there.
+     */
+    private static String executable(File file) {
+        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+            long size = in.length();
+            if (size < MACH_HEADER_64) return NO_EXECUTABLE;
+            byte[] head = new byte[MACH_HEADER_64];
+            in.readFully(head);
+            if (unsigned(head, 0, 4) == FAT_MAGIC) {
+                byte[] arch = new byte[20];
+                boolean any = false;
+                for (long i = 0, count = unsigned(head, 4, 4); i < count; i++) {
+                    long at = 8 + 20 * i;  // fat_header, then a fat_arch each
+                    if (at + arch.length > size) break;
+                    in.seek(at);
+                    in.readFully(arch);
+                    if (unsigned(arch, 0, 4) != CPU_TYPE_ARM64) continue;
+                    any = true;
+                    String problem = slice(in, unsigned(arch, 8, 4), size);
+                    if (problem != null) return problem;
+                }
+                return any ? null : NO_ARM64;
+            }
+            if (le32(head, 0) != MH_MAGIC_64 || le32(head, 4) != CPU_TYPE_ARM64) return NO_ARM64;
+            return slice(in, 0, size);
+        } catch (IOException | RuntimeException unreadable) {
+            return NO_EXECUTABLE;
+        }
+    }
+
+    /** One 64-bit ARM Mach-O at `at`: the daemon's answers about its bounds and its encryption. */
+    private static String slice(RandomAccessFile in, long at, long size) throws IOException {
+        if (at + MACH_HEADER_64 > size) return CUT_SHORT;
+        in.seek(at);
+        byte[] mach = new byte[MACH_HEADER_64];
+        in.readFully(mach);
+        long end = at + MACH_HEADER_64 + le32(mach, 20);  // its load commands
+        if (end > size) return CUT_SHORT;
+        byte[] command = new byte[24];  // an encryption_info_command_64, the longest one read
+        for (long i = 0, count = le32(mach, 16), offset = at + MACH_HEADER_64;
+                i < count && offset + command.length <= end; i++) {
+            in.seek(offset);
+            in.readFully(command);
+            long length = le32(command, 4);
+            if (length < 8) break;
+            if (le32(command, 0) == LC_ENCRYPTION_INFO_64 && le32(command, 16) != 0) return ENCRYPTED;
+            offset += length;
+        }
         return null;
+    }
+
+    private static boolean isRegularFileNoFollow(Path path) {
+        try {
+            BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return attrs.isRegularFile() && attrs.size() > 0;
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    /** Reads a non-symlink regular file up to {@code maxBytes}, or returns null if rejected or unreadable. */
+    static byte[] readBounded(Path path, long maxBytes) {
+        if (path == null || maxBytes < 0) return null;
+        try {
+            BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!attrs.isRegularFile() || attrs.size() > maxBytes) return null;
+            try (InputStream in = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS);
+                 ByteArrayOutputStream out = new ByteArrayOutputStream((int) Math.min(Math.max(attrs.size(), 64L), 65536L))) {
+                byte[] buf = new byte[8192];
+                long total = 0;
+                for (int n; (n = in.read(buf)) >= 0; ) {
+                    if (n == 0) continue;
+                    total += n;
+                    if (total > maxBytes) return null;
+                    out.write(buf, 0, n);
+                }
+                return out.toByteArray();
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
     }
 
     /** The top-level dictionary of a property list, in either of the two formats. */
@@ -105,8 +202,15 @@ final class IpaPayload {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setExpandEntityReferences(false);
+            try {
+                factory.setXIncludeAware(false);
+            } catch (UnsupportedOperationException unsupported) {
+                // Parsers differ in XInclude support.
+            }
+            feature(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true);
             feature(factory, "http://xml.org/sax/features/external-general-entities", false);
             feature(factory, "http://xml.org/sax/features/external-parameter-entities", false);
+            feature(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
             DocumentBuilder builder = factory.newDocumentBuilder();
             // Every real Info.plist declares Apple's DTD; none needs what it points at.
             builder.setEntityResolver((id, system) -> new InputSource(new ByteArrayInputStream(new byte[0])));
@@ -425,7 +529,8 @@ final class IpaPayload {
     /**
      * Checks that a symlink target is a non-empty relative path whose lexically normalized
      * destination stays strictly inside the owning {@code .app} bundle (or {@code payloadRoot} if
-     * the link is not inside a top-level {@code .app}).
+     * the link is not inside a top-level {@code .app}). {@code ..} is taken only at the start: after
+     * a name, which can be another link, the file system may go elsewhere than the text says.
      */
     static boolean symlinkTargetSafe(File payloadRoot, File linkFile, String rawTarget) {
         if (payloadRoot == null || linkFile == null || rawTarget == null
@@ -444,6 +549,18 @@ final class IpaPayload {
         Path boundary = relLink.getNameCount() >= 2 && relLink.getName(0).toString().endsWith(".app")
                 ? root.resolve(relLink.getName(0))
                 : root;
+        Path at = parentPath;
+        boolean named = false;
+        for (String part : rawTarget.split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (!part.equals("..")) {
+                named = true;
+            } else if (named || at.equals(boundary)) {
+                return false;
+            } else {
+                at = at.getParent();
+            }
+        }
         Path resolved = parentPath.resolve(rawTarget).normalize();
         return resolved.startsWith(boundary) && !resolved.equals(boundary);
     }

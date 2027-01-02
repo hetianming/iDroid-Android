@@ -1,155 +1,331 @@
 # AndmiOS
 
-> 基于官方完整源码的第三方定制构建：在安卓手机上原生运行 **iOS**，并在首页内置完整 **华为原版 HarmonyOS 7「鸿蒙空间」（Droidmony）**，配 iOS 风格首页、内置导航隔离与软件更新等增强。
+> 基于 [tiann/iDroid](https://github.com/tiann/iDroid) 官方 **v0.15.2** 完整源码的第三方定制构建，**纯 iOS，不含任何 HarmonyOS / Droidmony 内容**。官方功能一点不砍，定制全部保留。
 >
 > - **安装包名**：`com.AndtmiOS.He`（显示名 **AndmiOS**）
-> - **官方基线**：`tiann/iDroid` `v0.12.0` 系列主线（版本串 `0.12.0-193-gb0020f93`，上游 commit `6071077`）
-> - **当前版本**：`v1748`（`versionCode=1748` / `versionName=0.12.0-193-gb0020f93-home-1748`）
-> - **当前交付**：[AndmiOS v1748 · 内置 Droidmony 鸿蒙空间 + Hook 适配](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1748) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1748/AndmiOS-v1748-Droidmony.apk)
-> - **软件内更新检测地址**：`https://api.github.com/repos/hetianming/iDroid-Android/releases/latest`（每次发布均在本仓库，软件更新页可直接检测并升级）
-> - **更新日记**：[CHANGELOG-ANDMIOS.md](CHANGELOG-ANDMIOS.md)
+> - **官方基线**：`v0.15.2`（上游 commit `416b5ad`），与官方源码树逐字节一致
+> - **当前版本**：`v1779`（`versionCode=1779` / `versionName=0.15.2-home-1779`）
+> - **当前交付**：[GitHub Release · andmios-c1779](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1779) · [直接下载 APK](https://github.com/hetianming/iDroid-Android/releases/download/andmios-c1779/AndmiOS-v1779-正式发布版.apk)
+> - **更新日记**：[CHANGELOG-ANDMIOS.md](CHANGELOG-ANDMIOS.md)；软件内更新检测本仓库 `releases/latest`，发布 Tag 命名 `andmios-c<code>`
+> - **AndmiOS 定制**：iOS 风格首页（4 列图标对齐、长按右上角电池 1.5 秒回首页）、App Store / 下载管理、文件管理与 IPA 安装、软件更新、独立音量与宿主机音量隔离、默认沉浸、开机动画与音效、内嵌 NoNavBar v6.11 纯 iOS 导航隔离、**iOS 18.6.2 全屏适配**（保留原生逻辑尺寸 + 宿主拉伸铺满，键盘「123」正常；iOS 27 系列零影响）
 > - **许可**：GPL-3.0，与官方一致，见 [LICENSE](LICENSE)
 
 ---
 
-## 目录
+以下为上游官方 iDroid 说明文档：
 
-- [官方来源与致谢](#官方来源与致谢)
-- [功能总览](#功能总览)
-- [使用介绍](#使用介绍)
-  - [1. 首页与启动](#1-首页与启动)
-  - [2. 进入 iOS](#2-进入-ios)
-  - [3. 进入鸿蒙空间](#3-进入鸿蒙空间)
-  - [4. 返回首页与隐藏宿主机导航栏](#4-返回首页与隐藏宿主机导航栏)
-  - [5. 软件更新](#5-软件更新)
-  - [6. App Store、下载管理与文件管理](#6-app-store下载管理与文件管理)
-  - [7. 独立音量与开机动画](#7-独立音量与开机动画)
-- [目录结构](#目录结构)
-- [构建](#构建)
-- [安装说明](#安装说明)
+<p align="center">
+  <img src="assets/idroid-logo.svg" alt="iDroid" width="96" height="96">
+</p>
 
----
+<h1 align="center">iDroid</h1>
 
-## 官方来源与致谢
+<p align="center">
+  Run unmodified iOS natively on Android, inside an ordinary app.<br>
+  Or iPadOS, macOS, watchOS, tvOS.<br>
+  No flashing. No root. No CPU emulation.
+</p>
 
-AndmiOS 的所有核心运行能力均来自以下开源项目，在此向原作者与社区致以感谢：
-
-| 部分 | 官方主仓库 | 说明 |
-|---|---|---|
-| **iOS 引擎** | [tiann/iDroid](https://github.com/tiann/iDroid) | 在 arm64 安卓上原生运行未修改的 iOS：不使用 CPU 模拟、不使用虚拟机管理程序，由 `ikernel` 替代 XNU 内核，固件从 Apple 服务器按需下载。AndmiOS 完整沿用其官方 iOS 引擎与启动链，仅叠加外围体验定制。 |
-| **鸿蒙空间引擎** | [NarYuki/Droidmony](https://github.com/NarYuki/Droidmony) | 以普通 App 方式在 arm64 安卓上原生运行 **HUAWEI 原版 HarmonyOS 7**，免 Root、免虚拟机。AndmiOS 内置其 `v0.2.0` 完整 APK（`assets/droidmony.apk`），首次进入鸿蒙空间时安装到手机；引擎本身以 AGPL-3.0 开源。 |
-| **HarmonyOS 固件** | HUAWEI 官方服务器（由 Droidmony 按需下载） | 手机版 Pura 70 Pro+ 约 7GB、桌面版 MateBook Pro 约 12GB，也可使用已有的官方更新包；AndmiOS 不再内置或分发任何华为固件。 |
-
-> 鸿蒙空间运行的是**华为原版 HarmonyOS 7**（Pura 70 Pro+ / MateBook Pro），不是开源 OpenHarmony；Droidmony 仍在开发中，目前主要支持 Snapdragon 机型，部分 Mali / Immortalis GPU 为试验支持，AppGallery 下载、通话短信暂不支持。
+<p align="center">
+  <a href="https://idroid.run/">Website</a> ·
+  <a href="https://github.com/tiann/iDroid/releases/latest">Download APK</a> ·
+  <a href="https://youtube.com/shorts/Af5EwiU-crM">Demo Video</a> ·
+  <a href="KNOWN-ISSUES.md">Known Issues</a> ·
+  <a href="https://github.com/tiann/iDroid/discussions">Discussions</a>
+</p>
 
 ---
 
-## 功能总览
+iDroid runs an unmodified iOS system on Android — up to the Home Screen and apps — natively
+on your phone's arm64 CPU, inside an ordinary app, without root or flashing. There is no CPU
+emulation and no hypervisor: a small program, `ikernel`, stands in for Apple's XNU kernel.
+Apple's other systems are built on the same kernel, so iDroid runs them too: see
+[Supported systems](#supported-systems).
 
-| 模块 | 说明 |
-|---|---|
-| 首页 | iOS 风格启动页，保留原版 `ic_apple_logo`；仅保留鸿蒙 LOGO +「鸿蒙空间」四字名入口 |
-| iOS | 沿用官方 iDroid 引擎，完整原生 iOS 手势与体验 |
-| 鸿蒙空间 | 内置 Droidmony v0.2.0 引擎，进入华为原版 HarmonyOS 7（免 Root、免虚拟机），固件由 Droidmony 按需下载或本地更新包导入 |
-| 导航隔离 | 内置 Xposed/LSPosed 模块 `NoNavBar` v6.6，进 iOS / HarmonyOS 画面隐藏宿主机状态栏与导航条，回首页恢复，锁屏时钟正常 |
-| 软件更新 | 检测本仓库最新 Release，国内多线路测速 + 16 线程满速下载 + root 静默安装 |
-| App Store | 精选 / 应用 / 搜索 / 软件源，支持 AltStore / SideStore JSON 源 |
-| 文件管理 | 内置单栏文件管理，浏览、复制、移动、重命名、删除，长按菜单与批量安装 IPA |
-| 音量 | 宿主媒体音量与 iOS 音量独立，进 iOS 拉满并记忆原值，回首页精确恢复 |
-| 开机动画 | 薄荷绿安卓机器人捧被咬红苹果，纯黑底、匀速推镜、交替单眼眨眼，保留特效配音（可开关） |
+> **Work in progress.** Expect rough edges and missing features. iDroid contains no Apple
+> software: the app downloads the firmware directly from Apple's servers onto your device.
 
----
+## Demo
 
-## 使用介绍
+<p align="center">
+  <a href="https://youtube.com/shorts/Af5EwiU-crM">
+    <img src="https://img.youtube.com/vi/Af5EwiU-crM/maxresdefault.jpg" alt="iOS 27.2 running on Android in an ordinary app" width="600">
+  </a>
+</p>
 
-### 1. 首页与启动
+<p align="center">
+  <a href="https://youtube.com/shorts/Af5EwiU-crM">Watch on YouTube Shorts: iOS 27.2 running on Android in an ordinary app</a>
+  · Interactive preview at <a href="https://idroid.run/">idroid.run</a>
+</p>
 
-- 打开 AndmiOS、或点击常驻通知，**优先进入首页**，不会直接启动客体系统。
-- 首页保留官方原版纯白苹果矢量标 `ic_apple_logo`，不做替换；桌面图标为独立蓝渐变图标，可与官方 iDroid 双开共存。
-- 首页提供两个入口：**启动 iOS**、**鸿蒙空间**（蓝色 12 瓣鸿蒙 LOGO + 四字名，无边框、透明背景）。
-- 首页右上角电池区域**长按 1.5 秒**可随时返回首页。
-- 首页「手势指南」弹窗（iOS UIAlertController 风格）提供返回说明与导航隔离模块一键安装按钮。
+## Supported systems
 
-### 2. 进入 iOS
+| System | Device | Status | Download | Free storage |
+| --- | --- | --- | --- | --- |
+| **iOS 27.2.1** | iPhone 14 | Default, the most complete | 11 GB | 50 GB |
+| **iOS 18.6.2** | iPhone 14 | Supported, without some features (below) | 9 GB | 39 GB |
+| **iPadOS 27.2.1** | iPad mini (6th generation) | Supported | 10.5 GB | 50 GB |
+| **macOS 27.2.1** | MacBook Air (M1) | Experimental | 14 GB | 65 GB |
+| **watchOS 27.2** | Apple Watch Series 9 | Experimental | 5 GB | 24 GB |
+| **tvOS 27.3** ([guide](docs/tvos.md)) | Apple TV 4K | Experimental | 5 GB | 26 GB |
+| **HomeView Software 27.3** ([guide](docs/homeview.md)) | Apple HomeView | Experimental | 7.4 GB | 29 GB |
+| **visionOS 27.2.1** ([guide](docs/visionos.md)) | Apple Vision Pro | Experimental, single display | 12.3 GB | 45 GB |
 
-- 在首页点「启动 iOS」，首次按官方 iDroid 流程准备固件后即可进入原生 iOS。
-- iOS 侧手势、内核、启动链完全沿用 [tiann/iDroid](https://github.com/tiann/iDroid) 官方实现。
-- 进入 iOS 前台时，导航隔离模块自动隐藏宿主机状态栏与底部导航条/手势；**长按右上角电池图标 1.5 秒返回 AndmiOS 首页**，返回后自动恢复宿主机状态栏与导航栏。
+Choose one on the welcome screen, and add others later in **Settings → Device**. The app
+downloads and prepares each of them on the phone. They are installed side by side, each with
+its own apps and data, and one runs at a time. In the experimental ones, some system services
+and apps do not work yet.
 
-### 3. 进入鸿蒙空间
+iOS 18.6.2 is a second iPhone beside the first. Bluetooth, CarPlay, the Apple Watch link,
+AirDrop to Quick Share, packages and tweaks, the Dynamic Island and other screen sizes than the
+iPhone 14's are made for iOS 27.2.1 and not offered there.
 
-Droidmony v0.2.0 运行引擎已内置在 AndmiOS 中，免 Root、免虚拟机：
+## What it can do
 
-1. 在首页点「鸿蒙空间」进入连接页；若宿主机环境未就绪，会先弹出「启动鸿蒙前 · 环境准备」面板（已 Root 可一键自动完成开发者选项、子进程限制、后台白名单与权限；未 Root 按卡片逐项设置后点「重新检测并继续」）。
-2. 点「进入鸿蒙空间」：首次会把内置的 `assets/droidmony.apk` 安装到手机（Root 静默安装，无 Root 调起系统安装器），随后自动拉起 Droidmony。
-3. **首次配置容器**：在 Droidmony 中按引导从 HUAWEI 服务器下载约 7GB 原版 HarmonyOS 7 固件（桌面版 12GB，需至少 13GB / 22GB 可用空间），也可选择已有的官方更新包；创建容器并启动即可进入 HarmonyOS 桌面。已配置过容器且开启自动启动时，再次点「进入鸿蒙空间」会直接恢复上次容器。
-4. 进入 HarmonyOS 画面（`moe.n4tsu.ash/.Main`）后，导航隔离模块自动隐藏宿主机状态栏与导航条；返回 Droidmony 设置页或切回 AndmiOS 首页即自动恢复。
+This list is about iOS; the other systems share the kernel, the graphics and the network.
 
-### 4. 返回首页与隐藏宿主机导航栏
+- **Ordinary app, no flashing or root.** Your Android system and data stay untouched.
+  Switching away keeps iOS running in the background; force-stopping or uninstalling the app
+  shuts it down cleanly.
+- **Native speed.** iOS code runs directly on your phone's CPU with no instruction
+  translation. After initial setup, iOS boots to the Home Screen in under a minute.
+- **Hardware-accelerated graphics (up to 120 FPS).** Metal runs on your phone's GPU via
+  Vulkan at up to your screen's refresh rate. Devices without a supported GPU are not
+  supported; CPU rendering can be chosen there, and is slow.
+- **Full-screen touch, gestures, keys, and sound.** Displays edge-to-edge around camera
+  cutouts, supports iOS edge swipes (Home, Control Center) and Android volume keys, and
+  plays iOS audio through your speaker.
+- **Internet access.** iOS apps share your Android device's outbound network connection,
+  while internal listening services stay confined to loopback.
+- **Install `.ipa` apps.** Share an `.ipa` file to iDroid or open it with *"Install in
+  iOS"* to install unencrypted builds onto the Home Screen. (App Store downloads are
+  encrypted and will not run.) The same installer accepts IPA-format `.tipa` files.
+  For downloads inside iOS, install **iDroid Assistant** in Android settings
+  within iDroid, then share a file from Files to iDroid and confirm in iOS.
+  This does not provide TrollStore privileges.
+- **Browse an Android folder in Files (experimental).** Choose *Shared Android folder*
+  in iDroid settings and grant read access to one folder. In the iOS assistant, tap
+  *Connect or refresh Android folder*, then enable *iDroid* in *Files → Browse → … → Edit*.
+  Update the assistant in iDroid settings after upgrading the bundled provider.
+  Refresh from the assistant after changes. Stopping sharing blocks new reads but
+  does not erase copies already downloaded to iOS.
 
-- **iOS**：长按右上角电池图标 1.5 秒返回首页。
-- **鸿蒙空间**：在 HarmonyOS 画面用**三指菜单**返回 Droidmony，再切回 AndmiOS 首页；或直接从多任务切回首页。
-- 进入 iOS 前台或 HarmonyOS 画面（`moe.n4tsu.ash/.Main` / `.Menu`）时自动隐藏宿主机状态栏与导航条；**从顶部下滑可唤出被隐藏的宿主机状态栏**；返回首页后自动恢复，锁屏大时钟正常显示。
-- 需先在首页「手势指南」中安装内置 `NoNavBar` v6.6 模块（`versionCode=66`），并在 LSPosed 中启用、勾选作用域「系统界面」+「AndmiOS」后重启 SystemUI（或重启手机）生效。该模块沿用已验证的隐藏/恢复与锁屏时钟保护机制，仅把前台白名单扩展到 `.MainActivity`、`.HarmonyActivity`、`.DisplayActivity` 与 `moe.n4tsu.ash` 的 `.Main` / `.Menu`；首页 `HomeActivity` 与 Droidmony 设置页 `Home` 不受影响，不会锁首页。
+## How it works
 
-### 5. 软件更新
+Android phones and Apple's devices share the arm64 architecture, so iDroid replaces only the
+kernel. iOS is the example here; the other systems run the same way:
 
-- 首页进入「软件更新」会自动检测 [本仓库最新 Release](https://github.com/hetianming/iDroid-Android/releases/latest)，通过版本号 `andmios-c<code>` 判断是否新版本。
-- 检测到新版本后可一键更新：自动测速选择国内加速线路，16 线程分段满速下载，显示百分比、速度、大小与预计剩余时间；root 环境支持静默安装覆盖。
-- **请始终以本仓库 `hetianming/iDroid-Android` 的 Release 为准**，其他仓库的发布不会被软件检测到。
+- **`ikernel` plays XNU.** Every system call iOS makes is intercepted via `seccomp` and
+  answered by `ikernel` (BSD calls, Mach IPC, IOKit, and more).
+- **Real processes.** Each iOS process runs as a Linux process inside the app's sandbox,
+  sharing kernel state through shared memory.
+- **Metal on your GPU.** On supported GPUs, Metal is translated to Vulkan through
+  [reims-vgpu](https://github.com/steelbrain/reims-vgpu) and `metal2vulkan`, with CPU
+  rendering as fallback.
+- **Hardware described, not emulated.** The display, touch, volume keys, speaker, and motion
+  sensors (accelerometer, gyroscope, magnetometer, with device motion and which way up the
+  phone is held, so the screen turns with it), and the ambient light sensor (for True Tone)
+  are exposed directly to iOS as its own devices.
 
-### 6. App Store、下载管理与文件管理
+For technical details, see [docs/architecture.md](docs/architecture.md) and
+[gpu/README.md](gpu/README.md).
 
-- **App Store**：精选、应用、搜索、软件源四个标签；支持添加 AltStore / SideStore 格式 JSON 源，内置稳定源默认启用。
-- **下载管理**：独立页面，后台下载、暂停/继续、重试、删除，显示进度、速度与文件路径。
-- **文件管理**：内置单栏文件管理，支持浏览内部存储与隐藏文件、复制/移动/重命名/新建文件夹/删除、长按菜单与多选。
-- **IPA 安装**：本地文件、URL 链接、商店、文件管理多渠道；可批量加入安装队列，root 环境下静默安装到 iOS。
+## Requirements
 
-### 7. 独立音量与开机动画
+The in-app setup guide checks your device automatically. See
+[KNOWN-ISSUES.md](KNOWN-ISSUES.md) for current device and GPU compatibility.
 
-- **独立音量**：进 iOS 时把宿主 `STREAM_MUSIC` 拉满提供余量并记忆原音量；iOS 内音量作为每音轨增益，不写宿主音量；回首页 300ms 后精确恢复记忆值。
-- **开机动画**：「原神启动」特效之后为薄荷绿安卓机器人捧被咬红苹果，纯黑无背景、匀速推镜、交替单眼眨眼，保留参考视频原音轨特效配音；可在设置中开关。
+| Requirement | Details |
+| --- | --- |
+| **Processor** | arm64 with LSE atomics |
+| **Kernel** | Linux 4.19+ without pointer authentication. With it, Linux 5.13+ or a kernel with PAC key control backported (e.g. Android 5.10 GKI). |
+| **Memory** | 6 GB RAM minimum (8 GB recommended). Devices with 4 GB or less are not supported. |
+| **Free storage** | 50 GB free for iOS (less when using a local IPSW file), 24 to 65 GB for [the other systems](#supported-systems) |
+| **GPU** | Android 11 or later and a supported GPU ([KNOWN-ISSUES.md](KNOWN-ISSUES.md#gpu)). Other devices are not supported: iOS starts there only once you choose CPU rendering, which is slow. |
+| **Firmware** | iOS 27.2.1 for iPhone 14, or [another system's](#supported-systems), downloaded from Apple's servers during setup (Apple's software, under Apple's license; complying with that license is up to you) |
 
----
+## Getting started
 
-## 目录结构
+1. Download the latest `iDroid-*.apk` from
+   [Releases](https://github.com/tiann/iDroid/releases/latest), install it, and open it.
+   Untested builds of the latest code, made at every change, are the
+   [beta](https://github.com/tiann/iDroid/releases/tag/beta) pre-release; turn on
+   **Settings → About and updates → Beta builds** to be offered them in the app.
+2. Choose a system (iOS unless you pick another) and follow the first-run setup guide:
+   - **Check device:** checks processor, kernel, memory, storage, and GPU.
+   - **Allow processes:** lifts Android's child-process ("phantom process") limit
+     (Developer options on Android 13+, ADB on Android 12) and allows background running.
+   - **Get firmware:** downloads the required firmware (~11 GB for iOS, resumable) from
+     Apple's servers, or lets you pick a firmware file already on your phone.
+   - **Prepare:** unpacks and prepares the firmware on the phone (about two minutes).
+3. **Boot.** The first boot of iOS takes a few minutes at the Apple logo, like setting up a
+   newly restored iPhone. Later boots take under a minute and go straight to the Home Screen
+   (by default there is no lock screen, and the side button does not lock; Settings → Display and graphics → Lock Screen turns the guest's own Lock Screen on, locking iOS when you leave iDroid and waking it to the Cover Sheet when you return — swipe up to unlock, with no guest passcode, so Android's lock remains the protection). macOS starts at its login
+   window instead: sign in as `darwin` with the password `darwin`.
+4. **Add another system** (optional) in **Settings → Device**, and switch between the
+   installed ones there. Switching shuts down the one that is running.
 
-```
-.
-├── app/                  # 完整官方源码 + 已应用的全部定制（含内置 Droidmony 引擎与 NoNavBar v6.6）
-├── CHANGELOG-ANDMIOS.md  # AndmiOS 更新日记
-├── build-release.sh      # release 打包与签名脚本
-├── gpu/ kernel/ guest/   # 官方 GPU、内核、客体相关源码（原样保留）
-├── overlay/ releases/    # 历史定制叠加层与交付包归档
-├── LICENSE               # GPL-3.0
-└── README.md
-```
+### Getting back to Android
 
----
+Leave iDroid the way you leave any app, with the Android home gesture or the recents button, then long press the iDroid icon on your home screen, open Settings, and scroll to the bottom of the first page. **Shut down all instances** stops the running systems, the GPU host and the background service, then closes the app, and you are back on Android. Apps and data stay where they are.
 
-## 构建
+The Android back button will not do it. On iPhone it sends the iOS home command, which keeps you inside.
 
-环境要求：Android SDK（`ANDROID_HOME`，含 build-tools 34.0.0 与 android-36/37 platform）、NDK、JDK、`curl`、`zipalign`/`apksigner`；静默安装等增强功能需要 root。
+Swiping the app away is not the same thing either. iOS keeps running in the background until you shut it down, unless you turn on **Shut down iOS on swipe** under Settings, Navigation and input.
+
+If you want the space back rather than a way out, delete the system instead: Settings, Device, **Delete a system**.
+
+### External keyboards
+
+Connect a physical keyboard to Android before boot or while iOS is running. The phone
+accepts up to eight keyboards independently, including standalone keypads that
+Android identifies by their ten numeric keypad keys. To select a layout in iOS, open
+**Settings → General → Keyboard → Hardware Keyboard**. Android forwards key presses.
+iOS handles input methods and key repeat. Leaving the panel releases held keys.
+Unplugging the last keyboard removes it from iOS and restores software input.
+Android can reserve system shortcuts and some keyboards handle Fn internally. Lock lights
+can follow iOS only when Android exposes them as individually controllable lights.
+
+### External mice
+
+Connect a mouse to Android before or while iOS is running. iOS receives up to eight
+independent mice with relative movement, horizontal and vertical scrolling and up to
+eight buttons when Android delivers the extra buttons as distinct keys. Apps can
+use `GCMouse` directly. iDroid does not draw a cursor or turn clicks into touches.
+If a typing keyboard also advertises a mouse, its pointer appears only after actual
+movement, a mouse button press or scrolling. Typing alone does not capture the pointer.
+
+For the iPhone system pointer, enable **Settings → Accessibility → Touch → AssistiveTouch**
+in iOS. **Pointer Style** controls automatic hiding. **Always Show Menu** controls the
+floating menu button.
+
+### Stylus
+
+An Android stylus such as the S Pen is an Apple Pencil on the iPad, with pressure, tilt,
+hovering and the eraser. A click of the pen's button is the Pencil's double-tap (in Notes,
+for example, it switches to the eraser and back). The iPhone and the Mac take no Apple Pencil,
+so there the pen is a mouse: hovering moves the pointer, the tip taps (the Mac's left
+button), and a click of the pen's button, or the tip with the button held, is a right click. The iPhone shows its
+pointer only with AssistiveTouch on, as for a mouse.
+
+### Game controllers
+
+Connect up to four controllers to Android before boot or while iOS is running.
+Each has its own sticks, triggers, buttons, player indicator and vibration output.
+Disconnecting one releases its controls without resetting the others. Games use the
+system Game Controller framework. Controller-specific features depend on what Android
+exposes. Player lights and independent motors require support from the controller and
+Android. Nintendo player assignment stays in iOS because Android's Switch LED driver can
+block input across the entire phone. iDroid never opens a light session on these
+controllers or drives raw brightness LEDs as player indicators. Rumble needs Android
+to expose a controller vibrator. For instance, a Switch-compatible controller can
+provide motion but not vibration on a kernel built without Nintendo force feedback.
+
+A left and right Joy-Con automatically share one slot. Existing pairs stay together.
+Disconnect either half to use the other separately. With several unmatched
+halves, Android device order decides the pairs.
+
+On Android 12 or later, controllers can supply their own accelerometer and gyroscope
+and receive RGB light commands. DualShock 4 and DualSense touchpads need absolute
+Android touchpad events. Elite paddles and M1–M4 need distinct key codes. Buttons
+that firmware maps to the same codes as face buttons remain indistinguishable.
+An unambiguously matched USB controller headset can play the guest's audio. Other
+audio routes stay with Android. There is no controller microphone input, programmable
+DualSense trigger resistance, HD audio haptics or vendor configuration editor.
+
+For local builds, run `scripts/build-gamepad.sh` before `scripts/build-apk.sh` to include
+the feedback plug-in. No USB takeover or root is needed.
+
+### Running in Docker
+
+You can also run iOS with iDroid on an `arm64` Linux host (Linux 5.13+) or an Apple Silicon Mac
+(via OrbStack, Docker Desktop, or Colima) with at least 8 GB of RAM available to Docker
+(on macOS, allocate at least 8 GB to the Docker VM) and ~40 GB free disk:
 
 ```sh
-# 1) 将签名 keystore 放到 overlay/release.keystore（仓库不含私钥）
-# 2) 构建并签名
-./build-release.sh
+docker run --rm -it \
+  --platform linux/arm64 \
+  --security-opt seccomp=unconfined \
+  -p 127.0.0.1:8080:8080 \
+  -v idroid-data:/data \
+  ghcr.io/tiann/idroid:latest
 ```
 
-如需跟随官方主线升级：拉取 [tiann/iDroid](https://github.com/tiann/iDroid) 对应分支最新源码后，重放 `app/` 中的 AndmiOS 定制文件并重新构建。
+The image contains no Apple firmware: on first start, it downloads the required iOS
+firmware (~11 GB) from Apple's servers into the `idroid-data` volume and prepares the
+rootfs; subsequent runs reuse that volume. Once booted, open http://127.0.0.1:8080 for the
+interactive web viewer. See [Dockerfile](Dockerfile) and
+[docker-compose.yml](docker-compose.yml) to build locally or mount optional guest
+components.
 
----
+### Troubleshooting & bug reports
 
-## 安装说明
+Read [KNOWN-ISSUES.md](KNOWN-ISSUES.md) before opening an issue. Right after the problem,
+before reopening the app (each boot overwrites the log), long-press iDroid's icon →
+**Settings** → **Feedback and diagnostics** → **Share logs**. Attach the ZIP to a
+[bug report](https://github.com/tiann/iDroid/issues/new/choose).
 
-- 从 [AndmiOS v1748 Release](https://github.com/hetianming/iDroid-Android/releases/tag/andmios-c1748) 下载 `AndmiOS-v1748-Droidmony.apk` 安装。
-- 包名与官方 iDroid 不同（`com.AndtmiOS.He`），可与官方版共存；从官方版切换过来时数据不互通。
-- Android 12+ 首次进入鸿蒙空间前会显示「环境准备」面板，引导开启开发者选项、关闭「停止限制子进程」、允许后台运行并授予通知等权限；已 Root 的设备可点「一键完成全部设置」自动配置（含 Droidmony 后台白名单），以后免手动。
-- 安装后在首页「手势指南」一键安装并启用 NoNavBar v6.6 模块，即可获得与 iOS 一致的隐藏效果（进入 iOS / HarmonyOS 画面时隐藏宿主机状态栏与导航条，锁屏大时钟保持正常）。
+## Documentation
 
----
+Want to build iDroid from source, inspect how it works, or contribute?
 
-## 致谢
+| Document | Contents |
+| --- | --- |
+| [docs/building.md](docs/building.md) | Building from source, deploying from a computer, and host-side firmware setup |
+| [docs/development.md](docs/development.md) | Running tests, `ikernel` options, remote panel/audio tools, and debugging |
+| [docs/tvos.md](docs/tvos.md), [docs/homeview.md](docs/homeview.md) | Using the Apple TV and HomeView systems, and how their firmware is prepared |
+| [docs/visionos.md](docs/visionos.md) | Running visionOS on one display, requirements, and controls |
+| [docs/layers.md](docs/layers.md) | Layered architecture and the contracts in `docs/contracts/` |
+| [docs/pacga.md](docs/pacga.md) | Rewriting trapping `pacga` instructions to stubs on cores without PAuth |
+| [docs/settings-and-translations.md](docs/settings-and-translations.md) | Android Settings layout and translation guidelines |
+| [docs/architecture.md](docs/architecture.md) | System internals, Android app details, host links, and repository layout |
+| [gpu/README.md](gpu/README.md) | Hardware rendering, GPU build, tests, and frame-rate benchmarks |
+| [docs/gpu/README.md](docs/gpu/README.md) | GPU engineering notes and driver workarounds |
+| [KNOWN-ISSUES.md](KNOWN-ISSUES.md) | Known issues, device requirements, and GPU support status |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Licensing rules, DCO sign-off, and clean-room policy |
 
-再次感谢 [tiann/iDroid](https://github.com/tiann/iDroid)、[NarYuki/Droidmony](https://github.com/NarYuki/Droidmony)（其本身也致谢 iDroid），以及此前 [corespaceteam/MMSpace](https://github.com/corespaceteam/MMSpace) 与 [OpenHarmony](https://gitee.com/openharmony) 社区提供的优秀开源基础，让在安卓手机上同时体验原生 iOS 与 HarmonyOS 成为可能。
+## Legal
+
+iDroid is an independent project, not affiliated with or endorsed by Apple or Google.
+iOS, iPhone, iPad, iPadOS, Mac, macOS, Apple Watch, watchOS, Apple TV, tvOS,
+Apple Vision Pro and visionOS are trademarks of Apple Inc. Android is a trademark of Google LLC.
+
+This repository contains no firmware and no code of Apple's. `kernel/gen/` holds names of
+system calls and MIG routines taken from the tables in Apple's open-source XNU;
+`gpu/bundle/compat/` declares a few calls and records as those sources give them, and names
+one class of the firmware's IOGPU framework, for the link.
+
+The Android robot in the app's icon and boot picture is reproduced or modified from work
+created and shared by Google and used according to terms described in the
+[Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
+The apple is the project's own drawing.
+
+## License
+
+Copyright (C) 2026 the iDroid authors (each commit's author, in the git history).
+
+iDroid is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version ([LICENSE](LICENSE)). It is
+distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. Each source file
+names its license on its first line (`SPDX-License-Identifier`).
+
+As section 7(e) of the GPL allows, the license grants no rights under trademark law to the
+name "iDroid" or to the project's picture: a changed version takes a name and an icon of its
+own ([TRADEMARKS.md](TRADEMARKS.md)).
+
+Other people's work in the repository and in the app stays under its own license:
+
+- `gpu/patches/` holds changes to `reims-vgpu` and `metal2vulkan`, which are their authors'
+  under the GNU GPL (version 2 or later) or LGPL (version 3 or later); the patches, and
+  `gpu/bundle/compat/` that the bundle's build uses, carry those licenses
+  (`GPL-2.0-or-later OR LGPL-3.0-or-later`). The app carries the two built from their
+  sources at the commits `gpu/sources.lock` pins, with these patches.
+- `tools/fwprep/aea/` is blacktop's, under the MIT license
+  ([its LICENSE](tools/fwprep/aea/LICENSE)).
+- `kernel/gen/unicode_names.inc` is data of the Unicode Character Database, under the
+  Unicode License V3 ([its text](kernel/gen/UNICODE-LICENSE.txt)).
+
+Contributions are under the license of the files they change, signed off under the
+Developer Certificate of Origin: [CONTRIBUTING.md](CONTRIBUTING.md).

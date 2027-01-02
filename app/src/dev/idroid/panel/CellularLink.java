@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.telephony.PhoneStateListener;
 import android.telephony.ServiceState;
 import android.telephony.SignalStrength;
@@ -40,9 +41,10 @@ final class CellularLink {
     private static final String KEY = "cellular-status";  // the "panel" preferences' key
     private static final int SIMS = 2;
     private static final long SETTLE_MS = 200;
-    private static final int STATUS_NONE = 0, STATUS_NO_SERVICE = 2, STATUS_CONNECTED = 5;
 
     private static CellularLink running;
+    /** The latest window to want the SIM cards (stopFor): one closing after it must not stop them. */
+    private static java.lang.ref.WeakReference<Context> owner;
 
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -50,7 +52,10 @@ final class CellularLink {
     private final TelephonyManager telephony;
     private final SubscriptionManager subscriptions;
     private final ConnectivityManager connectivity;
+    private boolean networkRegistered;
+    private boolean subscriptionsRegistered;
     private List<Sim> sims;      // null: not read yet
+    private Network defaultNetwork;
     private boolean mobileData;  // Android's Internet connection is a SIM card's
 
     private final SubscriptionManager.OnSubscriptionsChangedListener subscriptionListener =
@@ -63,12 +68,17 @@ final class CellularLink {
     private final ConnectivityManager.NetworkCallback networkCallback = new ConnectivityManager.NetworkCallback() {
         @Override
         public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
+            if (running != CellularLink.this) return;
+            defaultNetwork = network;
             mobileData = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
             changed();
         }
 
         @Override
         public void onLost(Network network) {
+            if (running != CellularLink.this) return;
+            if (defaultNetwork != null && !defaultNetwork.equals(network)) return;
+            defaultNetwork = null;
             mobileData = false;
             changed();
         }
@@ -97,12 +107,14 @@ final class CellularLink {
 
         @Override
         public void onSignalStrengthsChanged(SignalStrength strength) {
+            if (strength == null) return;
             bars = Math.max(0, Math.min(4, strength.getLevel()));
             changed();
         }
 
         @Override
         public void onDisplayInfoChanged(TelephonyDisplayInfo info) {
+            if (info == null) return;
             type = CellularMapping.type(info.getNetworkType(), info.getOverrideNetworkType());
             changed();
         }
@@ -114,24 +126,36 @@ final class CellularLink {
         }
 
         int status() {
-            // The service state is about calls: a SIM card for data only has none, but a network.
-            if (service.getState() == ServiceState.STATE_IN_SERVICE || type != 0) return STATUS_CONNECTED;
-            // Airplane mode, or this SIM card's radio is off.
-            return service.getState() == ServiceState.STATE_POWER_OFF ? STATUS_NONE : STATUS_NO_SERVICE;
+            int state = service.getState();
+            return CellularMapping.status(state == ServiceState.STATE_POWER_OFF,
+                    state == ServiceState.STATE_IN_SERVICE, type);
         }
     }
 
-    private CellularLink(Context app) {
+    private CellularLink(Context app, TelephonyManager telephony,
+                         SubscriptionManager subscriptions, ConnectivityManager connectivity) {
         this.app = app;
-        telephony = app.getSystemService(TelephonyManager.class);
-        subscriptions = app.getSystemService(SubscriptionManager.class);
-        connectivity = app.getSystemService(ConnectivityManager.class);
-        connectivity.registerDefaultNetworkCallback(networkCallback, main);
-        subscriptions.addOnSubscriptionsChangedListener(subscriptionListener);  // calls it at once
+        this.telephony = telephony;
+        this.subscriptions = subscriptions;
+        this.connectivity = connectivity;
+    }
+
+    private boolean begin() {
+        try {
+            connectivity.registerDefaultNetworkCallback(networkCallback, main);
+            networkRegistered = true;
+            // Register after running is assigned so an immediate callback sees running == this.
+            subscriptions.addOnSubscriptionsChangedListener(subscriptionListener);
+            subscriptionsRegistered = true;
+            return true;
+        } catch (RuntimeException e) {
+            Log.w("iDroid", "CellularLink registration failed", e);
+            return false;
+        }
     }
 
     static boolean supported(Context c) {
-        return Device.current(c) == Device.PHONE
+        return Device.current(c).iphone()
                 && c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY);
     }
 
@@ -157,18 +181,65 @@ final class CellularLink {
     }
 
     static void start(Context c) {
-        if (running != null || !optedIn(c)) return;
-        if (granted(c)) running = new CellularLink(c.getApplicationContext());
-        else clear(c);  // the permission was taken back
+        if (!optedIn(c)) {
+            // Not for this window's system (an iPad or Mac switched to from the iPhone, whose
+            // window may still be listening: DesktopWindow.openAs), nor turned on.
+            stop();
+            return;
+        }
+        owner = new java.lang.ref.WeakReference<>(c);
+        if (running != null) return;
+        if (!granted(c)) {
+            clear(c);  // the permission was taken back
+            return;
+        }
+        Context app = c.getApplicationContext();
+        TelephonyManager telephony = app.getSystemService(TelephonyManager.class);
+        SubscriptionManager subscriptions = app.getSystemService(SubscriptionManager.class);
+        ConnectivityManager connectivity = app.getSystemService(ConnectivityManager.class);
+        if (telephony == null || subscriptions == null || connectivity == null) {
+            clear(app);
+            return;
+        }
+        CellularLink link = new CellularLink(app, telephony, subscriptions, connectivity);
+        running = link;
+        if (!link.begin()) {
+            stop();
+            clear(app);
+        }
+    }
+
+    /**
+     * At a window's onStop: stops listening unless a newer window wants the SIM cards (a system
+     * switched to in a desktop window opens before the old window stops: DesktopWindow.openAs).
+     */
+    static void stopFor(Context c) {
+        Context o = owner == null ? null : owner.get();
+        if (o != null && o != c) return;
+        stop();
     }
 
     /** Stops listening. iOS keeps what it has, for when iDroid is in front again. */
     static void stop() {
-        if (running == null) return;
-        running.connectivity.unregisterNetworkCallback(running.networkCallback);
-        running.subscriptions.removeOnSubscriptionsChangedListener(running.subscriptionListener);
-        running.drop(running.sims);
+        owner = null;
+        CellularLink link = running;
+        if (link == null) return;
         running = null;
+        link.main.removeCallbacks(link.publish);
+        if (link.networkRegistered) {
+            link.networkRegistered = false;
+            try { link.connectivity.unregisterNetworkCallback(link.networkCallback); }
+            catch (RuntimeException ignored) { }
+        }
+        if (link.subscriptionsRegistered) {
+            link.subscriptionsRegistered = false;
+            try { link.subscriptions.removeOnSubscriptionsChangedListener(link.subscriptionListener); }
+            catch (RuntimeException ignored) { }
+        }
+        link.defaultNetwork = null;
+        link.mobileData = false;
+        link.drop(link.sims);
+        link.sims = null;
     }
 
     private static void clear(Context c) {
@@ -183,24 +254,38 @@ final class CellularLink {
     private void readSims() {
         if (running != this) return;
         List<Sim> before = sims == null ? new ArrayList<>() : sims;
-        sims = new ArrayList<>();
-        List<SubscriptionInfo> active = subscriptions.getActiveSubscriptionInfoList();  // by slot; null: none
-        for (int i = 0; active != null && i < active.size() && i < SIMS; i++) {
-            SubscriptionInfo info = active.get(i);
-            Sim sim = null;
-            for (Sim s : before) if (s.id == info.getSubscriptionId()) sim = s;
-            if (sim == null) sim = new Sim(info.getSubscriptionId());
-            CharSequence carrier = info.getCarrierName();
-            sim.carrier = carrier == null ? "" : carrier.toString();
-            sims.add(sim);
+        List<Sim> next = new ArrayList<>();
+        try {
+            List<SubscriptionInfo> active = subscriptions.getActiveSubscriptionInfoList();  // by slot; null: none
+            for (int i = 0; active != null && i < active.size() && i < SIMS; i++) {
+                SubscriptionInfo info = active.get(i);
+                Sim sim = null;
+                for (Sim s : before) if (s.id == info.getSubscriptionId()) sim = s;
+                if (sim == null) sim = new Sim(info.getSubscriptionId());
+                CharSequence carrier = info.getCarrierName();
+                sim.carrier = carrier == null ? "" : carrier.toString();
+                next.add(sim);
+            }
+        } catch (SecurityException e) {
+            before.removeAll(next);
+            drop(before);
+            sims = next;
+            stop();
+            clear(app);
+            return;
         }
+        sims = next;
         before.removeAll(sims);
         drop(before);
         changed();
     }
 
     private void drop(List<Sim> gone) {
-        if (gone != null) for (Sim s : gone) s.manager.listen(s, PhoneStateListener.LISTEN_NONE);
+        if (gone == null) return;
+        for (Sim s : gone) {
+            try { s.manager.listen(s, PhoneStateListener.LISTEN_NONE); }
+            catch (RuntimeException ignored) { }
+        }
     }
 
     /** Android tells one thing at a time, and all of it at the start: one record for them together. */
@@ -217,7 +302,7 @@ final class CellularLink {
         for (Sim sim : sims) {
             if (sim.service == null) return;  // not all known yet
             int status = sim.status();
-            if (status == STATUS_NONE) continue;
+            if (status == CellularMapping.STATUS_NONE) continue;
             b.put((byte) status).put((byte) sim.bars).put((byte) (sim.id == data ? sim.type : 0));
             b.put(CellularMapping.carrier(sim.carrier));
         }

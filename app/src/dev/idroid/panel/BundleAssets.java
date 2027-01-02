@@ -10,7 +10,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
@@ -35,6 +38,12 @@ final class BundleAssets {
     interface ModeSetter {
         void chmod(File f, int mode) throws IOException;
     }
+
+    interface Flush {
+        void flush(FileOutputStream out) throws IOException;
+    }
+
+    static Flush flush = out -> out.getFD().sync();
 
     static int install(File archive, String prefix, File to, boolean executableFiles) throws IOException {
         return install(archive, prefix, to, executableFiles, BundleAssets::setPosixMode, null);
@@ -92,7 +101,7 @@ final class BundleAssets {
         String rootPrefix = root.getPath() + File.separator;
         String headerPrefix = stampFile != null ? stampHeaderPrefix(archive, prefix, root, executableFiles) : null;
         if (stampFile != null) {
-            int fast = tryFastSkip(stampFile, headerPrefix, to, rootPrefix, chmod);
+            int fast = tryFastSkip(stampFile, headerPrefix, to, root, rootPrefix, chmod);
             if (fast > 0) return fast;
         }
         int files = 0;
@@ -104,18 +113,29 @@ final class BundleAssets {
                 ZipEntry e = all.nextElement();
                 if (e.isDirectory() || !e.getName().startsWith(prefix)) continue;
                 String rel = e.getName().substring(prefix.length());
+                if (rel.indexOf('\0') >= 0) {
+                    canStamp = false;
+                    continue;
+                }
                 File f = new File(to, rel);
                 File parent = f.getParentFile();
+                if (!isParentInsideRoot(parent, root, rootPrefix)) {
+                    canStamp = false;
+                    continue;
+                }
                 boolean replaceDangling = false;
                 try {
                     if (!RealPath.canonical(f).startsWith(rootPrefix)) {
                         canStamp = false;
                         continue;
                     }
+                } catch (InvalidPathException badPath) {
+                    canStamp = false;
+                    continue;
                 } catch (NoSuchFileException unresolved) {
-                    // A dangling leaf can be replaced by rename without opening its target.
-                    // An unresolved ancestor cannot be used as an installation directory.
-                    if (!isReplaceableDanglingLeaf(f, parent, root)) {
+                    // A dangling leaf under a verified in-root parent can be replaced by rename
+                    // without opening its target.
+                    if (!Files.isSymbolicLink(f.toPath())) {
                         canStamp = false;
                         continue;
                     }
@@ -130,15 +150,19 @@ final class BundleAssets {
                     bytes = readAll(in, e.getSize());
                 }
                 int mode = (executableFiles || isMachO(bytes)) ? 0755 : 0644;
-                if (!replaceDangling && f.exists() && f.length() == bytes.length
+                if (!replaceDangling && Files.isRegularFile(f.toPath(), LinkOption.NOFOLLOW_LINKS)
+                        && f.length() == bytes.length
                         && Arrays.equals(bytes, readAll(f, bytes.length))) {
                     chmod.chmod(f, mode);
                 } else {
                     // A new file, not the old one written over: a process that has it mapped keeps its own.
                     File fresh = File.createTempFile(".bundle-", ".new", parent);
                     try {
-                        try (OutputStream out = new FileOutputStream(fresh)) {
+                        try (FileOutputStream out = new FileOutputStream(fresh)) {
                             out.write(bytes);
+                            // The stamp vouches for length and time alone. On f2fs a phone that
+                            // restarts on its own can keep those, and the stamp, without the bytes.
+                            if (stampFile != null) flush.flush(out);
                         }
                         chmod.chmod(fresh, mode);
                         if (!fresh.renameTo(f)) throw new IOException("cannot put " + f + " in place");
@@ -171,11 +195,12 @@ final class BundleAssets {
         return files;
     }
 
-    private static boolean isReplaceableDanglingLeaf(File file, File parent, File root) throws IOException {
-        if (!Files.isSymbolicLink(file.toPath())) return false;
+    private static boolean isParentInsideRoot(File parent, File root, String rootPrefix) throws IOException {
+        if (parent == null) return false;
         try {
-            return parent.toPath().toRealPath().startsWith(root.toPath());
-        } catch (NoSuchFileException e) {
+            String canonicalParent = RealPath.canonical(parent);
+            return canonicalParent.equals(root.getPath()) || canonicalParent.startsWith(rootPrefix);
+        } catch (InvalidPathException | NoSuchFileException e) {
             return false;
         }
     }
@@ -187,8 +212,8 @@ final class BundleAssets {
                 + (executableFiles ? 1 : 0) + "\t";
     }
 
-    private static int tryFastSkip(File stampFile, String expectedHeaderPrefix, File to, String rootPrefix,
-                                   ModeSetter chmod) throws IOException {
+    private static int tryFastSkip(File stampFile, String expectedHeaderPrefix, File to, File root,
+                                   String rootPrefix, ModeSetter chmod) throws IOException {
         if (!stampFile.isFile()) return 0;
         List<String> lines;
         try {
@@ -229,8 +254,16 @@ final class BundleAssets {
                 return 0;
             }
             String rel = line.substring(t3 + 1);
+            if (rel.indexOf('\0') >= 0) return 0;
             File f = new File(to, rel);
-            if (!f.isFile() || !RealPath.canonical(f).startsWith(rootPrefix)) return 0;
+            if (!isParentInsideRoot(f.getParentFile(), root, rootPrefix)) return 0;
+            try {
+                Path p = f.toPath();
+                if (!Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)
+                        || !RealPath.canonical(f).startsWith(rootPrefix)) return 0;
+            } catch (InvalidPathException | NoSuchFileException e) {
+                return 0;
+            }
             if (f.length() != len || f.lastModified() != mtime) return 0;
             entries.add(new StampedEntry(f, mode));
         }

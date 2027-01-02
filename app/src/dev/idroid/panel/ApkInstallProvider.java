@@ -11,7 +11,7 @@ import android.os.ParcelFileDescriptor;
 import java.io.FileNotFoundException;
 
 /**
- * Shares downloaded APKs (AndmiOS update + Harmony firmware) with the Android system
+ * Shares the downloaded AndmiOS update APK with the Android system
  * installer through a content:// URI. On Android 7+ a file:// URI throws
  * FileUriExposedException, and this app does not ship androidx.core FileProvider, so a
  * minimal SDK-only provider serves the public APKs from /sdcard/AndmiOS or
@@ -20,8 +20,6 @@ import java.io.FileNotFoundException;
 public final class ApkInstallProvider extends ContentProvider {
     public static final String AUTHORITY = "com.AndtmiOS.He.installer";
     public static final String NAME = "AndmiOS-update.apk";
-    public static final String HARMONY_NAME = "MMSpace_1.7.1_arm64.apk";
-    public static final String DROIDMONY_NAME = "droidmony-0.2.0.apk";
 
     public static Uri uri() { return uri(NAME); }
     public static Uri uri(String name) {
@@ -32,8 +30,7 @@ public final class ApkInstallProvider extends ContentProvider {
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        if ((!NAME.equals(name) && !HARMONY_NAME.equals(name) && !DROIDMONY_NAME.equals(name))
-                || getContext() == null)
+        if (!NAME.equals(name) || getContext() == null)
             throw new FileNotFoundException("not a public apk");
         try {
             PublicApkFile.Output apk = PublicApkFile.findPublished(getContext(), name);

@@ -18,7 +18,6 @@ final class ThemePrefs {
 
     private static final String PREFS = "panel";
     private static final String KEY = "ui_mode";
-    private static final String KEY_MONET = "ui_monet";
 
     private ThemePrefs() {
     }
@@ -31,69 +30,15 @@ final class ThemePrefs {
         prefs(context).edit().putInt(KEY, mode).apply();
     }
 
-    /** Optional Android 12+ Monet wallpaper palette; defaults to the original green theme. */
-    static boolean monet(Context context) {
-        return android.os.Build.VERSION.SDK_INT >= 31
-                && WatchSettings.flag(context, KEY_MONET, false);
-    }
-
-    static void setMonet(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean(KEY_MONET, enabled).apply();
-    }
-
-    private static int pick(Context c, int defRes, int monetDark, int monetLight) {
-        if (!monet(c)) return c.getColor(defRes);
-        return c.getColor(isDark(c) ? monetDark : monetLight);
-    }
-
-    static int bg(Context c) {
-        return c.getColor(R.color.home_bg); // home theme
-    }
-
-    static int card(Context c) {
-        return c.getColor(R.color.home_card); // home theme
-    }
-
-    static int line(Context c) {
-        return c.getColor(R.color.home_separator); // home theme
-    }
-
-    static int textPrimary(Context c) {
-        return c.getColor(R.color.home_label); // home theme
-    }
-
-    static int textSecondary(Context c) {
-        return c.getColor(R.color.home_secondary); // home theme
-    }
-
-    static int accent(Context c) {
-        return c.getColor(R.color.home_blue); // home theme
-    }
-
-    static int onAccent(Context c) {
-        double lum = android.graphics.Color.luminance(accent(c));
-        double whiteContrast = 1.05 / (lum + 0.05);
-        double blackContrast = (lum + 0.05) / 0.05;
-        return c.getColor(R.color.home_on_color); // home theme
-    }
-
-    static int ok(Context c) {
-        return c.getColor(R.color.home_green); // home theme
-    }
-
-    static int info(Context c) {
-        return c.getColor(R.color.home_blue); // home theme
-    }
-
-    static int inputFill(Context c) {
-        return c.getColor(R.color.home_pressed); // home theme
-    }
-
     static boolean isDark(Context context) {
-        int night = context.getResources().getConfiguration().uiMode
+        return isDark(context, mode(context));
+    }
+
+    /** The system's own light or dark is the application's: an activity's is what {@link #wrap} made it. */
+    static boolean isDark(Context context, int mode) {
+        if (mode != SYSTEM) return mode == DARK;
+        int night = context.getApplicationContext().getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK;
-        if (mode(context) == LIGHT) return false;
-        if (mode(context) == DARK) return true;
         return night == Configuration.UI_MODE_NIGHT_YES;
     }
 

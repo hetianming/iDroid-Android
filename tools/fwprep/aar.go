@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sync"
 
 	"idroid/tools/fwprep/lzraven"
 )
@@ -171,10 +172,19 @@ func parseAAHeader(h []byte) (*aaEntry, error) {
 			v := uint(h[:n])
 			switch key {
 			case "TYP":
+				if v > math.MaxUint8 {
+					return nil, fmt.Errorf("archive: TYP value %d out of range", v)
+				}
 				e.typ = byte(v)
 			case "YOP":
+				if v > math.MaxUint8 {
+					return nil, fmt.Errorf("archive: YOP value %d out of range", v)
+				}
 				e.op = byte(v)
 			case "MOD":
+				if v > math.MaxUint32 {
+					return nil, fmt.Errorf("archive: MOD value %d out of range", v)
+				}
 				e.mode, e.hasMode = uint32(v), true
 			}
 		}
@@ -186,12 +196,17 @@ func parseAAHeader(h []byte) (*aaEntry, error) {
 // Blob reads the entry's blob of this key, which must not be before a blob read already.
 func (a *aaReader) Blob(key string) (io.Reader, uint64, error) {
 	e := a.entry
+	if e == nil {
+		return nil, 0, fmt.Errorf("archive: no current entry")
+	}
 	for ; a.next < len(e.blobs); a.next++ {
 		if e.blobs[a.next].key == key {
-			b := &aaBlobReader{a}
+			b := &aaBlobReader{a: a, entry: e}
 			return b, a.left, nil
 		}
-		if err := discardExact(a.r, a.left); err != nil {
+		left, err := discardExact(a.r, a.left)
+		a.left = left
+		if err != nil {
 			return nil, 0, fmt.Errorf("archive: %s: %w", e.path, err)
 		}
 		if a.next+1 < len(e.blobs) {
@@ -201,10 +216,16 @@ func (a *aaReader) Blob(key string) (io.Reader, uint64, error) {
 	return nil, 0, fmt.Errorf("archive: %s has no %s", e.path, key)
 }
 
-type aaBlobReader struct{ a *aaReader }
+type aaBlobReader struct {
+	a     *aaReader
+	entry *aaEntry
+}
 
 func (b *aaBlobReader) Read(p []byte) (int, error) {
 	a := b.a
+	if a.entry != b.entry {
+		return 0, fmt.Errorf("archive: stale blob reader")
+	}
 	if a.left == 0 {
 		return 0, io.EOF
 	}
@@ -225,7 +246,9 @@ func (a *aaReader) skipBlobs() error {
 		return nil
 	}
 	for ; a.next < len(e.blobs); a.next++ {
-		if err := discardExact(a.r, a.left); err != nil {
+		left, err := discardExact(a.r, a.left)
+		a.left = left
+		if err != nil {
 			return fmt.Errorf("archive: %s: %w", e.path, err)
 		}
 		if a.next+1 < len(e.blobs) {
@@ -236,7 +259,7 @@ func (a *aaReader) skipBlobs() error {
 	return nil
 }
 
-func discardExact(r io.Reader, n uint64) error {
+func discardExact(r io.Reader, n uint64) (uint64, error) {
 	for n > 0 {
 		chunk := int64(math.MaxInt64)
 		if n < uint64(chunk) {
@@ -245,10 +268,10 @@ func discardExact(r io.Reader, n uint64) error {
 		got, err := io.CopyN(io.Discard, r, chunk)
 		n -= uint64(got)
 		if err != nil {
-			return err
+			return n, err
 		}
 	}
-	return nil
+	return 0, nil
 }
 
 // blockDecoder unpacks a block of an algorithm, its letter, to dst's length exactly.
@@ -275,6 +298,7 @@ type pbzReader struct {
 	blocks chan chan pbzBlock
 	held   chan struct{} // a place for each block from its reading until the next one's turn
 	stop   chan struct{}
+	wg     sync.WaitGroup
 	last   bool // a block is out: its place is given back with the next
 	cur    []byte
 	err    error
@@ -286,6 +310,9 @@ type pbzBlock struct {
 }
 
 func newPBZReader(r io.Reader, decode blockDecoder, atOnce int) (*pbzReader, error) {
+	if atOnce < 1 {
+		return nil, fmt.Errorf("pbz: invalid concurrency %d", atOnce)
+	}
 	var head [12]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {
 		return nil, fmt.Errorf("pbz: %w", err)
@@ -321,14 +348,14 @@ func newPBZReader(r io.Reader, decode blockDecoder, atOnce int) (*pbzReader, err
 				out <- pbzBlock{data: src}
 				continue
 			}
-			go func() {
+			p.wg.Go(func() {
 				dst := make([]byte, size)
 				err := decode(head[3], dst, src)
 				if err != nil {
 					err = fmt.Errorf("pbz%c: %w", head[3], err)
 				}
 				out <- pbzBlock{dst, err}
-			}()
+			})
 		}
 	}()
 	return p, nil
@@ -379,9 +406,11 @@ func (p *pbzReader) Read(b []byte) (int, error) {
 	return n, nil
 }
 
-// Close ends the reading ahead. What it reads from is not to be used until it has ended.
+// Close ends the reading ahead and waits for in-flight block decoders. What it reads from is not
+// to be used until it has ended.
 func (p *pbzReader) Close() {
 	close(p.stop)
 	for range p.blocks {
 	}
+	p.wg.Wait()
 }
